@@ -1,0 +1,12 @@
+# 網羅性チェック（spec-gen coverage / check M-xxx）の対象外。**reason は必須**。
+# paths: コードルートからの相対 glob（"SRC-001:glob" でルート指定）/ units: ユニット ID / kinds: 種別
+# 対象外にしたものは、モジュール所属・詳細設計への記載・機能への対応のいずれも求められず、コードの変更（drift）にも数えない。
+# kinds を付けた行はその種別のユニットだけを外す（paths と組み合わせるとその範囲のユニットだけ）。ファイルは外れないので、モジュールには属させる。
+exclude:
+  - paths: ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/*Test.java", "**/*_test.go", "**/test_*.py"]
+    reason: テストコード（仕様の根拠として参照するのは構わない）
+  # - units: [U-1a2b3c4d]
+  #   reason: ヘルスチェック用のエンドポイント
+  # - paths: ["tools/**"]
+  #   kinds: [cli]
+  #   reason: 開発者用コマンドは機能として扱わない（tools/ のコードはモジュールに含める）

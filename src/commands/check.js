@@ -1,0 +1,283 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { findFeature, featureDirs, ITEM_KINDS, loadDeferred, loadItems, loadProject, loadRegistry, resolveTemplate, SgError } from '../lib/project.js';
+import { exclusionFor, loadInventory, loadScope, modulesFor, unitsCoveredByText } from '../lib/inventory.js';
+import { exists, readText, writeJson } from '../lib/fsutil.js';
+import { parseFrontmatter } from '../lib/frontmatter.js';
+import { codeRoots } from './source.js';
+import { decisionIds } from './defer.js';
+
+export const SECTION_RE = /<!--\s*sg:section\s+([^>]*?)\s*-->/g;
+export const EV_RE = /`ev:(code|src|run|decision):([^`\s]+)`/g;
+const DW_RE = /\bDW-\d{3,}\b/g;
+
+export async function run(_cmd, { positionals, flags }) {
+  const p = loadProject();
+  const has = (f) => exists(flags.plan ? f.plan : f.spec);
+  const all = flags.plan ? featureDirs(p, 'feature') : [...featureDirs(p, 'feature'), ...featureDirs(p, 'module')];
+  const targets = flags.all ? all.filter(has) : [findFeature(p, positionals[0] ?? '')];
+  if (flags.plan && targets.some((f) => f.kind === 'module')) throw new SgError('--plan applies to features only');
+  if (!targets.length) throw new SgError('no specs to check');
+  let failed = 0;
+  const results = [];
+  for (const f of targets) {
+    const r = flags.plan ? checkPlan(p, f) : checkSpec(p, f);
+    results.push(r);
+    writeJson(path.join(f.dir, flags.plan ? 'plan-check.json' : 'check.json'), r);
+    if (r.errors.length) failed++;
+    if (!flags.json) print(r);
+  }
+  if (flags.json) console.log(JSON.stringify(flags.all ? results : results[0], null, 2));
+  return failed ? 1 : 0;
+}
+
+/** Parse `<!-- sg:section id="x" required claims -->` markers. */
+export function parseSections(text) {
+  const markers = [];
+  for (const m of text.matchAll(SECTION_RE)) {
+    const attrs = m[1];
+    const id = attrs.match(/id\s*=\s*"([^"]+)"/)?.[1];
+    if (!id) continue;
+    markers.push({
+      id,
+      required: /\brequired\b/.test(attrs),
+      claims: /\bclaims\b/.test(attrs),
+      index: m.index,
+      end: m.index + m[0].length,
+      line: text.slice(0, m.index).split('\n').length,
+    });
+  }
+  return markers.map((mk, i) => ({ ...mk, body: text.slice(mk.end, markers[i + 1]?.index ?? text.length) }));
+}
+
+export function checkSpec(p, f) {
+  const labels = p.config.labels;
+  const errors = [];
+  const warnings = [];
+  const stats = { sections: 0, claims: { confirmed: 0, inferred: 0, gap: 0 }, refs: { code: 0, src: 0, run: 0, decision: 0 }, dw: 0 };
+  if (!exists(f.spec)) {
+    return { feature: f.id, ok: false, errors: [`${path.basename(f.spec)} not found: ${p.rel(f.spec)}`], warnings, stats };
+  }
+  const raw = readText(f.spec);
+  const { data: fm, body } = parseFrontmatter(raw);
+  const offset = raw.split('\n').length - body.split('\n').length; // frontmatter lines
+  const idKey = f.kind === 'module' ? 'module' : 'feature';
+  if (fm[idKey] && fm[idKey] !== f.id) errors.push(`frontmatter ${idKey}=${fm[idKey]} does not match folder ${f.id}`);
+
+  // 1. required sections from the resolved template
+  const tplSections = parseSections(readText(resolveTemplate(p, ITEM_KINDS[f.kind ?? 'feature'].template)));
+  const specSections = parseSections(body);
+  stats.sections = specSections.length;
+  const specById = new Map(specSections.map((s) => [s.id, s]));
+  for (const t of tplSections.filter((s) => s.required)) {
+    const s = specById.get(t.id);
+    if (!s) {
+      errors.push(`missing required section "${t.id}" (keep the <!-- sg:section --> markers from the template)`);
+      continue;
+    }
+    const content = meaningfulLines(s.body).join('\n').trim();
+    if (!content) errors.push(`section "${t.id}" is empty (write 該当なし with a reason if nothing applies)`);
+  }
+  if (/\{\{[^}]+\}\}/.test(body)) {
+    const ln = body.split('\n').findIndex((l) => /\{\{[^}]+\}\}/.test(l)) + 1 + offset;
+    errors.push(`L${ln}: unreplaced template placeholder {{…}}`);
+  }
+
+  // 2. claim lines in `claims` sections must carry a confidence label + matching evidence
+  const claimSectionIds = new Set([...tplSections, ...specSections].filter((s) => s.claims).map((s) => s.id));
+  for (const s of specSections.filter((x) => claimSectionIds.has(x.id))) {
+    const lines = s.body.split('\n');
+    const startLine = body.slice(0, s.end).split('\n').length + offset;
+    let tableRow = -1;
+    lines.forEach((line, i) => {
+      const ln = startLine + i;
+      const t = line.trim();
+      if (t.startsWith('|')) {
+        tableRow++;
+        if (tableRow === 0 || /^\|[\s:|-]+\|?$/.test(t)) return; // header / separator
+      } else {
+        tableRow = -1;
+      }
+      const isTopBullet = /^([-*+]|\d+\.)\s+/.test(line); // indented bullets are free text
+      const isRow = tableRow > 0;
+      if (!isTopBullet && !isRow) return;
+      if (/^([-*+]|\d+\.)\s*（[^）]*）\s*$/.test(t)) {
+        errors.push(`L${ln} [${s.id}]: template guidance left in the spec — replace it or write 該当なし（理由）`);
+        return;
+      }
+      if (/該当なし|N\/A/.test(t) && !t.includes(labels.confirmed)) return;
+      const has = (k) => t.includes(labels[k]);
+      const kind = has('confirmed') ? 'confirmed' : has('inferred') ? 'inferred' : has('gap') ? 'gap' : null;
+      if (!kind) {
+        errors.push(`L${ln} [${s.id}]: claim without confidence label (${labels.confirmed}/${labels.inferred}/${labels.gap})`);
+        return;
+      }
+      stats.claims[kind]++;
+      const refs = [...t.matchAll(EV_RE)].map((m) => m[1]);
+      if (kind === 'confirmed' && !refs.some((r) => r === 'code' || r === 'run')) {
+        errors.push(`L${ln} [${s.id}]: ${labels.confirmed} needs code or runtime evidence (\`ev:code:path#L10-L20\`)`);
+      }
+      if (kind === 'inferred' && !refs.length) warnings.push(`L${ln} [${s.id}]: ${labels.inferred} without any evidence ref`);
+      if (kind === 'gap' && !DW_RE.test(t)) errors.push(`L${ln} [${s.id}]: ${labels.gap} must reference a deferred item (DW-001). Use \`spec-gen defer add\``);
+      DW_RE.lastIndex = 0;
+    });
+  }
+
+  // 3. every evidence reference must resolve
+  checkRefs(p, body, offset, { errors, warnings, stats });
+
+  // 4. a module design must describe every code unit assigned to the module (MECE with the inventory)
+  if (f.kind === 'module') checkModuleUnits(p, f, body, { errors, warnings, stats });
+  const total = stats.claims.confirmed + stats.claims.inferred + stats.claims.gap;
+  if (total === 0) errors.push('no labeled claims found — the spec has no verifiable content');
+  return { feature: f.id, ok: errors.length === 0, checked_at: new Date().toISOString(), errors, warnings, stats };
+}
+
+function checkModuleUnits(p, f, body, { errors, warnings, stats }) {
+  const inv = loadInventory(p);
+  if (!inv) {
+    warnings.push('no code inventory — unit coverage not checked (run `spec-gen code inventory`)');
+    return;
+  }
+  const scope = loadScope(p);
+  const modules = loadItems(p, 'module');
+  const mine = inv.units.filter((u) => !exclusionFor(scope, u) && modulesFor(modules, u)[0] === f.id);
+  const covered = new Set(unitsCoveredByText(body, mine).map((u) => u.id));
+  const missing = mine.filter((u) => !covered.has(u.id));
+  stats.units = { total: mine.length, covered: covered.size };
+  for (const u of missing.slice(0, 30)) {
+    errors.push(`unit ${u.id} (${u.kind} \`${u.name}\` at ${u.root}/${u.file}#L${u.line}) is not described — cite it with ev:code, its id, or its name in backticks`);
+  }
+  if (missing.length > 30) errors.push(`… and ${missing.length - 30} more undescribed unit(s) (see packet.md)`);
+}
+
+/** Plan sections by their number: "## 3. 読むべきコード" → sections['3']. */
+function planSections(body) {
+  const out = {};
+  for (const chunk of body.split(/^## /m).slice(1)) {
+    const n = chunk.match(/^(\d+)\./)?.[1];
+    if (n) out[n] = chunk.slice(chunk.indexOf('\n') + 1);
+  }
+  return out;
+}
+
+/**
+ * Deterministic part of plan review: every reference resolves (no invented files or
+ * line ranges), the reading list (section 3) is non-empty and within the size budget.
+ */
+export function checkPlan(p, f) {
+  const errors = [];
+  const warnings = [];
+  const stats = { refs: { code: 0, src: 0, run: 0, decision: 0 }, dw: 0, entry_points: 0, read_files: 0 };
+  if (!exists(f.plan)) return { feature: f.id, kind: 'plan', ok: false, errors: [`plan.md not found: ${p.rel(f.plan)}`], warnings, stats };
+  const raw = readText(f.plan);
+  const { body } = parseFrontmatter(raw);
+  const offset = raw.split('\n').length - body.split('\n').length;
+  checkRefs(p, body, offset, { errors, warnings, stats });
+  const sec = planSections(body);
+  const refsOf = (text, kind) => [...(text ?? '').matchAll(EV_RE)].filter((m) => m[1] === kind).map((m) => m[2]);
+  stats.entry_points = refsOf(sec['2'], 'code').length;
+  const files = new Set(refsOf(sec['3'], 'code').map((r) => r.split('#')[0]));
+  stats.read_files = files.size;
+  if (!files.size) errors.push('section 3 (読むべきコード) has no `ev:code:` reference — the writer would have to explore');
+  if (!stats.entry_points) warnings.push('section 2 (入口) has no `ev:code:` reference');
+  const max = p.config.plan?.max_read_files ?? 20;
+  if (files.size > max) warnings.push(`reading list has ${files.size} files (> ${max}) — consider splitting the feature`);
+  return { feature: f.id, kind: 'plan', ok: errors.length === 0, checked_at: new Date().toISOString(), errors, warnings, stats };
+}
+
+/** Resolve every `ev:` reference and DW id in a text (spec or plan). */
+export function checkRefs(p, body, offset, { errors, warnings, stats }) {
+  const roots = codeRoots(p);
+  const reg = loadRegistry(p);
+  const srcIds = new Map(reg.sources.map((s) => [s.id, s]));
+  const decs = decisionIds(p);
+  const dws = new Set(loadDeferred(p).items.map((x) => x.id));
+  const lineCache = new Map();
+  body.split('\n').forEach((line, i) => {
+    const ln = i + 1 + offset;
+    for (const m of line.matchAll(EV_RE)) {
+      const [, kind, ref] = m;
+      stats.refs[kind]++;
+      if (kind === 'code') {
+        const err = checkCodeRef(ref, roots, lineCache);
+        if (err) errors.push(`L${ln}: ev:code:${ref} — ${err}`);
+      } else if (kind === 'src') {
+        const [sid, anchor] = ref.split('#');
+        const s = srcIds.get(sid);
+        if (!s) errors.push(`L${ln}: ev:src:${ref} — unknown source ${sid}`);
+        else if (s.status === 'excluded') errors.push(`L${ln}: ev:src:${ref} — source ${sid} is excluded`);
+        else if (anchor) {
+          const digest = path.join(p.ws, 'sources', s.digest ?? '');
+          if (exists(digest) && !readText(digest).includes(anchor)) warnings.push(`L${ln}: anchor "${anchor}" not found in digest of ${sid}`);
+        }
+      } else if (kind === 'decision') {
+        if (!decs.has(ref)) errors.push(`L${ln}: ev:decision:${ref} — not found in decisions.md`);
+      }
+    }
+    for (const m of line.matchAll(DW_RE)) {
+      stats.dw++;
+      if (!dws.has(m[0])) errors.push(`L${ln}: ${m[0]} not found in deferred.yaml`);
+    }
+  });
+  if (!roots.length) warnings.push('no code source registered — ev:code refs cannot be verified');
+  for (const r of roots.filter((x) => !exists(x.abs))) {
+    errors.unshift(`code source ${r.id} not found on this machine (${r.abs}) — run \`spec-gen source locate ${r.id} <path>\``);
+  }
+}
+
+/** Lines that carry content: no headings, comments, table header/separator rows or （guidance） placeholders. */
+export function meaningfulLines(body) {
+  const out = [];
+  let row = -1;
+  for (const raw of body.replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+    const t = raw.trim();
+    if (t.startsWith('|')) row++;
+    else row = -1;
+    if (!t || /^#{1,6}\s/.test(t)) continue;
+    if (row === 0 || /^\|[\s:|-]+\|?$/.test(t)) continue;
+    if (/^([-*+]|\d+\.)?\s*（[^）]*）\s*$/.test(t) || /^([-*+]|\d+\.)\s*$/.test(t)) continue;
+    out.push(t);
+  }
+  return out;
+}
+
+/** ref = [SRC-001/]relative/path[#L10[-L20]] */
+export function checkCodeRef(ref, roots, cache = new Map()) {
+  let [file, frag] = ref.split('#');
+  let candidates = roots;
+  const m = file.match(/^(SRC-\d+)\/(.*)$/);
+  if (m) {
+    candidates = roots.filter((r) => r.id === m[1]);
+    if (!candidates.length) return `unknown code source ${m[1]}`;
+    file = m[2];
+  }
+  if (!candidates.length) return null; // cannot verify; warned globally
+  const hit = candidates.map((r) => path.join(r.abs, file)).find((f) => exists(f) && fs.statSync(f).isFile());
+  if (!hit) return `file not found in code roots (${candidates.map((r) => r.id).join(', ')})`;
+  if (!frag) return null;
+  const lm = frag.match(/^L(\d+)(?:-L?(\d+))?$/);
+  if (!lm) return `bad line fragment #${frag} (use #L10 or #L10-L20)`;
+  const a = Number(lm[1]);
+  const b = Number(lm[2] ?? lm[1]);
+  if (!cache.has(hit)) cache.set(hit, readText(hit).split('\n').length);
+  const n = cache.get(hit);
+  if (a < 1 || b < a) return `invalid range L${a}-L${b}`;
+  if (b > n) return `line ${b} beyond end of file (${n} lines)`;
+  return null;
+}
+
+function print(r) {
+  if (r.kind === 'plan') {
+    console.log(`${r.feature} plan: ${r.ok ? 'PASS' : 'FAIL'}  entry points ${r.stats.entry_points}  read files ${r.stats.read_files}  refs code:${r.stats.refs.code} src:${r.stats.refs.src}`);
+    for (const e of r.errors) console.log(`  ✖ ${e}`);
+    for (const w of r.warnings.slice(0, 20)) console.log(`  ⚠ ${w}`);
+    return;
+  }
+  const c = r.stats.claims;
+  const units = r.stats.units ? `  units ${r.stats.units.covered}/${r.stats.units.total}` : '';
+  console.log(`${r.feature}: ${r.ok ? 'PASS' : 'FAIL'}  claims ${c.confirmed}/${c.inferred}/${c.gap} (confirmed/inferred/gap)  refs code:${r.stats.refs.code} src:${r.stats.refs.src}${units}`);
+  for (const e of r.errors) console.log(`  ✖ ${e}`);
+  for (const w of r.warnings.slice(0, 20)) console.log(`  ⚠ ${w}`);
+  if (r.warnings.length > 20) console.log(`  … ${r.warnings.length - 20} more warnings`);
+}

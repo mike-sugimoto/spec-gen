@@ -1,0 +1,115 @@
+# Customization
+
+`npx spec-gen install`（再実行での更新を含む）が触るのは次だけです。
+
+| 対象 | 扱い |
+|---|---|
+| `_spec-gen/`（`custom/` を除く）、`.claude/skills/sg-*`、`.claude/agents/sg-*` | 新しい版で上書き。あなたが直接編集したファイルは上書きせず、新版を `*.sg-new` として並べて置く。新しい版に無いファイルは、編集していなければ削除 |
+| `CLAUDE.md` | `<!-- spec-gen:start -->` 〜 `<!-- spec-gen:end -->` の間だけ。それ以外のあなたの記述は残る |
+| `.claude/settings.json` / `settings.local.json` | 許可ルールを追加するだけ（削除しない） |
+| `.gitignore` | 足りない行を追記するだけ |
+| `sg-workspace/` | 無いファイルを作るだけ（既存のデータは上書きしない） |
+| `_spec-gen/custom/`、`docs-site/`、`.github/workflows/` | 触らない（`docs-site/` と workflow は `site init` が無いときだけ作る） |
+
+詳しくは [file-formats.md の manifest.json](file-formats.md#_spec-genmanifestjsonインストールしたファイルの記録) を参照してください。
+
+## 設定
+
+`_spec-gen/custom/config.yaml` に書いたキーが `_spec-gen/config.yaml` を上書きします。
+`_spec-gen/config.yaml` はインストーラーが持つファイルで、install の対話の回答（製品名・言語・フォルダ名・並列数）が入ります。変えるときは install を再実行するか、custom 側に書きます。
+
+```yaml
+project:
+  name: Foo                   # サイトのタイトルなどに使う
+communication_language: 日本語   # 会話の言語
+document_language: 日本語        # 生成する仕様書の言語
+build:
+  parallel: 4                 # /sg-run の同時機能数
+  max_iterations: 3           # レビュー → 修正の上限
+  reviewers: [evidence, completeness, consistency]
+  lease_minutes: 30           # この時間内に状態が変わった機能は「別セッションが作業中かも」（active）として扱う
+design:
+  reviewers: [evidence, consistency]   # 詳細設計書のレビュアー（網羅は check M-xxx がユニット単位で検査）
+coverage:
+  min_entry_coverage: 1.0     # 入口ユニットのうち機能に対応しているべき割合（残りは scope.yaml で理由付き除外）
+inventory:
+  patterns:                   # パターン表にないフレームワークの入口・データ定義を追加する
+    - { id: acme-screen, kind: screen, files: "\\.xml$", pattern: "<screen\\s+id=\"([^\"]+)\"", name_group: 1 }
+  disable: [react-router]     # 誤検出の多い組み込みパターンを止める（id は inventory.md の「パターン」列）
+plan:
+  review: true                # 人が承認する前に sg-plan-reviewer でプランをレビューする
+  max_read_files: 20          # 「読むべきコード」がこれを超えたら check --plan が分割を勧める
+sources:
+  fetch_max_pages: 30         # source fetch で保存する Web ページ数の上限
+survey:
+  lenses: [functional-spec, user-manual, ui, external-api, code, batch]   # 観点を追加できる
+  coverage_reviewers: [docs-to-catalog, cross-check]   # コードの入口の網羅は coverage --gate catalog が検査
+loop:                         # spec-gen loop（無人実行）の既定値。コマンドのオプションが優先
+  max_runs: 20
+  max_minutes: 480
+  max_cost_usd: 0             # 0 = 上限なし
+  run_timeout_minutes: 120
+  claude: claude              # 起動する Claude Code
+  claude_args: ["--model", "sonnet"]
+labels:                       # 確度ラベルの文字列（英語の仕様書なら [Confirmed] など）
+  confirmed: "[Confirmed]"
+  inferred: "[Inferred]"
+  gap: "[Unknown]"
+site:
+  site_url: https://acme.github.io
+  base: /foo-spec
+  code_base_url: https://github.com/acme/foo/blob/main
+  include_drafts: false
+  theme: corporate            # default | corporate | print | docs-site/themes/<name>.css
+```
+
+`paths.workspace` / `paths.site`（既定 `sg-workspace` / `docs-site`）は install のときに決めます。後から変える場合は、フォルダを移動してから `npx spec-gen install`（`--yes` を付けずに）を再実行し、対話で新しいフォルダ名を答えてください（`--yes` だと以前の設定が引き継がれます。権限の `Edit(/<workspace>/**)` も新しい名前で追加されます）。
+サイトの設定（`site.*`）とテンプレートは、`/sg-init` の site / templates ステップで対話しながら決められます。
+
+## テンプレート
+
+解決順: `sg-workspace/outputs/templates/` → `_spec-gen/custom/templates/` → `_spec-gen/templates/`
+
+- プロジェクト固有 → `outputs/templates/`
+- 組織標準（複数プロジェクト共通） → `_spec-gen/custom/templates/`（この folder ごと社内で配布すればよい）
+
+`feature-spec.md` を自作する場合は `<!-- sg:section id="..." required claims -->` マーカーを各章の直前に置きます。
+「資料とコードの差分」「未解決事項」「根拠一覧」に相当する章を残すことを強く勧めます。
+
+## レビュアーを増やす
+
+1. `.claude/agents/sg-reviewer-<name>.md` を作る（既存のレビュアーをコピー）。例: `security`（認可・入力検証の記述）、`ops`（運用・障害時の振る舞い）
+2. `_spec-gen/custom/config.yaml` の `build.reviewers`（機能仕様書）または `design.reviewers`（詳細設計書）に `<name>` を追加
+3. 既存の機能・モジュールに適用する場合は plan.md / packet.md の frontmatter の `reviewers` も更新（新規 scaffold 分は自動）
+
+pipeline は `reviewers` の名前から `sg-reviewer-<name>` を起動し、`reviews/<name>-itN.md` を集計します。
+
+## コード・資料の変更（drift）の扱い
+
+次のサイクルの `/sg-plan` は、コードや資料が前回の解析から変わっていれば、影響するものだけを見直しに戻します（[workflow.md の 2.0](workflow.md)）。
+
+- **差分に数えたくないファイル**（生成コード、ビルド成果物、テストなど）は `sources/code/scope.yaml` に `kinds` を付けない行で理由付きで除外します。除外したファイルは網羅性の対象からも外れ、変更しても drift になりません（`kinds` を付けた行はユニットだけを外すので、ファイルの変更は drift に数えます）
+- **見直し不要な変更**（整形・コメントだけなど）は、drift 段階で `drift accept` を選べば何も戻さずベースラインだけ進みます
+- **一部だけ見直したい**ときは `drift apply --only M-001,F-012,catalog` のように、戻すモジュール・機能とステップ（`modules` / `catalog`）を選べます
+- **全体をやり直したい**（大きなリファクタリングの後など）ときは `npx spec-gen drift apply --all`
+- **対象コードは git の作業ツリーに置き、コミットしてから解析する** と、drift が行単位になり、見直しに戻る機能が根拠の行が変わったものだけに絞られます。解析した時点で未コミットだったファイルは、次の drift ではファイル単位になります
+- **資料** は、登録した場所のファイル・フォルダをそのまま見ます。新しい版を同じ場所に上書きすれば、次の `/sg-plan` で読み直しが提案されます（別の場所に置いた場合は `source set <ID> --location <path>` で場所を変えます）
+- **Web サイト** は自動では取り直しません。更新を反映したいときは `npx spec-gen source fetch <ID>` で取り直してから `/sg-plan` を実行します
+- 既定で走査しないディレクトリ（`node_modules`、`dist`、`build`、`target`、ドットディレクトリなど）は CLI のデータ表（`src/commands/code.js`）にあり、インベントリとベースラインで共通です
+
+## スキルの手順を変える
+
+`.claude/skills/sg-*/` を直接編集できます（更新時は `*.sg-new` で保護されます）。`/sg-plan` は段階ごとの手順を補助ファイル
+`.claude/skills/sg-plan/stages/{drift,design,survey,plan}.md` に持っているので、たとえば機能一覧の作り方だけを変えたいときは `stages/survey.md` だけを編集します。`/sg-run` も同様に `.claude/skills/sg-run/modes/{batch,single,review,resolve}.md` に分かれています。
+共通の生成パイプライン（ウェーブの進め方と、書き手 → 機械チェック → レビュー → 修正）は `_spec-gen/pipeline.md` です。
+指示文は英語ですが、生成物と会話の言語は `document_language` / `communication_language` で決まります。
+
+## テーマ
+
+`docs-site/themes/<name>.css` を追加し `site.theme: <name>` → `npx spec-gen site sync`。
+個別の調整は `docs-site/src/styles/custom.css`（spec-gen は触りません）。
+
+## モデル
+
+サブエージェントは既定で `model: inherit`。レビュアーだけ別モデルにすると、書き手と異なる視点が得られます
+（`.claude/agents/sg-reviewer-*.md` の `model:` を変更）。

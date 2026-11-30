@@ -1,0 +1,14 @@
+# 機能一覧（SSOT）。sg-catalog-integrator が作り、人が承認する。
+# 承認後 `spec-gen feature scaffold` で features/F-xxx-slug/ を作成する。
+features:
+  - id: F-001
+    title: 会員登録
+    slug: member-registration      # 省略可（英数字のみ。省略時は id から生成）
+    category: アカウント
+    priority: P1                   # P0(最優先)〜P3
+    summary: 新規利用者がメールアドレスで会員登録する
+    found_in: [functional-spec, user-manual, code]   # どの観点で見つかったか
+    evidence:
+      - ev:src:SRC-002#features
+      - ev:code:src/user/RegisterController.java#L20-L80
+    depends_on: []

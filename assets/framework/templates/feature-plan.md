@@ -1,0 +1,48 @@
+---
+# frontmatter is written by `spec-gen feature scaffold` and updated by `spec-gen feature status`
+---
+
+# Plan: {{feature.id}} {{feature.title}}
+
+> カテゴリ: {{feature.category}}
+> 概要（機能一覧より）: {{feature.summary}}
+
+<!-- The sg-planner subagent fills the sections below. A human approves the plan
+     (`spec-gen feature status {{feature.id}} approved`) before any spec is written. -->
+
+## 1. スコープ
+
+- 含む:
+- 含まない（別機能・後回し）:
+
+## 2. 入口（エントリーポイント）
+
+| 種別（画面/API/バッチ/イベント） | 場所 | 根拠 |
+|---|---|---|
+
+## 3. 読むべきコード（作業パケット）
+
+<!-- 書き手が読む範囲をここで絞る。全体探索はさせない。目安: 20 ファイル以内 -->
+
+- `ev:code:...`
+
+## 4. 参照する資料
+
+- `ev:src:SRC-xxx#...`
+
+## 5. 関連・依存する機能・詳細設計
+
+- 機能: 
+- 詳細設計: （関係するモジュール M-xxx と、参照すべき design.md の章）
+
+## 6. 想定される論点・リスク
+
+- （資料とコードの食い違いが疑われる点、業務ルールが複雑な点など）
+
+## 7. 書き手への指示
+
+- 
+
+## 8. 人への確認事項（承認時に回答）
+
+- 

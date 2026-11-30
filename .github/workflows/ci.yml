@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci || npm install
+      - run: npm test
+      - run: npm run lint:assets
+
+  # The site template pins Astro/Starlight versions; make sure that combination still builds
+  # (Node requirement, Mermaid integration, synced content) before users hit it.
+  site-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci || npm install
+      - name: Install into a scratch spec repository and build the site
+        run: |
+          set -euo pipefail
+          SG="node $GITHUB_WORKSPACE/bin/spec-gen.js"
+          T="$RUNNER_TEMP/spec"
+          mkdir -p "$T" && cd "$T"
+          $SG install --yes --name "CI Smoke"
+          printf 'features:\n  - id: F-001\n    title: Smoke\n    slug: smoke\n' > sg-workspace/survey/features.yaml
+          $SG feature scaffold
+          printf -- '---\nfeature: F-001\n---\n\n# F-001 Smoke\n\n```mermaid\nflowchart LR\n  A --> B\n```\n' > sg-workspace/features/F-001-smoke/spec.md
+          $SG site init
+          $SG site sync --include-drafts
+          cd docs-site
+          npm install --no-audit --no-fund
+          npm run build
+          test -f dist/index.html

@@ -1,0 +1,4 @@
+/* theme: print — serif body, wide content, for review printouts / PDF export */
+:root { --sl-content-width: 60rem; --sl-font: 'Noto Serif JP', 'Hiragino Mincho ProN', serif; }
+.sl-markdown-content table { font-size: 0.85rem; }
+@media print { header, nav, .right-sidebar, .pagination-links { display: none !important; } }

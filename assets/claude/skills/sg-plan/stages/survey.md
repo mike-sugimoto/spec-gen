@@ -1,0 +1,67 @@
+# Stage: survey — feature catalog
+
+You **only orchestrate**. Subagents read documents and code, write their results to files, and return ≤ 10-line summaries.
+
+First run `npx spec-gen source list` to see the available sources.
+
+Start from the step in the arguments (`/sg-plan survey <step>`), else the first unfinished step.
+At each step start: `npx spec-gen state set survey.<step> in-progress`.
+
+## Step 1: extract — per-lens extraction (parallel)
+
+1. Lenses: `survey.lenses` in `_spec-gen/config.yaml` (default: functional-spec, user-manual, ui, external-api, code).
+2. Pick each lens's sources from the registry (user-manual → public-doc / website; functional-spec → design-doc;
+   external-api → API specs among design-docs, and code; ui → screen specs among design-docs, and the UI layer of code; code → code).
+   - **If the design stage produced module designs**, the code lens reads the designs (`{{WS}}/design/M-xxx-*/design.md`),
+     not the code. With many modules, split by groups of modules as lenses named `design-<M-001..M-005>` (5–8 designs per agent).
+   - **Large code without designs** (thousands of files in `sources/code/*-scan.md`): split the code lens by top-level
+     areas of code-map.md as lenses named `code-<area>`.
+   - A lens with no source: infer it from code or skip it (one line with the reason in `{{WS}}/survey/extracts/README.md`).
+3. Launch all `sg-feature-extractor` subagents **in a single message**. Give each:
+   - the lens and its source IDs (with digest paths)
+   - output `{{WS}}/survey/extracts/<lens>.md` (template: `npx spec-gen template path feature-extract`)
+   - `{{WS}}/sources/product-brief.md` and `{{WS}}/sources/code-map.md`
+4. When all summaries are back, show one line per lens (count, concerns) → `npx spec-gen state set survey.extract done`
+
+## Step 2: merge — build the catalog
+
+1. Launch one `sg-catalog-integrator` subagent to build `{{WS}}/survey/features.yaml` from all extracts
+   (format: `npx spec-gen template path features.yaml`; reasons in `{{WS}}/survey/merge-notes.md`).
+   It validates with `npx spec-gen doctor` and assigns uncovered entry units itself.
+2. If `doctor` still reports catalog errors, have the integrator fix them → `npx spec-gen state set survey.merge done`
+
+## Step 3: coverage_review — coverage review (parallel + mechanical)
+
+**Reopened by drift** (extract / merge stay done; this step is pending; reasons in `{{WS}}/survey/drift.md`) — light procedure:
+- entry points added / removed: no reviewers. Start at `coverage --gate catalog` (item 2) and have `sg-catalog-integrator`
+  reflect only the new / removed entry points.
+- documents changed: launch one docs-to-catalog `sg-coverage-reviewer` subagent with only those digests, then have
+  `sg-catalog-integrator` apply its findings (no cross-check).
+Keep existing feature IDs; new features get new IDs. In Step 4 show only added / changed features and run
+`npx spec-gen feature scaffold`. Marking `survey.catalog_approved` done makes the CLI delete `survey/drift.md`.
+
+1. Launch one `sg-coverage-reviewer` subagent per reviewer in `survey.coverage_reviewers` (default: docs-to-catalog,
+   cross-check), in parallel. Output `{{WS}}/survey/coverage/<reviewer>.md` (template: coverage-review).
+   Entry-unit coverage is not their job: the CLI checks it (`coverage --gate catalog`).
+2. Any `verdict: fail` → pass the finding files to `sg-catalog-integrator`, then rerun only the failed reviewers.
+   Then `npx spec-gen coverage --gate catalog`; if it fails, pass the uncovered entry units (`npx spec-gen coverage`)
+   to `sg-catalog-integrator`. **At most 2 rounds in total.** For entry units still left, either record a DW
+   (`--type gap`) or draft an exclusion **with a reason** for `{{WS}}/sources/code/scope.yaml` (the human decides in Step 4).
+3. Anything still undecided: `npx spec-gen defer add --type gap|question --title "..." --by sg-plan` (**always record it**).
+4. `npx spec-gen state set survey.coverage_review done`
+
+## Step 4: catalog_approved — human approval (G2)
+
+1. Summarize `{{WS}}/survey/features.yaml`: counts by category and priority, feature names (with IDs) per category,
+   `npx spec-gen defer list --status open`, the entry-point coverage of `npx spec-gen coverage`, and remaining entry points
+   (with exclusion proposals).
+2. Ask for additions, removals, merges, splits, priority changes. features.yaml may be edited directly (never renumber IDs;
+   to drop a feature, set `out_of_scope: true`).
+3. Add accepted exclusions to scope.yaml and confirm `npx spec-gen coverage --gate catalog` passes
+   (to proceed without passing, confirm the rest is recorded as DW and get the user's consent).
+4. On approval: `npx spec-gen feature scaffold` (feature folders and plan.md) → `npx spec-gen state set survey.catalog_approved done`
+
+## Done
+
+`npx spec-gen log "sg-plan survey done: features=N, deferred(open)=M" --session sg-plan`, then tell the user:
+`/clear` → `/sg-plan` creates per-feature plans (in parallel, then approved together).

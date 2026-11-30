@@ -1,0 +1,153 @@
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { ASSETS, PKG_ROOT, findRoot, loadCatalog, loadProject, loadRegistry } from '../lib/project.js';
+import { sourcePath } from './source.js';
+import { exists, listFiles, readJson, readText } from '../lib/fsutil.js';
+import { installHint, localInstall, satisfiesMin, siteNodeRequirement } from '../lib/env.js';
+import { parseFrontmatter } from '../lib/frontmatter.js';
+import { validateCatalog } from './feature.js';
+import { parseSections } from './check.js';
+import { PATTERNS, UNIT_KINDS } from '../lib/inventory-patterns.js';
+
+export async function run(cmd) {
+  if (cmd === 'self-check') return selfCheck();
+  const problems = doctor();
+  if (problems) console.log(`${problems} problem(s)`);
+  return problems ? 1 : 0;
+}
+
+function which(bin, args = ['--version']) {
+  try {
+    return execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000 }).split('\n')[0].trim();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Environment check. Read-only, safe to run any time; `install` runs it at the end.
+ * Returns the number of blocking problems (✖); `·` lines are informational.
+ */
+export function doctor(start) {
+  let failed = 0;
+  const cliRange = readJson(path.join(PKG_ROOT, 'package.json'), {}).engines?.node;
+  if (!satisfiesMin(process.version, cliRange)) {
+    console.log(`✖ ${'node (spec-gen CLI)'.padEnd(36)} ${process.version} — need ${cliRange}`);
+    failed++;
+  } else {
+    console.log(`✔ ${'node (spec-gen CLI)'.padEnd(36)} ${process.version}`);
+  }
+  const rows = [
+    ['git', which('git'), null],
+    ['claude (Claude Code)', which('claude'), 'required to run /sg-* skills'],
+    ['markitdown (docx/pptx/xlsx → md)', which('markitdown') ?? which('uvx', ['markitdown', '--version']), 'optional: `uv tool install markitdown` or `pip install markitdown[all]`'],
+    ['pandoc (fallback converter)', which('pandoc'), 'optional'],
+  ];
+  for (const [name, v, hint] of rows) console.log(`${v ? '✔' : '·'} ${name.padEnd(36)} ${v ?? `not found — ${hint}`}`);
+  if (!findRoot(start)) {
+    console.log('· project: not installed here (run `npx spec-gen install`)');
+    return failed;
+  }
+  const p = loadProject(start);
+  console.log(`✔ project: ${p.root}`);
+
+  // the docs site (Astro) usually needs a newer Node than the CLI
+  const site = siteNodeRequirement(exists(p.site) ? p.site : null);
+  if (site.range && !satisfiesMin(process.version, site.range)) {
+    console.log(`✖ node for docs site: ${process.version} — ${site.from} needs ${site.range} (\`npm run build\` will fail)`);
+    failed++;
+  } else if (site.range) {
+    console.log(`✔ node for docs site: ${site.range} (${site.from})`);
+  }
+
+  const local = localInstall(p.root);
+  const installed = readJson(path.join(p.installDir, 'manifest.json'), {}).version;
+  if (!local.installed) {
+    console.log(`✖ spec-gen is not a local dependency — skills call \`npx spec-gen\`. Install:\n    ${installHint().join('\n    ')}`);
+    failed++;
+  } else if (installed && local.version !== installed) {
+    console.log(`· spec-gen local ${local.version}, installed assets ${installed} — run \`npx spec-gen install\` to update`);
+  } else {
+    console.log(`✔ spec-gen local dependency ${local.version}`);
+  }
+
+  // sources registered by a teammate may live elsewhere on this machine
+  for (const s of loadRegistry(p).sources) {
+    const where = sourcePath(p, s);
+    if (where && !exists(where)) {
+      console.log(`✖ source ${s.id} (${s.title}) not found: ${where}\n    run \`npx spec-gen source locate ${s.id} <path-on-this-machine>\``);
+      failed++;
+    }
+  }
+
+  const errs = validateCatalog(loadCatalog(p));
+  console.log(errs.length ? `✖ catalog: ${errs.length} problem(s)\n  - ${errs.join('\n  - ')}` : '✔ catalog: ok');
+  return failed + (errs.length ? 1 : 0);
+}
+
+/** Development check of the bundled assets (run in this repository: npm run lint:assets). */
+function selfCheck() {
+  const problems = [];
+  const skills = listFiles(path.join(ASSETS, 'claude', 'skills')).filter((f) => f.endsWith('/SKILL.md'));
+  // a skill folder without SKILL.md (e.g. left empty after a merge) is not a skill: it only confuses
+  for (const d of fs.readdirSync(path.join(ASSETS, 'claude', 'skills'), { withFileTypes: true })) {
+    if (d.isDirectory() && !skills.includes(`${d.name}/SKILL.md`)) problems.push(`skill folder ${d.name}/ has no SKILL.md (remove it)`);
+  }
+  for (const f of skills) {
+    const { data } = parseFrontmatter(readText(path.join(ASSETS, 'claude', 'skills', f)));
+    const dir = f.split('/')[0];
+    if (data.name !== dir) problems.push(`skill ${f}: name "${data.name}" != folder "${dir}"`);
+    if (!data.description) problems.push(`skill ${f}: description missing`);
+  }
+  const agents = listFiles(path.join(ASSETS, 'claude', 'agents')).filter((f) => f.endsWith('.md'));
+  const agentNames = new Set();
+  for (const f of agents) {
+    const { data } = parseFrontmatter(readText(path.join(ASSETS, 'claude', 'agents', f)));
+    if (!data.name || !data.description) problems.push(`agent ${f}: name/description missing`);
+    if (data.name !== path.basename(f, '.md')) problems.push(`agent ${f}: name "${data.name}" != file name`);
+    agentNames.add(data.name);
+  }
+  // supporting files of a skill (e.g. sg-plan/stages/*.md) are read on demand: check them like SKILL.md
+  const skillDocs = listFiles(path.join(ASSETS, 'claude', 'skills')).filter((f) => f.endsWith('.md'));
+  for (const f of skills) {
+    const text = readText(path.join(ASSETS, 'claude', 'skills', f));
+    for (const m of text.matchAll(/\.claude\/skills\/([\w./-]+\.md)/g)) {
+      if (!exists(path.join(ASSETS, 'claude', 'skills', m[1]))) problems.push(`skill ${f}: references missing .claude/skills/${m[1]}`);
+    }
+  }
+  // every agent referenced from skills must exist
+  for (const f of skillDocs) {
+    const text = readText(path.join(ASSETS, 'claude', 'skills', f));
+    for (const m of text.matchAll(/`(sg-[a-z-]+)` (?:subagent|サブエージェント)/g)) {
+      if (!agentNames.has(m[1])) problems.push(`skill ${f}: references unknown subagent ${m[1]}`);
+    }
+  }
+  // every framework file a skill/agent points to (`_spec-gen/pipeline.md`, `_spec-gen/rules/x.md`) must be shipped
+  // (config.yaml and custom/ are created by the installer / the user)
+  const docs = [...skillDocs.map((f) => ['skills', f]), ...agents.map((f) => ['agents', f])];
+  for (const [dir, f] of docs) {
+    const text = readText(path.join(ASSETS, 'claude', dir, f));
+    for (const m of text.matchAll(/_spec-gen\/([\w./-]+\.(?:md|ya?ml))/g)) {
+      if (m[1] === 'config.yaml' || m[1].startsWith('custom/')) continue;
+      if (!exists(path.join(ASSETS, 'framework', m[1]))) problems.push(`${dir}/${f}: references missing _spec-gen/${m[1]}`);
+    }
+  }
+  const spec = parseSections(readText(path.join(ASSETS, 'framework', 'templates', 'feature-spec.md')));
+  for (const t of ['feature-spec', 'module-design']) {
+    const secs = parseSections(readText(path.join(ASSETS, 'framework', 'templates', `${t}.md`)));
+    if (!secs.some((s) => s.required)) problems.push(`${t}.md: no required sections`);
+    if (!secs.some((s) => s.claims)) problems.push(`${t}.md: no claims sections`);
+  }
+  // pattern table sanity: ids unique, kinds known, regexes compile
+  const ids = new Set();
+  for (const x of PATTERNS) {
+    if (ids.has(x.id)) problems.push(`inventory pattern ${x.id}: duplicate id`);
+    ids.add(x.id);
+    if (!UNIT_KINDS[x.kind]) problems.push(`inventory pattern ${x.id}: unknown kind ${x.kind}`);
+  }
+  console.log(`skills: ${skills.length}, agents: ${agents.length}, spec sections: ${spec.length}`);
+  for (const pr of problems) console.log(`✖ ${pr}`);
+  console.log(problems.length ? `${problems.length} problem(s)` : 'self-check ok');
+  return problems.length ? 1 : 0;
+}

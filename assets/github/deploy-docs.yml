@@ -1,0 +1,44 @@
+# Deploys the spec site ({{SITE}}/) to GitHub Pages.
+# Repository settings → Pages → Source: "GitHub Actions".
+name: Deploy spec site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "{{SITE}}/**"
+      - ".github/workflows/deploy-docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install, build, and upload the site
+        uses: withastro/action@v6
+        with:
+          path: {{SITE}}
+          # Astro needs a recent Node (see engines in {{SITE}}/package.json)
+          node-version: 24
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

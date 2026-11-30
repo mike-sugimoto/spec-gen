@@ -1,0 +1,30 @@
+---
+name: sg-publish
+description: spec-gen の仕様書を Astro + Starlight のサイトに同期し、ビルドを確認して GitHub Pages へ公開する手順を案内する。
+disable-model-invocation: true
+argument-hint: "[--include-drafts]"
+allowed-tools: Bash(npx spec-gen *) Read
+---
+
+# /sg-publish — publish to the site (HIL gate G5)
+
+Talk to the user in {{COMM_LANG}}.
+
+## Current state
+
+!`npx spec-gen status --brief`
+
+## Steps
+
+1. Confirm the scope: done specs only (default) or drafts too (`--include-drafts` in `$ARGUMENTS`).
+   Open DW items do not block publishing; tell the user they appear in the appendix 「未解決事項」.
+2. Check all specs: `npx spec-gen check --all`. List features with errors and ask whether to exclude or fix them.
+3. Sync: `npx spec-gen site sync [--include-drafts]`
+4. Ask the user to build (or run it with their permission): `cd {{SITE}} && npm install && npm run build`
+   (local preview: `npm run dev`). On `Node.js vX is not supported by Astro`, show the required version from
+   `npx spec-gen doctor` and have the user upgrade Node. On Markdown errors (unclosed tables, Mermaid syntax), fix the spec.md and sync again.
+5. Publish: committing and pushing to main lets `.github/workflows/deploy-docs.yml` deploy to GitHub Pages
+   (first time: GitHub Settings → Pages → Source = "GitHub Actions"). **Commit and push only when the user asks.**
+6. Theme: `site.theme` in `_spec-gen/custom/config.yaml` (default / corporate / print / `{{SITE}}/themes/<name>.css`) → `site sync` again.
+7. `npx spec-gen log "sg-publish: pages=N, drafts=yes/no" --session sg-publish`
+8. Next cycle: tell the user `/clear` → `/sg-plan` (it resumes from unplanned or newly added features, or from drift if code / documents changed).

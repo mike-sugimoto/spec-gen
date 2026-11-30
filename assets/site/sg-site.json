@@ -1,0 +1,8 @@
+{
+  "title": "{{PROJECT}} 仕様書",
+  "site": "",
+  "base": "/",
+  "lang": "ja",
+  "localeLabel": "日本語",
+  "sidebar": [{ "label": "トップ", "link": "/" }]
+}

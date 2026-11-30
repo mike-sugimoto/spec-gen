@@ -1,0 +1,981 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from '../src/lib/args.js';
+import { nextId, normalizeFeatureId } from '../src/lib/project.js';
+import { parseSections, checkCodeRef } from '../src/commands/check.js';
+import { TRANSITIONS, FEATURE_STATUSES } from '../src/lib/features.js';
+import { satisfiesMin } from '../src/lib/env.js';
+import { ruleForSource } from '../src/lib/settings.js';
+import { portableLocation } from '../src/commands/source.js';
+import { htmlToMarkdown, parseRobots } from '../src/lib/html.js';
+import { exclusionFor, scanRoot, unitsCoveredByText } from '../src/lib/inventory.js';
+import { diffSnapshots } from '../src/lib/snapshot.js';
+import { parseUnifiedDiff, shiftLine, touchesRange } from '../src/lib/git.js';
+import { globToRegExp } from '../src/lib/glob.js';
+import { langOf, ignoreDir } from '../src/commands/code.js';
+import { recommend } from '../src/commands/status.js';
+import { migrateState } from '../src/lib/project.js';
+import { DEFAULT_CONFIG } from '../src/lib/project.js';
+
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'spec-gen.js');
+const sg = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, encoding: 'utf8' });
+const sgRaw = (cwd, ...args) => spawnSync('node', [BIN, ...args], { cwd, encoding: 'utf8' });
+
+test('parseArgs handles positionals, values and flags', () => {
+  const r = parseArgs(['add', '--type', 'code', '--title=App', '--json', '-y']);
+  assert.deepEqual(r.positionals, ['add']);
+  assert.equal(r.flags.type, 'code');
+  assert.equal(r.flags.title, 'App');
+  assert.equal(r.flags.json, true);
+  assert.equal(r.flags.yes, true);
+});
+
+test('ids', () => {
+  assert.equal(nextId('SRC', []), 'SRC-001');
+  assert.equal(nextId('DW', ['DW-001', 'DW-009']), 'DW-010');
+  assert.equal(normalizeFeatureId('f-7'), 'F-007');
+});
+
+test('every transition target is a known status', () => {
+  for (const [from, tos] of Object.entries(TRANSITIONS)) {
+    assert.ok(FEATURE_STATUSES.includes(from), from);
+    for (const t of tos) assert.ok(FEATURE_STATUSES.includes(t), `${from}→${t}`);
+  }
+});
+
+test('parseSections reads marker attributes', () => {
+  const s = parseSections('<!-- sg:section id="a" required claims -->\n## A\nx\n<!-- sg:section id="b" -->\n## B\n');
+  assert.equal(s.length, 2);
+  assert.deepEqual([s[0].id, s[0].required, s[0].claims], ['a', true, true]);
+  assert.deepEqual([s[1].id, s[1].required, s[1].claims], ['b', false, false]);
+});
+
+test('checkCodeRef validates file and line range', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-ref-'));
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(path.join(dir, 'src', 'a.py'), 'a\nb\nc\n');
+  const roots = [{ id: 'SRC-001', abs: dir }];
+  assert.equal(checkCodeRef('src/a.py#L1-L3', roots), null);
+  assert.match(checkCodeRef('src/a.py#L2-L9', roots), /beyond end/);
+  assert.match(checkCodeRef('src/missing.py', roots), /not found/);
+  assert.equal(checkCodeRef('SRC-001/src/a.py#L2', roots), null);
+  assert.match(checkCodeRef('SRC-002/src/a.py', roots), /unknown code source/);
+});
+
+test('end-to-end: install → sources → catalog → spec check → reviews → site sync', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-e2e-'));
+  fs.mkdirSync(path.join(root, 'app'));
+  fs.writeFileSync(path.join(root, 'app', 'cancel.py'), 'def cancel(o):\n    if o.shipped:\n        raise ValueError()\n    o.status = "cancelled"\n');
+  sg(root, 'install', '--yes', '--name', 'T');
+  assert.ok(fs.existsSync(path.join(root, '.claude', 'skills', 'sg-init', 'SKILL.md')));
+  assert.ok(fs.existsSync(path.join(root, '.claude', 'agents', 'sg-spec-writer.md')));
+  assert.match(fs.readFileSync(path.join(root, '.claude', 'skills', 'sg-init', 'SKILL.md'), 'utf8'), /sg-workspace\/sources\/product-brief\.md/);
+
+  assert.equal(sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app').trim(), 'SRC-001');
+  sg(root, 'code', 'scan', 'app');
+  assert.ok(fs.existsSync(path.join(root, 'sg-workspace', 'sources', 'code', 'SRC-001-scan.md')));
+
+  fs.writeFileSync(
+    path.join(root, 'sg-workspace', 'survey', 'features.yaml'),
+    'features:\n  - id: F-001\n    title: Cancel\n    slug: cancel\n    priority: P1\n',
+  );
+  sg(root, 'feature', 'scaffold');
+  assert.equal(sgRaw(root, 'feature', 'status', 'F-001', 'approved').status, 1, 'cannot skip planning');
+  sg(root, 'feature', 'status', 'F-001', 'planned');
+  sg(root, 'feature', 'status', 'F-001', 'approved');
+  assert.equal(sg(root, 'feature', 'ready', '--for', 'build').trim(), 'F-001');
+  sg(root, 'feature', 'status', 'F-001', 'drafting');
+
+  const tpl = fs.readFileSync(path.join(root, '_spec-gen', 'templates', 'feature-spec.md'), 'utf8');
+  const sections = parseSections(tpl).filter((s) => s.required);
+  const body = sections
+    .map((s) => `<!-- sg:section id="${s.id}" required${s.claims ? ' claims' : ''} -->\n## ${s.id}\n\n- 【確定】 shipped orders cannot be cancelled \`ev:code:cancel.py#L2-L3\`\n`)
+    .join('\n');
+  const spec = path.join(root, 'sg-workspace', 'features', 'F-001-cancel', 'spec.md');
+  fs.writeFileSync(spec, `---\nfeature: F-001\n---\n\n${body}`);
+  assert.equal(sgRaw(root, 'check', 'F-001').status, 0, sgRaw(root, 'check', 'F-001').stdout);
+
+  fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8').replace('#L2-L3', '#L2-L30'));
+  assert.equal(sgRaw(root, 'check', 'F-001').status, 1);
+  fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8').replace('#L2-L30', '#L2-L3'));
+
+  sg(root, 'feature', 'status', 'F-001', 'reviewing');
+  for (const r of ['evidence', 'completeness', 'consistency']) {
+    fs.writeFileSync(
+      path.join(root, 'sg-workspace', 'features', 'F-001-cancel', 'reviews', `${r}-it1.md`),
+      `---\nreviewer: ${r}\niteration: 1\nverdict: pass\nfindings: { critical: 0, major: 0, minor: 0 }\n---\n`,
+    );
+  }
+  assert.equal(JSON.parse(sg(root, 'review', 'summary', 'F-001', '--json')).outcome, 'approved');
+  sg(root, 'feature', 'status', 'F-001', 'done');
+
+  const dw = sg(root, 'defer', 'add', '--title', 'refund?', '--feature', 'F-001').trim();
+  assert.equal(dw, 'DW-001');
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).command, '/sg-init');
+
+  sg(root, 'site', 'init');
+  sg(root, 'site', 'sync');
+  const page = path.join(root, 'docs-site', 'src', 'content', 'docs', 'features', 'f-001-cancel.md');
+  assert.ok(fs.existsSync(page));
+  const site = JSON.parse(fs.readFileSync(path.join(root, 'docs-site', 'sg-site.json'), 'utf8'));
+  assert.ok(JSON.stringify(site.sidebar).includes('features/f-001-cancel'));
+});
+
+test('parallel defer add never loses an item (file locking)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-lock-'));
+  sg(root, 'install', '--yes');
+  const { spawn } = await import('node:child_process');
+  await Promise.all(
+    Array.from({ length: 8 }, (_, i) =>
+      new Promise((res) => spawn('node', [BIN, 'defer', 'add', '--title', `q${i}`], { cwd: root }).on('exit', res)),
+    ),
+  );
+  const items = JSON.parse(sg(root, 'defer', 'list', '--json'));
+  assert.equal(items.length, 8);
+  assert.equal(new Set(items.map((x) => x.id)).size, 8);
+});
+
+const readSettings = (root, local = false) =>
+  JSON.parse(fs.readFileSync(path.join(root, '.claude', local ? 'settings.local.json' : 'settings.json'), 'utf8')).permissions.allow;
+
+test('satisfiesMin compares >= ranges', () => {
+  assert.equal(satisfiesMin('v22.23.2', '>=22.23.4'), false);
+  assert.equal(satisfiesMin('v22.23.4', '>=22.23.4'), true);
+  assert.equal(satisfiesMin('v24.0.0', '>=22.23.4'), true);
+  assert.equal(satisfiesMin('v20.9.0', '>=22'), false);
+  assert.equal(satisfiesMin('v20.9.0', '^20 || >=22'), true, 'unknown syntax does not block');
+});
+
+test('ruleForSource: URL → WebFetch domain, outside repo → absolute Read, inside → none', () => {
+  const root = path.resolve('/work/spec');
+  assert.deepEqual(ruleForSource(root, 'https://docs.example.com/manual/', 'url'), { rule: 'WebFetch(domain:docs.example.com)', local: false });
+  assert.deepEqual(ruleForSource(root, '../product-src', 'dir'), { rule: 'Read(//work/product-src/**)', local: true });
+  assert.deepEqual(ruleForSource(root, '/data/spec.pdf', 'file'), { rule: 'Read(//data/spec.pdf)', local: true });
+  assert.equal(ruleForSource(root, 'sg-workspace/inbox/a.pdf', 'file'), null);
+});
+
+test('install writes permissions for parallel subagents', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-perm-'));
+  fs.mkdirSync(path.join(root, '.claude'));
+  fs.writeFileSync(
+    path.join(root, '.claude', 'settings.json'),
+    JSON.stringify({ permissions: { allow: ['Bash(git status)'] } }),
+  );
+  const out = sg(root, 'install', '--yes');
+  assert.match(out, /not a local dependency/);
+  // spec-gen is not on npm: the hint installs from GitHub, pinned to this version's tag
+  const version = JSON.parse(fs.readFileSync(path.join(path.dirname(BIN), '..', 'package.json'), 'utf8')).version;
+  assert.match(out, new RegExp(`npm install -D github:[\\w.-]+/spec-gen#v${version.replace(/\./g, '\\.')}`));
+  assert.doesNotMatch(out, /npm install -D spec-gen\b/);
+  const allow = readSettings(root);
+  for (const r of ['Bash(npx spec-gen *)', 'Edit(/sg-workspace/**)', 'Bash(markitdown *)', 'Bash(git status)']) {
+    assert.ok(allow.includes(r), r);
+  }
+  assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /^\.claude\/settings\.local\.json$/m);
+
+  // sources outside the repository / on the web get their own rules
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-src-'));
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', outside);
+  sg(root, 'source', 'add', '--type', 'website', '--title', 'site', '--location', 'https://docs.example.com/');
+  const abs = outside.split(path.sep).join('/');
+  assert.ok(readSettings(root, true).includes(`Read(/${abs}/**)`));
+  assert.ok(readSettings(root).includes('WebFetch(domain:docs.example.com)'));
+
+  // a fresh machine: re-running install rebuilds the local rules from the registry
+  fs.rmSync(path.join(root, '.claude', 'settings.local.json'));
+  sg(root, 'install', '--yes');
+  assert.ok(readSettings(root, true).includes(`Read(/${abs}/**)`));
+});
+
+test('install update removes files no longer shipped, keeps the ones the user changed', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-upd-'));
+  sg(root, 'install', '--yes');
+  const manifestPath = path.join(root, '_spec-gen', 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  // pretend an earlier version shipped two more skills
+  const stale = '.claude/skills/sg-old/SKILL.md';
+  const edited = '.claude/skills/sg-old2/SKILL.md';
+  for (const rel of [stale, edited]) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), 'old\n');
+    manifest.files[rel] = createHash('sha256').update('old\n').digest('hex');
+  }
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+  fs.writeFileSync(path.join(root, edited), 'old, edited by user\n');
+  const out = sg(root, 'install', '--yes');
+  assert.ok(!fs.existsSync(path.join(root, '.claude', 'skills', 'sg-old')), 'unchanged obsolete skill and its folder removed');
+  assert.ok(fs.existsSync(path.join(root, edited)), 'user-modified obsolete file kept');
+  assert.match(out, /removed \(no longer part of spec-gen\): \.claude\/skills\/sg-old\/SKILL\.md/);
+  assert.match(out, /modified by you \(kept, delete when done\)/);
+});
+
+test('parallel source add never loses a permission rule (file locking)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-plock-'));
+  sg(root, 'install', '--yes');
+  const dirs = Array.from({ length: 6 }, () => fs.mkdtempSync(path.join(os.tmpdir(), 'sg-psrc-')));
+  const { spawn } = await import('node:child_process');
+  await Promise.all(
+    dirs.map((d, i) =>
+      new Promise((res) =>
+        spawn('node', [BIN, 'source', 'add', '--type', 'supplement', '--title', `s${i}`, '--location', d], { cwd: root }).on('exit', res),
+      ),
+    ),
+  );
+  const local = readSettings(root, true);
+  for (const d of dirs) assert.ok(local.includes(`Read(/${d.split(path.sep).join('/')}/**)`), d);
+});
+
+// ---------------------------------------------------------------- helpers for build-phase tests
+
+/** install + one code source + N approved features (F-001..). */
+function buildFixture(n = 1) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-build-'));
+  fs.mkdirSync(path.join(root, 'app'));
+  fs.writeFileSync(path.join(root, 'app', 'cancel.py'), 'def cancel(o):\n    if o.shipped:\n        raise ValueError()\n    o.status = "cancelled"\n');
+  sg(root, 'install', '--yes');
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app');
+  const feats = Array.from({ length: n }, (_, i) => `  - id: F-${String(i + 1).padStart(3, '0')}\n    title: F${i + 1}\n    slug: f${i + 1}\n`).join('');
+  fs.writeFileSync(path.join(root, 'sg-workspace', 'survey', 'features.yaml'), `features:\n${feats}`);
+  sg(root, 'feature', 'scaffold');
+  for (let i = 1; i <= n; i++) {
+    const id = `F-${String(i).padStart(3, '0')}`;
+    sg(root, 'feature', 'status', id, 'planned');
+    sg(root, 'feature', 'status', id, 'approved');
+  }
+  return root;
+}
+
+test('portableLocation keeps repo/sibling paths relative and far paths absolute', () => {
+  const root = path.resolve('/work/team/spec');
+  assert.equal(portableLocation(root, path.resolve('/work/team/spec/app')), 'app');
+  assert.equal(portableLocation(root, path.resolve('/work/team/product-src')), '../product-src');
+  assert.equal(portableLocation(root, path.resolve('/mnt/data/legacy/src')), '/mnt/data/legacy/src');
+});
+
+test('source locate: per-machine override fixes a teammate path; check reports missing roots clearly', () => {
+  const root = buildFixture(1);
+  // simulate a registry written on another machine
+  const reg = path.join(root, 'sg-workspace', 'sources', 'registry.yaml');
+  fs.writeFileSync(reg, fs.readFileSync(reg, 'utf8').replace('location: app', 'location: /nowhere/teammate/app'));
+  const spec = path.join(root, 'sg-workspace', 'features', 'F-001-f1', 'spec.md');
+  fs.writeFileSync(spec, '---\nfeature: F-001\n---\n\n- 【確定】 x `ev:code:cancel.py#L2`\n');
+  const r = sgRaw(root, 'check', 'F-001');
+  assert.match(r.stdout, /code source SRC-001 not found on this machine/);
+  assert.match(sgRaw(root, 'doctor').stdout, /source locate SRC-001/);
+
+  sg(root, 'source', 'locate', 'SRC-001', path.join(root, 'app'));
+  const roots = JSON.parse(sg(root, 'paths', '--json')).code_roots;
+  assert.equal(roots[0].available, true);
+  assert.doesNotMatch(sgRaw(root, 'check', 'F-001').stdout, /not found on this machine/);
+  assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /locations\.local\.yaml/);
+});
+
+test('htmlToMarkdown keeps headings, lists, tables and code; drops chrome and scripts', () => {
+  const { title, markdown } = htmlToMarkdown(
+    '<html><head><title>Manual &amp; Guide</title><script>evil()</script></head><body><nav>menu</nav>' +
+      '<main><h2>注文の取消</h2><p>出荷前のみ&nbsp;取消できます。</p><ul><li>条件A</li><li>条件B</li></ul>' +
+      '<table><tr><th>項目</th><th>値</th></tr><tr><td>期限</td><td>24h</td></tr></table><pre>a &lt; b</pre></main></body></html>',
+  );
+  assert.equal(title, 'Manual & Guide');
+  assert.match(markdown, /^## 注文の取消$/m);
+  assert.match(markdown, /出荷前のみ 取消できます。/);
+  assert.match(markdown, /^- 条件B$/m);
+  assert.match(markdown, /\| 期限 \| 24h \|/);
+  assert.match(markdown, /```\na < b\n```/);
+  assert.doesNotMatch(markdown, /menu|evil/);
+  assert.deepEqual(parseRobots('User-agent: other\nDisallow: /x\n\nUser-agent: *\nDisallow: /private\n'), ['/private']);
+});
+
+test('source fetch snapshots a website within scope and respects robots.txt', async () => {
+  const http = await import('node:http');
+  const pages = {
+    '/robots.txt': 'User-agent: *\nDisallow: /manual/secret',
+    '/manual/': '<title>Top</title><main><h1>Top</h1><a href="a.html">A</a><a href="secret.html">S</a><a href="/blog/">B</a></main>',
+    '/manual/a.html': '<title>A</title><main><h1>Page A</h1><p>取消は24時間以内。</p></main>',
+    '/manual/secret.html': '<main>secret</main>',
+    '/blog/': '<main>out of scope</main>',
+  };
+  const server = http.createServer((req, res) => {
+    const body = pages[req.url];
+    if (!body) return res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': req.url.endsWith('.txt') ? 'text/plain' : 'text/html; charset=utf-8' }).end(body);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-fetch-'));
+    sg(root, 'install', '--yes');
+    sg(root, 'source', 'add', '--type', 'website', '--title', 'manual', '--location', `${base}/manual/`);
+    const { execFile } = await import('node:child_process');
+    const out = await new Promise((res, rej) =>
+      execFile('node', [BIN, 'source', 'fetch', 'SRC-001', '--delay', '0'], { cwd: root, encoding: 'utf8' }, (e, so) => (e ? rej(e) : res(so))),
+    );
+    assert.match(out, /fetched 2 page\(s\)/);
+    const dir = path.join(root, 'sg-workspace', 'sources', 'converted', 'SRC-001');
+    const index = fs.readFileSync(path.join(dir, 'index.md'), 'utf8');
+    assert.match(index, /manual\/a\.html/);
+    assert.doesNotMatch(index, /secret|blog/);
+    const a = fs.readdirSync(dir).find((f) => f.includes('manual-a'));
+    assert.match(fs.readFileSync(path.join(dir, a), 'utf8'), /取消は24時間以内。/);
+    assert.equal(JSON.parse(sg(root, 'source', 'show', 'SRC-001')).snapshot, 'converted/SRC-001/index.md');
+  } finally {
+    server.close();
+  }
+});
+
+test('feature claim: parallel orchestrators never take the same feature', async () => {
+  const root = buildFixture(6);
+  const { execFile } = await import('node:child_process');
+  const run = () =>
+    new Promise((res) =>
+      execFile('node', [BIN, 'feature', 'claim', '--limit', '2', '--json'], { cwd: root, encoding: 'utf8' }, (_e, so) => res(JSON.parse(so).claimed.map((x) => x.id))),
+    );
+  const results = await Promise.all([run(), run(), run(), run()]);
+  const all = results.flat();
+  assert.equal(all.length, 6, 'all six claimed exactly once');
+  assert.equal(new Set(all).size, 6);
+  const resume = JSON.parse(sg(root, 'feature', 'ready', '--for', 'resume', '--json'));
+  assert.ok(resume.every((f) => f.active === true), 'just-claimed features are reported active');
+  assert.equal(JSON.parse(sg(root, 'feature', 'ready', '--for', 'resume', '--skip-active', '--json')).length, 0);
+});
+
+test('reviews become stale when spec.md changes during review; done needs approved reviews', () => {
+  const root = buildFixture(1);
+  sg(root, 'feature', 'claim', 'F-001');
+  const dir = path.join(root, 'sg-workspace', 'features', 'F-001-f1');
+  fs.writeFileSync(path.join(dir, 'spec.md'), '---\nfeature: F-001\n---\n\n- 【確定】 x `ev:code:cancel.py#L2`\n');
+  sg(root, 'feature', 'status', 'F-001', 'reviewing');
+  for (const r of ['evidence', 'completeness', 'consistency']) {
+    fs.writeFileSync(path.join(dir, 'reviews', `${r}-it1.md`), `---\nreviewer: ${r}\niteration: 1\nverdict: pass\nfindings: { critical: 0, major: 0, minor: 0 }\n---\n`);
+  }
+  fs.appendFileSync(path.join(dir, 'spec.md'), '- 【推定】 a reviewer edited this\n');
+  assert.equal(JSON.parse(sg(root, 'review', 'summary', 'F-001', '--json')).outcome, 'stale');
+  const r = sgRaw(root, 'feature', 'status', 'F-001', 'done');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr + r.stdout, /cannot mark done/);
+  // the pipeline's recovery path: revising → reviewing re-bases the hash on the new text
+  sg(root, 'feature', 'status', 'F-001', 'revising');
+  sg(root, 'feature', 'status', 'F-001', 'reviewing');
+  for (const rv of ['evidence', 'completeness', 'consistency']) {
+    fs.writeFileSync(path.join(dir, 'reviews', `${rv}-it2.md`), `---\nreviewer: ${rv}\niteration: 2\nverdict: pass\nfindings: { critical: 0, major: 0, minor: 0 }\n---\n`);
+  }
+  assert.equal(JSON.parse(sg(root, 'review', 'summary', 'F-001', '--json')).outcome, 'approved');
+  sg(root, 'feature', 'status', 'F-001', 'done');
+});
+
+test('reopening done / blocked starts a new review cycle; old reviews are archived, never reused', () => {
+  const root = buildFixture(2);
+  const passAll = (dir, it) => {
+    for (const r of ['evidence', 'completeness', 'consistency']) {
+      fs.writeFileSync(path.join(dir, 'reviews', `${r}-it${it}.md`), `---\nreviewer: ${r}\niteration: ${it}\nverdict: pass\nfindings: { critical: 0, major: 0, minor: 0 }\n---\n`);
+    }
+  };
+  const status = (id, s) => sg(root, 'feature', 'status', id, s);
+  const summary = (id) => JSON.parse(sg(root, 'review', 'summary', id, '--json'));
+
+  // F-001 passes only on the last allowed iteration (3 of 3)
+  const d1 = path.join(root, 'sg-workspace', 'features', 'F-001-f1');
+  sg(root, 'feature', 'claim', 'F-001');
+  fs.writeFileSync(path.join(d1, 'spec.md'), '---\nfeature: F-001\n---\n\n- 【確定】 x `ev:code:cancel.py#L2`\n');
+  status('F-001', 'reviewing');
+  status('F-001', 'revising');
+  status('F-001', 'reviewing');
+  status('F-001', 'revising');
+  assert.match(status('F-001', 'reviewing'), /iteration 3/);
+  passAll(d1, 3);
+  status('F-001', 'done');
+  // re-review (/sg-run F-xxx --review) must be possible and start from zero
+  assert.match(status('F-001', 'revising'), /iteration 0/);
+  assert.ok(fs.existsSync(path.join(d1, 'reviews', 'cycle-1', 'evidence-it3.md')));
+  assert.match(status('F-001', 'reviewing'), /iteration 1/);
+  const s = summary('F-001');
+  assert.equal(s.outcome, 'incomplete'); // nothing from the previous cycle counts
+  assert.equal(s.missing.length, 3);
+
+  // F-002 is blocked at the limit; after a human decision it gets a full cycle again
+  const d2 = path.join(root, 'sg-workspace', 'features', 'F-002-f2');
+  sg(root, 'feature', 'claim', 'F-002');
+  fs.writeFileSync(path.join(d2, 'spec.md'), '---\nfeature: F-002\n---\n\n- 【確定】 x `ev:code:cancel.py#L2`\n');
+  for (let i = 0; i < 2; i++) {
+    status('F-002', 'reviewing');
+    status('F-002', 'revising');
+  }
+  status('F-002', 'reviewing');
+  status('F-002', 'blocked');
+  status('F-002', 'approved');
+  sg(root, 'feature', 'claim', 'F-002');
+  assert.match(status('F-002', 'reviewing'), /iteration 1/);
+  assert.match(status('F-002', 'revising'), /iteration 1/);
+});
+
+test('check --plan rejects invented files and an empty reading list; review plans shows the sheet', () => {
+  const root = buildFixture(1);
+  sg(root, 'feature', 'status', 'F-001', 'planned'); // approved → planned (re-plan)
+  const plan = path.join(root, 'sg-workspace', 'features', 'F-001-f1', 'plan.md');
+  const original = fs.readFileSync(plan, 'utf8');
+  // scaffolded template still has the `ev:code:...` placeholder
+  assert.equal(sgRaw(root, 'check', 'F-001', '--plan').status, 1);
+  const filled = original
+    .replace('- `ev:code:...`', '- `ev:code:cancel.py#L1-L4` 本体\n- `ev:code:invented.py#L1` 存在しない')
+    .replace('- `ev:src:SRC-xxx#...`', '- なし')
+    .replace('|---|---|---|', '|---|---|---|\n| 関数 | cancel | `ev:code:cancel.py#L1` |');
+  fs.writeFileSync(plan, filled);
+  const bad = JSON.parse(sgRaw(root, 'check', 'F-001', '--plan', '--json').stdout);
+  assert.ok(bad.errors.some((e) => /invented\.py/.test(e)));
+  fs.writeFileSync(plan, filled.replace('\n- `ev:code:invented.py#L1` 存在しない', ''));
+  const ok = JSON.parse(sg(root, 'check', 'F-001', '--plan', '--json'));
+  assert.equal(ok.ok, true, ok.errors.join('\n'));
+  assert.equal(ok.stats.read_files, 1);
+  assert.equal(ok.stats.entry_points, 1);
+  let sheet = JSON.parse(sg(root, 'review', 'plans', '--json'));
+  assert.equal(sheet[0].review, 'missing');
+  fs.writeFileSync(path.join(path.dirname(plan), 'plan-review.md'), '---\nfeature: F-001\nreviewer: plan\nverdict: concerns\nfindings: { critical: 0, major: 2, minor: 0 }\n---\n');
+  sheet = JSON.parse(sg(root, 'review', 'plans', '--json'));
+  assert.deepEqual([sheet[0].check, sheet[0].review, sheet[0].findings.major], ['ok', 'concerns', 2]);
+});
+
+// ---------------------------------------------------------------- code-unit inventory & detailed design
+
+function writeTree(root, files) {
+  for (const [rel, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  }
+}
+
+test('globToRegExp handles **, *, ? and {a,b}', () => {
+  assert.ok(globToRegExp('src/**').test('src/a/b.js'));
+  assert.ok(globToRegExp('**/test/**').test('a/test/x.js'));
+  assert.ok(globToRegExp('**/test/**').test('test/x.js'));
+  assert.ok(!globToRegExp('src/*.js').test('src/a/b.js'));
+  assert.ok(globToRegExp('src/*.{js,ts}').test('src/a.ts'));
+  assert.ok(globToRegExp('a?c').test('abc'));
+});
+
+test('inventory finds entry and data units across languages (data-table driven)', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-inv-'));
+  writeTree(root, {
+    'js/routes.js': "router.get('/orders', h);\napp.post(\"/orders/:id/cancel\", h);\n",
+    'java/OrderController.java': '@RestController\nclass OrderController {\n  @PostMapping("/api/orders")\n  void create() {}\n  @Scheduled(cron = "0 0 * * *")\n  void nightly() {}\n  @KafkaListener(topics = "orders")\n  void on() {}\n}\n',
+    'java/Order.java': '@Entity\n@Table(name = "orders")\npublic class Order {}\n',
+    'py/app.py': "@app.route('/health')\ndef health(): pass\n\n@router.get('/items')\ndef items(): pass\n",
+    'config/routes.rb': "Rails.application.routes.draw do\n  resources :invoices\n  get 'reports', to: 'r#i'\nend\n",
+    'php/web.php': "<?php\nRoute::get('/members', [C::class, 'index']);\n",
+    'cs/Api.cs': '[HttpGet("api/stock")]\npublic IActionResult Get() {}\n',
+    'go/main.go': 'r.GET("/ping", h)\nfunc main() {}\n',
+    'web/pages/orders/index.tsx': 'export default function X() {}\n',
+    'db/schema.sql': 'CREATE TABLE IF NOT EXISTS customers (id int);\n',
+    'prisma/schema.prisma': 'model Customer {\n  id Int @id\n}\n',
+    'cobol/BILL01.cbl': '       IDENTIFICATION DIVISION.\n       PROGRAM-ID. BILL01.\n',
+    'api/openapi.yaml': 'openapi: 3.0.0\npaths:\n  /v1/orders:\n    get: {}\n',
+    'node_modules/x/index.js': "router.get('/ignored', h);\n",
+  });
+  const { files, units } = scanRoot({ id: 'SRC-001', abs: root }, DEFAULT_CONFIG, { langOf, ignoreDir });
+  const has = (kind, name) => units.some((u) => u.kind === kind && u.name === name);
+  for (const [k, n] of [
+    ['route', 'GET /orders'], ['route', 'POST /orders/:id/cancel'], ['route', 'POST /api/orders'], ['route', '/health'],
+    ['route', 'GET /items'], ['route', 'resources invoices'], ['route', 'GET reports'], ['route', 'GET /members'],
+    ['route', 'GET api/stock'], ['route', 'GET /ping'], ['screen', '/orders'], ['table', 'customers'], ['table', 'orders'],
+    ['entity', 'Order'], ['entity', 'Customer'], ['program', 'BILL01'], ['api', '/v1/orders'], ['consumer', '@KafkaListener(topics = "orders")'],
+  ]) assert.ok(has(k, n), `${k} ${n} — got ${units.map((u) => `${u.kind}:${u.name}`).join(', ')}`);
+  assert.ok(units.some((u) => u.kind === 'job' && u.name.startsWith('@Scheduled')));
+  assert.ok(!units.some((u) => u.name.includes('ignored')), 'ignored dirs are skipped');
+  assert.ok(!files.some((f) => f.file.endsWith('.yaml')), 'config files are not module-assignable source files');
+  assert.equal(units.find((u) => u.name === 'POST /orders/:id/cancel').line, 2);
+  // ids are stable across scans
+  const again = scanRoot({ id: 'SRC-001', abs: root }, DEFAULT_CONFIG, { langOf, ignoreDir });
+  assert.deepEqual(again.units.map((u) => u.id).sort(), units.map((u) => u.id).sort());
+  // project-specific patterns extend the table
+  writeTree(root, { 'ui/screens.xml': '<screen id="ORDER_LIST"/>\n' });
+  const cfg = { ...DEFAULT_CONFIG, inventory: { patterns: [{ id: 'acme-screen', kind: 'screen', files: '\\.xml$', pattern: '<screen\\s+id="([^"]+)"' }], disable: [] } };
+  assert.ok(scanRoot({ id: 'SRC-001', abs: root }, cfg, { langOf, ignoreDir }).units.some((u) => u.kind === 'screen' && u.name === 'ORDER_LIST'));
+});
+
+test('unitsCoveredByText: by ev:code range, by id, or by backticked name — not by loose words', () => {
+  const u = { id: 'U-12345678', kind: 'route', name: 'GET /orders', root: 'SRC-001', file: 'routes.js', line: 5 };
+  assert.equal(unitsCoveredByText('x `ev:code:routes.js#L3-L8`', [u]).length, 1);
+  assert.equal(unitsCoveredByText('x `ev:code:SRC-001/routes.js`', [u]).length, 1);
+  assert.equal(unitsCoveredByText('x `ev:code:routes.js#L6-L8`', [u]).length, 0);
+  assert.equal(unitsCoveredByText('see U-12345678', [u]).length, 1);
+  assert.equal(unitsCoveredByText('入口 `GET /orders`', [u]).length, 1);
+  assert.equal(unitsCoveredByText('GET /orders is mentioned loosely', [u]).length, 0);
+});
+
+test('design phase: inventory → modules gate → packets → module check → coverage gates → site', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-design-'));
+  writeTree(path.join(root, 'app'), {
+    'orders/routes.js': "router.get('/orders', list);\nrouter.post('/orders/:id/cancel', cancel);\n",
+    'users/UserController.java': 'class UserController {\n  @GetMapping("/users/{id}")\n  User get() { return null; }\n}\n',
+    'db/schema.sql': 'CREATE TABLE orders (id int);\n',
+    'test/a.test.js': "router.get('/in-test', h);\n",
+  });
+  sg(root, 'install', '--yes');
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app');
+  const inv = JSON.parse(sg(root, 'code', 'inventory', '--json'));
+  assert.equal(inv.counts.route, 4, 'test code is still inventoried; scope.yaml excludes it from coverage');
+
+  // no modules yet: everything unassigned
+  assert.equal(sgRaw(root, 'coverage', '--gate', 'design').status, 1);
+  const modulesFile = path.join(root, 'sg-workspace', 'design', 'modules.yaml');
+  fs.writeFileSync(modulesFile, 'modules:\n  - id: M-001\n    title: Orders\n    slug: orders\n    paths: ["orders/**", "db/**"]\n  - id: M-002\n    title: Users\n    slug: users\n    paths: ["users/**", "orders/routes.js"]\n');
+  const overlap = sgRaw(root, 'coverage', '--gate', 'design');
+  assert.equal(overlap.status, 1);
+  assert.match(overlap.stdout, /more than one module/);
+  fs.writeFileSync(modulesFile, fs.readFileSync(modulesFile, 'utf8').replace(', "orders/routes.js"', ''));
+  assert.equal(sgRaw(root, 'coverage', '--gate', 'design').status, 0, sgRaw(root, 'coverage', '--gate', 'design').stdout);
+
+  // packets list the units each design must cover; modules start approved
+  sg(root, 'design', 'scaffold');
+  const dir = path.join(root, 'sg-workspace', 'design', 'M-001-orders');
+  const packet = fs.readFileSync(path.join(dir, 'packet.md'), 'utf8');
+  assert.match(packet, /`GET \/orders`/);
+  assert.match(packet, /対象ユニット 3 件/);
+  assert.equal(JSON.parse(sg(root, 'design', 'claim', '--json')).claimed.length, 2);
+
+  // a design that misses units fails the check; describing them passes
+  const tpl = fs.readFileSync(path.join(root, '_spec-gen', 'templates', 'module-design.md'), 'utf8');
+  const sections = parseSections(tpl).filter((x) => x.required);
+  const doc = (extra) =>
+    `---\nmodule: M-001\n---\n\n${sections
+      .map((x) => `<!-- sg:section id="${x.id}" required${x.claims ? ' claims' : ''} -->\n## ${x.id}\n\n- 【確定】 order routing \`ev:code:orders/routes.js#L1\`\n`)
+      .join('\n')}${extra}`;
+  const design = path.join(dir, 'design.md');
+  fs.writeFileSync(design, doc(''));
+  const bad = JSON.parse(sgRaw(root, 'check', 'M-001', '--json').stdout);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.errors.filter((e) => /is not described/.test(e)).length, 2);
+  fs.writeFileSync(design, doc('\n- 【確定】 cancel `ev:code:orders/routes.js#L2` and table `orders` `ev:code:db/schema.sql#L1`\n'));
+  const good = JSON.parse(sg(root, 'check', 'M-001', '--json'));
+  assert.deepEqual(good.stats.units, { total: 3, covered: 3 });
+
+  // review lifecycle is shared with features (design reviewers: evidence, consistency)
+  sg(root, 'design', 'status', 'M-001', 'reviewing');
+  for (const r of ['evidence', 'consistency']) {
+    fs.writeFileSync(path.join(dir, 'reviews', `${r}-it1.md`), `---\nreviewer: ${r}\niteration: 1\nverdict: pass\nfindings: { critical: 0, major: 0, minor: 0 }\n---\n`);
+  }
+  assert.equal(JSON.parse(sg(root, 'review', 'summary', 'M-001', '--json')).outcome, 'approved');
+  sg(root, 'design', 'status', 'M-001', 'done');
+
+  // catalog gate: every entry unit must be in a feature (or excluded with a reason)
+  const cov = () => JSON.parse(sg(root, 'coverage', '--json')).units;
+  assert.equal(cov().design.pct, 100);
+  fs.writeFileSync(path.join(root, 'sg-workspace', 'survey', 'features.yaml'), 'features:\n  - id: F-001\n    title: Order list\n    evidence: ["ev:code:orders/routes.js#L1"]\n');
+  assert.equal(cov().features.covered, 1);
+  assert.equal(sgRaw(root, 'coverage', '--gate', 'catalog').status, 1);
+  const cancelId = JSON.parse(fs.readFileSync(path.join(root, 'sg-workspace', 'sources', 'code', 'inventory.json'), 'utf8')).units.find((u) => u.name.includes('cancel')).id;
+  fs.appendFileSync(path.join(root, 'sg-workspace', 'survey', 'features.yaml'), `  - id: F-002\n    title: Cancel\n    units: [${cancelId}]\n`);
+  const scope = path.join(root, 'sg-workspace', 'sources', 'code', 'scope.yaml');
+  fs.appendFileSync(scope, '  - paths: ["users/**"]\n    kinds: [route]\n');
+  assert.match(sgRaw(root, 'coverage', '--gate', 'catalog').stdout, /reason is required/);
+  fs.appendFileSync(scope, '    reason: out of scope for this release\n');
+  assert.equal(sgRaw(root, 'coverage', '--gate', 'catalog').status, 0, sgRaw(root, 'coverage', '--gate', 'catalog').stdout);
+
+  // status routes to /sg-plan (design stage) while module designs remain
+  for (const st of ['inventory', 'modules', 'modules_approved']) sg(root, 'state', 'set', `design.${st}`, 'done');
+  for (const ph of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates']) sg(root, 'state', 'set', ph, 'skipped');
+  {
+    const n = JSON.parse(sg(root, 'next', '--json'));
+    assert.equal(n.command, '/sg-plan', 'M-002 is still drafting');
+    assert.equal(n.stage, 'design');
+  }
+
+  // site: design section + coverage appendix
+  sg(root, 'site', 'init');
+  sg(root, 'site', 'sync');
+  const docs = path.join(root, 'docs-site', 'src', 'content', 'docs');
+  assert.ok(fs.existsSync(path.join(docs, 'design', 'm-001-orders.md')));
+  assert.ok(!fs.existsSync(path.join(docs, 'design', 'm-002-users.md')), 'drafts are not published');
+  assert.match(fs.readFileSync(path.join(docs, 'appendix', 'coverage.md'), 'utf8'), /詳細設計での記載/);
+});
+
+test('next routes human-pending work to the /sg-run judgement mode', () => {
+  const done = (keys) => Object.fromEntries(keys.map((k) => [k, 'done']));
+  const s = {
+    steps: {
+      init: done(['product', 'documents', 'code', 'site', 'templates']),
+      design: done(['inventory', 'modules', 'modules_approved']),
+      survey: done(['extract', 'merge', 'coverage_review', 'catalog_approved']),
+    },
+    modules: {},
+    scaffolded: 2,
+    stuck: [],
+    features: { identified: 0, planned: 0, approved: 0, 'needs-info': 0, blocked: 1, done: 1 },
+    deferredOpen: 1,
+  };
+  const n = recommend(s);
+  assert.equal(n.command, '/sg-run');
+  assert.equal(n.args, '--resolve');
+  // anything buildable comes first; judgement mode is only entered when nothing can be generated
+  assert.equal(recommend({ ...s, features: { ...s.features, approved: 1 } }).args, undefined);
+});
+
+test('state from older versions: the outputs phase is folded into init', () => {
+  const raw = {
+    phase: 'outputs',
+    steps: { init: { product: 'done', documents: 'done', code: 'done' }, outputs: { site: 'done', templates: 'in-progress' } },
+  };
+  const s = migrateState(raw);
+  assert.equal(s.phase, 'init');
+  assert.equal(s.steps.outputs, undefined);
+  assert.deepEqual(s.steps.init, { product: 'done', documents: 'done', code: 'done', site: 'done', templates: 'in-progress' });
+  assert.equal(recommend({ steps: s.steps, modules: {} }).command, '/sg-init');
+});
+
+test('/sg-plan stages: next picks design → survey → plan → approve from state', () => {
+  const st = (keys, v = 'done') => Object.fromEntries(keys.map((k) => [k, v]));
+  const init = st(['product', 'documents', 'code', 'site', 'templates']);
+  const base = { modules: {}, scaffolded: 1, stuck: [], deferredOpen: 0, features: {} };
+  const at = (steps, extra = {}) => recommend({ ...base, steps: { init, ...steps }, ...extra });
+
+  let n = at({ design: { inventory: 'pending' } });
+  assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'inventory']);
+  n = at({ design: st(['inventory', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0 } });
+  assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'run'], 'module designs still to write');
+  n = at({ design: st(['inventory', 'modules', 'modules_approved'], 'skipped'), survey: { extract: 'done', merge: 'pending' } });
+  assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'survey', 'merge'], 'design skipped → survey');
+  const closed = { design: st(['inventory', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved']) };
+  n = at(closed, { features: { identified: 2 } });
+  assert.deepEqual([n.command, n.stage], ['/sg-plan', 'plan']);
+  n = at(closed, { features: { planned: 1, identified: 2 } });
+  assert.deepEqual([n.command, n.args, n.stage], ['/sg-plan', '--approve', 'approve']);
+  n = at(closed, { features: { done: 3 } });
+  assert.equal(n.stage, 'publish');
+});
+
+/** A spec repo with 2 done modules, F-001 done (cites orders), F-002 approved (cites users), F-003 untouched; all steps closed. */
+function driftProject() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-drift-'));
+  const app = path.join(root, 'app');
+  writeTree(app, {
+    'orders/routes.js': "router.get('/orders', list);\n",
+    'users/users.js': "router.get('/users', listUsers);\n",
+    'db/schema.sql': 'CREATE TABLE orders (id int);\n',
+  });
+  sg(root, 'install', '--yes');
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app');
+  const ws = path.join(root, 'sg-workspace');
+  const snap = path.join(ws, 'sources', 'code', 'snapshot.json');
+  sg(root, 'code', 'inventory');
+
+  fs.writeFileSync(path.join(ws, 'design', 'modules.yaml'), 'modules:\n  - id: M-001\n    title: Orders\n    slug: orders\n    paths: ["orders/**", "db/**"]\n  - id: M-002\n    title: Users\n    slug: users\n    paths: ["users/**"]\n');
+  sg(root, 'design', 'scaffold');
+  for (const m of ['M-001', 'M-002']) sg(root, 'design', 'status', m, 'done', '--force');
+  fs.writeFileSync(path.join(ws, 'survey', 'features.yaml'), 'features:\n  - id: F-001\n    title: Orders\n  - id: F-002\n    title: Users\n  - id: F-003\n    title: Schema\n');
+  sg(root, 'feature', 'scaffold');
+  const fdir = (id) => fs.readdirSync(path.join(ws, 'features')).map((d) => path.join(ws, 'features', d)).find((d) => path.basename(d).startsWith(id));
+  fs.appendFileSync(path.join(fdir('F-001'), 'plan.md'), '\n## 3. 読むべきコード\n\n- `ev:code:orders/routes.js#L1`\n');
+  fs.appendFileSync(path.join(fdir('F-002'), 'plan.md'), '\n## 3. 読むべきコード\n\n- `ev:code:users/users.js`\n');
+  sg(root, 'feature', 'status', 'F-001', 'done', '--force');
+  sg(root, 'feature', 'status', 'F-002', 'approved', '--force');
+  for (const st of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates']) sg(root, 'state', 'set', st, 'skipped');
+  for (const st of ['design.inventory', 'design.modules', 'design.modules_approved', 'survey.extract', 'survey.merge', 'survey.coverage_review', 'survey.catalog_approved']) sg(root, 'state', 'set', st, 'done');
+
+  return { root, app, ws, snap, fdir };
+}
+
+test('drift: baseline at first inventory → detect changes → reopen only affected work → baseline moves', () => {
+  const { root, app, ws, snap, fdir } = driftProject();
+  assert.ok(fs.existsSync(snap), 'first inventory records the baseline');
+  assert.equal(JSON.parse(sg(root, 'drift', '--json')).total, 0);
+  assert.notEqual(JSON.parse(sg(root, 'next', '--json')).stage, 'drift');
+
+  // change: a new route in orders, a new code file outside every module, users touched
+  fs.appendFileSync(path.join(app, 'orders', 'routes.js'), "router.post('/orders/:id/cancel', cancel);\n");
+  writeTree(app, { 'billing/pay.js': "router.post('/pay', pay);\n" });
+  fs.appendFileSync(path.join(app, 'users', 'users.js'), '// refactor\n');
+  const n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.command, n.stage], ['/sg-plan', 'drift']);
+  assert.match(sg(root, 'status'), /changed:3 file/);
+
+  const d = JSON.parse(sg(root, 'drift', '--json'));
+  assert.deepEqual([d.added, d.changed, d.removed], [1, 2, 0]);
+  assert.deepEqual(d.modules.map((m) => m.id).sort(), ['M-001', 'M-002']);
+  assert.deepEqual(d.unassigned, ['SRC-001/billing/pay.js']);
+  assert.deepEqual(d.features.map((f) => `${f.id}:${f.status}`).sort(), ['F-001:done', 'F-002:approved'], 'F-003 cites nothing that changed');
+  assert.equal(d.added_entries.length, 2, 'cancel + pay');
+  assert.equal(d.catalog_stale, true);
+
+  const out = JSON.parse(sg(root, 'drift', 'apply', '--json'));
+  assert.deepEqual(out.reopened_modules.sort(), ['M-001', 'M-002']);
+  assert.deepEqual(out.reopened_features, ['F-001']);
+  assert.deepEqual(out.replanned, ['F-002']);
+  assert.deepEqual(out.reopened_steps, ['design.modules', 'design.modules_approved', 'survey.coverage_review', 'survey.catalog_approved']);
+  const shown = JSON.parse(sg(root, 'feature', 'show', 'F-001', '--json'));
+  assert.equal(shown.status, 'revising');
+  assert.equal(shown.iteration, 0, 'a drift reopen starts a new review cycle');
+  assert.match(fs.readFileSync(path.join(fdir('F-001'), 'drift.md'), 'utf8'), /orders\/routes\.js/);
+  assert.ok(!fs.existsSync(path.join(fdir('F-003'), 'drift.md')));
+  assert.match(fs.readFileSync(path.join(ws, 'design', 'M-001-orders', 'packet.md'), 'utf8'), /cancel/, 'packets refreshed from the new inventory');
+
+  // baseline moved: no drift; /sg-plan resumes at the reopened design step
+  assert.equal(JSON.parse(sg(root, 'drift', '--json')).total, 0);
+  const after = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([after.stage, after.step], ['design', 'modules']);
+
+  // drift.md goes away once the item is done again
+  sg(root, 'feature', 'status', 'F-001', 'done', '--force');
+  assert.ok(!fs.existsSync(path.join(fdir('F-001'), 'drift.md')));
+
+  // a workspace analysed before baselines existed: adopt the current code
+  fs.rmSync(snap);
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).stage, 'drift');
+  assert.match(sg(root, 'drift'), /drift accept/);
+  sg(root, 'drift', 'accept');
+  assert.ok(fs.existsSync(snap));
+  assert.notEqual(JSON.parse(sg(root, 'next', '--json')).stage, 'drift');
+});
+
+test('drift apply --only: reopen just the picked items and steps; validate the list first', () => {
+  const { root, app, ws, fdir } = driftProject();
+  fs.appendFileSync(path.join(app, 'orders', 'routes.js'), "router.post('/orders/:id/cancel', cancel);\n");
+  writeTree(app, { 'billing/pay.js': "router.post('/pay', pay);\n" });
+  fs.appendFileSync(path.join(app, 'users', 'users.js'), '// refactor\n');
+
+  // a typo or an item the drift does not touch is rejected before anything is written
+  assert.match(sgRaw(root, 'drift', 'apply', '--only', 'F-003').stderr, /not affected by this drift/);
+  assert.match(sgRaw(root, 'drift', 'apply', '--only', 'F-999').stderr, /not affected by this drift/);
+  assert.match(sgRaw(root, 'drift', 'apply', '--only').stderr, /needs a list/);
+  assert.equal(JSON.parse(sg(root, 'drift', '--json')).total, 3, 'nothing applied, baseline unchanged');
+
+  const out = JSON.parse(sg(root, 'drift', 'apply', '--only', 'm-1,F-001,catalog', '--json'));
+  assert.deepEqual(out.reopened_modules, ['M-001']);
+  assert.deepEqual(out.reopened_features, ['F-001']);
+  assert.deepEqual(out.replanned, []);
+  assert.deepEqual(out.reopened_steps, ['survey.coverage_review', 'survey.catalog_approved']);
+  assert.deepEqual(out.skipped.sort(), ['F-002', 'M-002', 'modules']);
+  assert.equal(JSON.parse(sg(root, 'feature', 'show', 'F-002')).status, 'approved', 'not picked: kept as is');
+  assert.ok(!fs.existsSync(path.join(fdir('F-002'), 'drift.md')));
+  assert.ok(!fs.existsSync(path.join(ws, 'design', 'M-002-users', 'drift.md')));
+  assert.equal(JSON.parse(sg(root, 'state', 'get', 'steps.design.modules')), 'done', 'modules not picked');
+  assert.equal(JSON.parse(sg(root, 'drift', '--json')).total, 0, 'the baseline moves past the unpicked part too');
+});
+
+test('scope.yaml: an entry with kinds excludes only those units, never the files', () => {
+  const scope = {
+    exclude: [
+      { paths: ['tools/**'], kinds: ['cli'], reason: 'dev tools' },
+      { kinds: ['job'], reason: 'batch is out of scope' },
+      { paths: ['gen/**'], reason: 'generated' },
+      { units: ['U-1234abcd'], reason: 'health check' },
+    ],
+  };
+  const at = (file, kind, id) => ({ root: 'SRC-001', file, ...(kind ? { kind } : {}), ...(id ? { id } : {}) });
+  assert.ok(exclusionFor(scope, at('tools/seed.js', 'cli')), 'cli unit under tools/ is excluded');
+  assert.equal(exclusionFor(scope, at('tools/seed.js', 'route')), null, 'other kinds under tools/ are not');
+  assert.equal(exclusionFor(scope, at('tools/seed.js')), null, 'the file itself is not excluded');
+  assert.equal(exclusionFor(scope, at('app/cli.js', 'cli')), null, 'cli outside tools/ is not');
+  assert.ok(exclusionFor(scope, at('app/nightly.js', 'job')), 'kinds without paths: that kind everywhere');
+  assert.equal(exclusionFor(scope, at('app/nightly.js')), null);
+  assert.ok(exclusionFor(scope, at('gen/api.js')), 'paths without kinds: files');
+  assert.ok(exclusionFor(scope, at('gen/api.js', 'route')), 'paths without kinds: and their units');
+  assert.ok(exclusionFor(scope, at('app/health.js', 'route', 'U-1234abcd')));
+
+  // drift follows the same rule: a change under tools/ counts, one under gen/ does not
+  const snap = (files) => ({ roots: { 'SRC-001': Object.fromEntries(files.map(([f, h]) => [f, { size: 1, mtime: 1, hash: h }])) } });
+  const d = diffSnapshots(snap([['tools/seed.js', 'a'], ['gen/api.js', 'a']]), snap([['tools/seed.js', 'b'], ['gen/api.js', 'b']]), scope);
+  assert.deepEqual(d.changed.map((x) => x.file), ['tools/seed.js']);
+});
+
+test('coverage --gate design explains a kinds entry that no longer hides files', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-kinds-'));
+  writeTree(path.join(root, 'app'), {
+    'orders/routes.js': "router.get('/orders', list);\n",
+    'tools/seed.js': "program.command('seed');\n",
+  });
+  sg(root, 'install', '--yes');
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app');
+  sg(root, 'code', 'inventory');
+  fs.writeFileSync(path.join(root, 'sg-workspace', 'design', 'modules.yaml'), 'modules:\n  - id: M-001\n    title: Orders\n    paths: ["orders/**"]\n');
+  const scope = path.join(root, 'sg-workspace', 'sources', 'code', 'scope.yaml');
+  fs.writeFileSync(scope, 'exclude:\n  - paths: ["tools/**"]\n    kinds: [cli]\n    reason: dev tools\n');
+  const bad = sgRaw(root, 'coverage', '--gate', 'design');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /1 of them match a scope\.yaml entry with `kinds`/);
+  fs.writeFileSync(scope, 'exclude:\n  - paths: ["tools/**"]\n    reason: dev tools\n');
+  assert.equal(sgRaw(root, 'coverage', '--gate', 'design').status, 0);
+});
+
+test('line ranges: touchesRange / shiftLine / parseUnifiedDiff', () => {
+  const h = parseUnifiedDiff(['diff --git a/x.js b/x.js', '--- a/x.js', '+++ b/x.js', '@@ -2,0 +3,2 @@', '+a', '+b', '@@ -10 +12 @@', '-old', '+new', '@@ -20,3 +21,0 @@'].join('\n')).get('x.js');
+  assert.deepEqual(h.map((x) => [x.oldStart, x.oldCount, x.newStart, x.newCount]), [[2, 0, 3, 2], [10, 1, 12, 1], [20, 3, 21, 0]]);
+  assert.equal(touchesRange(h, 1, 2), false, 'insertion right after the range does not touch it');
+  assert.equal(touchesRange(h, 2, 3), true, 'insertion inside the range');
+  assert.equal(touchesRange(h, 5, 9), false);
+  assert.equal(touchesRange(h, 9, 10), true, 'changed line');
+  assert.equal(touchesRange(h, 22, 30), true, 'deleted lines');
+  assert.equal(shiftLine(h, 1), 1);
+  assert.equal(shiftLine(h, 5), 7, '+2 inserted above');
+  assert.equal(shiftLine(h, 15), 17);
+  assert.equal(shiftLine(h, 30), 29, '+2 -3');
+});
+
+test('drift with git: only citations whose lines changed reopen; moved citations are renumbered', (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) return t.skip('git not available');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-gitdrift-'));
+  const app = path.join(root, 'app');
+  writeTree(app, {
+    'orders/routes.js': "router.get('/orders', list);\n// helpers\nrouter.post('/orders/:id/cancel', cancel);\nfunction list() {}\nfunction cancel() {}\n",
+  });
+  const git = (...a) => execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...a], { cwd: app, encoding: 'utf8' });
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-q', '-m', 'init');
+  sg(root, 'install', '--yes');
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app');
+  sg(root, 'code', 'inventory');
+  const ws = path.join(root, 'sg-workspace');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(ws, 'sources', 'code', 'snapshot.json'), 'utf8')).git['SRC-001'].head, 'baseline records HEAD');
+  fs.writeFileSync(path.join(ws, 'survey', 'features.yaml'), 'features:\n  - id: F-001\n    title: List\n    evidence: [ev:code:orders/routes.js#L1]\n  - id: F-002\n    title: Cancel\n    evidence: [ev:code:orders/routes.js#L3]\n  - id: F-003\n    title: Whole file\n');
+  sg(root, 'feature', 'scaffold');
+  const fdir = (id) => fs.readdirSync(path.join(ws, 'features')).map((d) => path.join(ws, 'features', d)).find((d) => path.basename(d).startsWith(id));
+  fs.appendFileSync(path.join(fdir('F-001'), 'plan.md'), '\n## 3. 読むべきコード\n\n- `ev:code:orders/routes.js#L1`\n');
+  fs.appendFileSync(path.join(fdir('F-002'), 'plan.md'), '\n## 3. 読むべきコード\n\n- `ev:code:orders/routes.js#L3-L5`\n');
+  fs.appendFileSync(path.join(fdir('F-003'), 'plan.md'), '\n## 3. 読むべきコード\n\n- `ev:code:orders/routes.js`\n');
+  for (const id of ['F-001', 'F-002', 'F-003']) sg(root, 'feature', 'status', id, 'done', '--force');
+
+  // change line 1 and insert a line above the cancel route (uncommitted: diff is against the baseline HEAD)
+  fs.writeFileSync(path.join(app, 'orders', 'routes.js'), "router.get('/orders', listAll);\n// helpers\n// cancel is idempotent\nrouter.post('/orders/:id/cancel', cancel);\nfunction list() {}\nfunction cancel() {}\n");
+  const d = JSON.parse(sg(root, 'drift', '--json'));
+  assert.deepEqual(d.level, { 'SRC-001': 'line' });
+  assert.deepEqual(d.features.map((f) => f.id).sort(), ['F-001', 'F-003'], 'F-002: its lines only moved; F-003 cites the whole file');
+  assert.equal(d.shifted_refs, 2, 'F-002 plan.md + features.yaml');
+
+  const out = JSON.parse(sg(root, 'drift', 'apply', '--json'));
+  assert.deepEqual(out.reopened_features.sort(), ['F-001', 'F-003']);
+  assert.equal(out.renumbered_citations, 2, 'plan.md of F-002 and features.yaml');
+  assert.match(fs.readFileSync(path.join(fdir('F-002'), 'plan.md'), 'utf8'), /`ev:code:orders\/routes\.js#L4-L6`/);
+  assert.match(fs.readFileSync(path.join(ws, 'survey', 'features.yaml'), 'utf8'), /ev:code:orders\/routes\.js#L4\]/);
+  assert.match(fs.readFileSync(path.join(ws, 'survey', 'features.yaml'), 'utf8'), /ev:code:orders\/routes\.js#L1\]/, 'changed line keeps its number');
+  assert.equal(JSON.parse(sg(root, 'feature', 'show', 'F-002')).status, 'done');
+  assert.match(fs.readFileSync(path.join(fdir('F-001'), 'drift.md'), 'utf8'), /L1 変更/);
+
+  // the new baseline records the uncommitted file, so the next drift on it falls back to file level
+  const base = JSON.parse(fs.readFileSync(path.join(ws, 'sources', 'code', 'snapshot.json'), 'utf8'));
+  assert.deepEqual(base.git['SRC-001'].dirty, ['orders/routes.js']);
+  fs.appendFileSync(path.join(app, 'orders', 'routes.js'), '// tail\n');
+  assert.deepEqual(JSON.parse(sg(root, 'drift', '--json')).features.map((f) => f.id).sort(), ['F-001', 'F-002', 'F-003']);
+});
+
+test('document drift: a changed document is re-read; features citing it reopen; the catalog is reviewed again', () => {
+  const { root, app, ws, fdir } = driftProject();
+  // two documents, read (digested → baseline) and confirmed
+  writeTree(path.join(ws, 'inbox', 'design-docs'), { 'orders.md': '# Orders\ncancel within 24h\n', 'users.md': '# Users\n' });
+  const add = (title, file) => sg(root, 'source', 'add', '--type', 'design-doc', '--title', title, '--location', `sg-workspace/inbox/design-docs/${file}`).trim().split('\n').at(-1);
+  const orders = add('Orders spec', 'orders.md');
+  const users = add('Users spec', 'users.md');
+  for (const id of [orders, users]) {
+    sg(root, 'source', 'set', id, '--status', 'digested');
+    sg(root, 'source', 'set', id, '--status', 'confirmed');
+  }
+  assert.ok(JSON.parse(fs.readFileSync(path.join(ws, 'sources', 'docs-snapshot.json'), 'utf8')).sources[orders], 'digest records the baseline');
+  fs.appendFileSync(path.join(fdir('F-002'), 'plan.md'), `\n## 4. 参照する資料\n\n- \`ev:src:${orders}#cancel\`\n`);
+  fs.writeFileSync(path.join(ws, 'survey', 'features.yaml'), fs.readFileSync(path.join(ws, 'survey', 'features.yaml'), 'utf8'));
+  assert.notEqual(JSON.parse(sg(root, 'next', '--json')).stage, 'drift');
+
+  fs.writeFileSync(path.join(ws, 'inbox', 'design-docs', 'orders.md'), '# Orders\ncancel within 48h\n');
+  const n = JSON.parse(sg(root, 'next', '--json'));
+  assert.equal(n.stage, 'drift');
+  assert.match(n.reason, /資料が 1 件/);
+
+  const d = JSON.parse(sg(root, 'drift', '--json'));
+  assert.equal(d.total, 0, 'no code change');
+  assert.deepEqual(d.documents.changed.map((x) => x.id), [orders]);
+  assert.deepEqual(d.features.map((f) => `${f.id}:${f.sources.join('+')}`), [`F-002:${orders}`]);
+  assert.equal(d.catalog_stale, true);
+
+  assert.match(sgRaw(root, 'drift', 'apply', '--only', users).stderr, /not affected/);
+  const out = JSON.parse(sg(root, 'drift', 'apply', '--json'));
+  assert.deepEqual(out.reread_sources, [orders]);
+  assert.deepEqual(out.replanned, ['F-002']);
+  assert.deepEqual(out.reopened_steps, ['init.documents', 'survey.coverage_review', 'survey.catalog_approved']);
+  assert.equal(JSON.parse(sg(root, 'source', 'show', orders)).status, 'registered');
+  assert.match(fs.readFileSync(path.join(fdir('F-002'), 'drift.md'), 'utf8'), new RegExp(`\\| ${orders} \\| design-doc \\| Orders spec`));
+  assert.match(fs.readFileSync(path.join(ws, 'survey', 'drift.md'), 'utf8'), /Orders spec/);
+  assert.deepEqual([JSON.parse(sg(root, 'next', '--json')).command, JSON.parse(sg(root, 'next', '--json')).step], ['/sg-init', 'documents'], 'the document is re-read first');
+
+  // re-reading records the new baseline; approving the catalog again clears the survey note
+  sg(root, 'source', 'set', orders, '--status', 'digested');
+  assert.equal(JSON.parse(sg(root, 'drift', '--json')).documents.changed.length, 0);
+  sg(root, 'state', 'set', 'init.documents', 'done');
+  sg(root, 'state', 'set', 'survey.catalog_approved', 'done');
+  assert.ok(!fs.existsSync(path.join(ws, 'survey', 'drift.md')));
+
+  // documents read before baselines existed are adopted by accept
+  fs.rmSync(path.join(ws, 'sources', 'docs-snapshot.json'));
+  assert.equal(JSON.parse(sg(root, 'drift', '--json')).documents.untracked.length, 2);
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).stage, 'drift');
+  sg(root, 'drift', 'accept');
+  assert.equal(JSON.parse(sg(root, 'drift', '--json')).documents.untracked.length, 0);
+});
+
+test('loop: headless runs while there is something to build, then stops for human work', () => {
+  const { root, fdir } = driftProject();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-fake-claude-'));
+  const fake = path.join(dir, 'claude');
+  fs.writeFileSync(
+    fake,
+    `#!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
+const [flag, prompt] = process.argv.slice(2);
+if (flag !== '-p' || !prompt.includes('--headless')) { console.log(JSON.stringify({ is_error: true, result: 'bad prompt' })); process.exit(1); }
+if (!process.env.FAKE_NOOP) {
+  const sg = (...a) => execFileSync('node', [${JSON.stringify(BIN)}, ...a], { encoding: 'utf8' });
+  for (const f of JSON.parse(sg('feature', 'claim', '--limit', '1', '--json')).claimed) sg('feature', 'status', f.id, 'done', '--force');
+}
+console.log(JSON.stringify({ type: 'result', is_error: false, total_cost_usd: 0.5, session_id: 's-1', result: 'wave done' }));
+`,
+  );
+  fs.chmodSync(fake, 0o755);
+  const loop = (env = {}, ...a) => spawnSync('node', [BIN, 'loop', '--claude', fake, '--json', ...a], { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } });
+
+  // dry run: shows the command, launches nothing
+  const dry = spawnSync('node', [BIN, 'loop', '--claude', fake, '--parallel', '2', '--dry-run'], { cwd: root, encoding: 'utf8' });
+  assert.match(dry.stdout, /would run: .*claude -p "\/sg-run 2 --headless" --output-format json/);
+  assert.ok(!fs.existsSync(path.join(root, 'sg-workspace', 'sessions', 'loop.jsonl')));
+
+  // a run that changes nothing stops the loop with a failure
+  const stuck = loop({ FAKE_NOOP: '1' });
+  assert.equal(stuck.status, 1);
+  assert.match(JSON.parse(stuck.stdout).stop, /changed nothing/);
+
+  // F-002 is approved; F-003's plan waits for approval (next says /sg-plan --approve) — that must not stop the loop.
+  // One run builds F-002; then nothing is buildable → stop, pointing at the approval
+  sg(root, 'feature', 'status', 'F-003', 'planned', '--force');
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).stage, 'approve');
+  const r = loop();
+  assert.equal(r.status, 0, r.stderr);
+  const sum = JSON.parse(r.stdout);
+  assert.match(r.stderr, /\[loop\] run 1: \/sg-run 3 --headless/);
+  assert.equal(sum.runs, 1);
+  assert.equal(sum.cost_usd, 0.5);
+  assert.match(sum.stop, /nothing left to build headless — next: \/sg-plan --approve/);
+  assert.equal(JSON.parse(sg(root, 'feature', 'show', 'F-002')).status, 'done');
+  const recs = fs.readFileSync(path.join(root, 'sg-workspace', 'sessions', 'loop.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(recs.length, 2, 'the no-progress run and the real one');
+  assert.deepEqual(recs[1].changes, ['F-002 approved#0→done#0']);
+  assert.match(fs.readFileSync(path.join(root, 'sg-workspace', 'sessions', 'log.md'), 'utf8'), /loop: runs=1/);
+  assert.ok(!fs.existsSync(path.join(root, 'sg-workspace', '.locks', 'loop.pid')), 'lock released');
+
+  // limits: nothing is launched past max runs (F-002 back in progress; lease 0 = nobody else is on it)
+  const custom = path.join(root, '_spec-gen', 'custom', 'config.yaml');
+  fs.writeFileSync(custom, 'build:\n  lease_minutes: 0\n');
+  sg(root, 'feature', 'status', 'F-002', 'revising', '--force');
+  const capped = loop({}, '--max-runs', '0');
+  assert.match(JSON.parse(capped.stdout).stop, /max runs/, capped.stderr);
+
+  // a feature someone else is on (changed within the lease) is not taken: nothing to build
+  fs.writeFileSync(custom, 'build:\n  lease_minutes: 30\n');
+  assert.match(JSON.parse(loop().stdout).stop, /1 feature\(s\) in progress in another session/);
+
+  // pending drift comes first even though something is buildable
+  writeTree(path.join(root, 'app'), { 'orders/routes.js': "router.get('/orders', changed);\n" });
+  const first = loop();
+  assert.equal(first.status, 0);
+  assert.match(JSON.parse(first.stdout).stop, /human work comes first — next: \/sg-plan/);
+});

@@ -1,0 +1,202 @@
+import { loadProject, loadState, loadCatalog, loadDeferred, loadRegistry, PHASES } from '../lib/project.js';
+import { allFeatures, FEATURE_STATUSES } from '../lib/features.js';
+import { exists } from '../lib/fsutil.js';
+import { codeRoots, sourcePath } from './source.js';
+import { docStates } from '../lib/docbase.js';
+import { ignoreDir } from './code.js';
+import { loadScope } from '../lib/inventory.js';
+import { diffSnapshots, driftCount, loadBaseline, takeSnapshot } from '../lib/snapshot.js';
+
+export async function run(cmd, { flags }) {
+  const p = loadProject();
+  if (cmd === 'paths') return paths(p, flags);
+  const s = summarize(p);
+  if (cmd === 'next') {
+    const n = recommend(s);
+    if (flags.json) console.log(JSON.stringify(n, null, 2));
+    else console.log(`${n.command}${n.args ? ` ${n.args}` : ''}\n  ${n.reason}`);
+    return 0;
+  }
+  if (flags.json) {
+    console.log(JSON.stringify({ ...s, next: recommend(s) }, null, 2));
+    return 0;
+  }
+  printStatus(s, flags.brief);
+  return 0;
+}
+
+function paths(p, flags) {
+  const out = {
+    root: p.root,
+    install: p.rel(p.installDir),
+    workspace: p.rel(p.ws),
+    site: p.rel(p.site),
+    registry: p.rel(p.registry),
+    catalog: p.rel(p.catalog),
+    deferred: p.rel(p.deferred),
+    features: p.rel(p.features),
+    // ev:code:<path> is relative to one of these (ev:code:SRC-xxx/<path> picks one explicitly)
+    code_roots: codeRoots(p).map((r) => ({ id: r.id, path: r.abs, available: exists(r.abs) })),
+  };
+  if (flags.json) console.log(JSON.stringify(out, null, 2));
+  else {
+    for (const [k, v] of Object.entries(out)) if (k !== 'code_roots') console.log(`${k.padEnd(10)} ${v}`);
+    for (const r of out.code_roots) console.log(`${'code'.padEnd(10)} ${r.id} ${r.path}${r.available ? '' : '  ✖ not found on this machine'}`);
+  }
+  return 0;
+}
+
+export function summarize(p) {
+  const state = loadState(p);
+  const reg = loadRegistry(p);
+  const cat = loadCatalog(p);
+  const def = loadDeferred(p);
+  const feats = allFeatures(p);
+  const counts = Object.fromEntries(FEATURE_STATUSES.map((s) => [s, 0]));
+  for (const f of feats) counts[f.status] = (counts[f.status] ?? 0) + 1;
+  const bySourceType = {};
+  for (const s of reg.sources) bySourceType[s.type] = (bySourceType[s.type] ?? 0) + 1;
+  return {
+    project: p.config.project.name,
+    phase: state.phase,
+    steps: state.steps,
+    sources: { total: reg.sources.length, byType: bySourceType },
+    catalog: cat.features.length,
+    scaffolded: feats.length,
+    features: counts,
+    stuck: feats.filter((f) => ['drafting', 'reviewing', 'revising'].includes(f.status)).map((f) => f.id),
+    modules: moduleCounts(p),
+    deferredOpen: def.items.filter((d) => d.status !== 'resolved').length,
+    drift: driftSummary(p),
+  };
+}
+
+/**
+ * Has the code moved since the baseline? Hashes are reused for files whose size/mtime are
+ * unchanged, so only touched files are read. null when there is no code or it is not on this machine.
+ */
+function driftSummary(p) {
+  try {
+    const roots = codeRoots(p).filter((r) => exists(r.abs));
+    const docs = docStates(p, sourcePath);
+    const out = {
+      baseline: null,
+      analysed: exists(p.inventory),
+      changed: 0,
+      docs_changed: docs.filter((d) => d.state === 'changed').length,
+      docs_untracked: docs.filter((d) => d.state === 'untracked').length,
+    };
+    if (!roots.length) return out.docs_changed || out.docs_untracked ? out : null;
+    const base = loadBaseline(p);
+    if (!base) return out;
+    const cur = takeSnapshot(roots, { prev: base, ignoreDir });
+    return { ...out, baseline: base.taken_at, analysed: true, changed: driftCount(diffSnapshots(base, cur, loadScope(p))) };
+  } catch {
+    return null;
+  }
+}
+
+function moduleCounts(p) {
+  const mods = allFeatures(p, 'module');
+  const counts = Object.fromEntries(FEATURE_STATUSES.map((s) => [s, 0]));
+  for (const m of mods) counts[m.status] = (counts[m.status] ?? 0) + 1;
+  return { total: mods.length, ...counts };
+}
+
+const STEP_HINT = {
+  init: {
+    product: '製品概要のヒアリング',
+    documents: '既存資料（外部公開資料・既存設計書・補足資料）の取り込み',
+    code: 'ソースコードの所在確認と構成把握',
+    site: 'GitHub Pages + Astro/Starlight の確認',
+    templates: '機能仕様書テンプレートとサイトの章立ての確定',
+  },
+  design: {
+    inventory: 'コード単位のインベントリ作成（画面・API・ジョブ・テーブル等）',
+    modules: 'システム構造（モジュール）への分割',
+    modules_approved: 'モジュール分割の人による承認',
+  },
+  survey: {
+    extract: '観点別エージェントで機能を抽出',
+    merge: '機能一覧（features.yaml）へ統合',
+    coverage_review: '網羅性の複数エージェントレビュー',
+    catalog_approved: '機能一覧の人による承認',
+  },
+};
+
+/**
+ * The next human command. `stage` tells a multi-stage skill where to start:
+ * /sg-plan covers design → survey → plan/approve, /sg-run covers build and judgement.
+ */
+export function recommend(s) {
+  for (const phase of ['init', 'design', 'survey']) {
+    // once init is done, code that moved since the last analysis comes first: reopen only what it affects
+    if (phase === 'design' && (s.drift?.changed || s.drift?.docs_changed)) {
+      const what = [s.drift.changed && `コードが ${s.drift.changed} ファイル`, s.drift.docs_changed && `資料が ${s.drift.docs_changed} 件`].filter(Boolean).join('、');
+      return { command: '/sg-plan', reason: `前回の解析から${what}変わっています。影響範囲を確認して見直しに戻します`, phase: 'design', stage: 'drift' };
+    }
+    if (phase === 'design' && s.drift?.docs_untracked && s.drift.baseline) {
+      return { command: '/sg-plan', reason: `以前の版で読んだ資料のベースラインが未記録です（${s.drift.docs_untracked} 件）。いまの内容を基準にします`, phase: 'design', stage: 'drift' };
+    }
+    if (phase === 'design' && s.drift && !s.drift.baseline && s.drift.analysed) {
+      return { command: '/sg-plan', reason: 'コードのベースライン（解析時点のハッシュ）が未記録です。いまのコードを基準にするか、全体を再調査するかを決めます', phase: 'design', stage: 'drift' };
+    }
+    if (phase === 'survey' && designPending(s)) {
+      const m = s.modules;
+      return { command: '/sg-plan', reason: `詳細設計書が未完了のモジュールがあります（approved ${m.approved}, 作業中 ${m.drafting + m.reviewing + m.revising}）`, phase: 'design', stage: 'design', step: 'run' };
+    }
+    const steps = s.steps[phase] ?? {};
+    const pending = PHASES[phase].find((k) => !['done', 'skipped'].includes(steps[k]));
+    if (pending) {
+      return {
+        command: phase === 'init' ? '/sg-init' : '/sg-plan',
+        reason: `${phase} ${phase === 'init' ? 'フェーズ' : '段階'}: 次は「${STEP_HINT[phase][pending]}」(${pending})`,
+        phase,
+        stage: phase,
+        step: pending,
+      };
+    }
+  }
+  if (s.scaffolded === 0) {
+    return { command: '/sg-plan', reason: '機能フォルダがありません。features.yaml を確定して `spec-gen feature scaffold` を実行してください', phase: 'survey', stage: 'survey', step: 'catalog_approved' };
+  }
+  const f = s.features;
+  if (s.stuck.length) return { command: '/sg-run', args: s.stuck[0], reason: `途中で止まっている機能があります: ${s.stuck.join(', ')}`, phase: 'build', stage: 'build' };
+  if (f.planned) return { command: '/sg-plan', args: '--approve', reason: `${f.planned} 件のプランが承認待ちです`, phase: 'build', stage: 'approve' };
+  if (f.approved) return { command: '/sg-run', reason: `${f.approved} 件が生成可能（approved）です。並列で生成します`, phase: 'build', stage: 'build' };
+  if (f.identified) return { command: '/sg-plan', reason: `${f.identified} 件の機能がプラン未作成です`, phase: 'build', stage: 'plan' };
+  if (f['needs-info'] || f.blocked || s.deferredOpen) {
+    return { command: '/sg-run', args: '--resolve', reason: `人の判断待ち: needs-info ${f['needs-info']}, blocked ${f.blocked}, deferred(open) ${s.deferredOpen}`, phase: 'build', stage: 'build' };
+  }
+  return { command: '/sg-publish', reason: 'すべての機能仕様が done です。サイトへ反映しましょう', phase: 'publish', stage: 'publish' };
+}
+
+/** Module designs still to write (blocked / needs-info wait for `/sg-run --resolve` and do not hold up the survey). */
+function designPending(s) {
+  const m = s.modules ?? {};
+  if (s.steps.design && Object.values(s.steps.design).every((v) => v === 'skipped')) return false;
+  return (m.approved ?? 0) + (m.drafting ?? 0) + (m.reviewing ?? 0) + (m.revising ?? 0) > 0;
+}
+
+function printStatus(s, brief) {
+  const icon = (v) => ({ done: '✔', skipped: '–', 'in-progress': '…' })[v] ?? '·';
+  const lines = [`spec-gen: ${s.project}   phase=${s.phase}`];
+  if (!brief) {
+    for (const phase of ['init', 'design', 'survey']) {
+      const st = s.steps[phase] ?? {};
+      lines.push(`  ${phase.padEnd(8)} ${PHASES[phase].map((k) => `${icon(st[k])}${k}`).join('  ')}`);
+    }
+  }
+  const types = Object.entries(s.sources.byType).map(([k, v]) => `${k}:${v}`).join(' ');
+  lines.push(`  sources  ${s.sources.total}${types ? ` (${types})` : ''}`);
+  if (s.modules.total) lines.push(`  modules  ${s.modules.total}  ${FEATURE_STATUSES.filter((k) => s.modules[k]).map((k) => `${k}:${s.modules[k]}`).join(' ')}`);
+  lines.push(`  features catalog=${s.catalog} scaffolded=${s.scaffolded}  ${Object.entries(s.features).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(' ')}`);
+  lines.push(`  deferred open=${s.deferredOpen}`);
+  if (s.drift) {
+    lines.push(`  code     ${s.drift.baseline ? `baseline ${s.drift.baseline}${s.drift.changed ? `  changed:${s.drift.changed} file(s)` : '  unchanged'}` : 'no baseline yet'}`);
+    if (s.drift.docs_changed || s.drift.docs_untracked) lines.push(`  docs     changed:${s.drift.docs_changed}${s.drift.docs_untracked ? `  untracked:${s.drift.docs_untracked}` : ''}`);
+  }
+  const n = recommend(s);
+  lines.push(`  next     ${n.command}${n.args ? ` ${n.args}` : ''} — ${n.reason}`);
+  console.log(lines.join('\n'));
+}

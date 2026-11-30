@@ -1,0 +1,56 @@
+# 機能仕様書のルート構成（サイト全体の章立て）
+# `spec-gen site sync` はこのファイルからページとサイドバーを作ります。
+# プロジェクト独自の構成にするには {{WS}}/outputs/templates/root-structure.yaml に置いてください。
+#
+# page:   slug（URL）, title, from（workspace からの相対パス）または generate（sources | deferred）
+# section: generate: features で機能仕様を、generate: modules でモジュール別の詳細設計書を自動展開
+#          （group_by: category でカテゴリ別に束ねる）
+# page:    generate: coverage でコード単位の網羅性レポート（spec-gen coverage の結果）
+
+title: "{{PROJECT}} 機能仕様書"
+
+sections:
+  - label: はじめに
+    pages:
+      - slug: index
+        title: "{{PROJECT}} 機能仕様書"
+        from: sources/product-brief.md
+      - slug: guide/how-to-read
+        title: この仕様書の読み方
+        from: outputs/how-to-read.md
+
+  - label: 製品概要
+    pages:
+      - slug: overview/product
+        title: 製品概要
+        from: sources/product-brief.md
+      - slug: overview/architecture
+        title: システム構成
+        from: sources/code-map.md
+      - slug: overview/glossary
+        title: 用語集
+        from: glossary.md
+
+  - label: 詳細設計（システム構造）
+    generate: modules
+    index_title: モジュール一覧
+
+  - label: 機能仕様
+    generate: features
+    group_by: category
+    index_title: 機能一覧
+
+  - label: 付録
+    pages:
+      - slug: appendix/sources
+        title: 参照資料一覧
+        generate: sources
+      - slug: appendix/coverage
+        title: コード網羅性
+        generate: coverage
+      - slug: appendix/deferred
+        title: 未解決事項
+        generate: deferred
+      - slug: appendix/decisions
+        title: 決定事項
+        from: decisions.md

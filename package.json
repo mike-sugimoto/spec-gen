@@ -1,0 +1,41 @@
+{
+  "name": "spec-gen",
+  "version": "0.1.0",
+  "description": "Spec generator from code and existing documents — a BMAD-style, session-based framework for Claude Code that turns any codebase (plus manuals and design docs) into evidence-backed functional specifications.",
+  "type": "module",
+  "bin": {
+    "spec-gen": "bin/spec-gen.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "assets/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint:assets": "node bin/spec-gen.js self-check"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "claude-code",
+    "specification",
+    "reverse-engineering",
+    "documentation",
+    "legacy",
+    "multi-agent",
+    "starlight"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mike-sugimoto/spec-gen.git"
+  },
+  "homepage": "https://github.com/mike-sugimoto/spec-gen#readme",
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}

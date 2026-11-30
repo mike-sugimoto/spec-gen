@@ -1,0 +1,13 @@
+# モジュール一覧（システム構造の単位。詳細設計書 1 冊 = 1 モジュール）。
+# sg-module-partitioner が作り、人が承認する。承認後 `spec-gen design scaffold` で design/M-xxx-slug/ を作成する。
+# paths: コードルートからの相対 glob（複数ルートなら "SRC-001:glob"）。
+# すべてのソースファイルがちょうど 1 つのモジュールに属するようにする（`spec-gen coverage --gate design` で検査）。
+modules:
+  - id: M-001
+    title: 注文管理
+    slug: order                    # 省略可（英数字のみ）
+    summary: 注文の登録・変更・取消と、その状態管理
+    paths:
+      - "src/order/**"
+      - "src/api/order*.ts"
+    depends_on: [M-002]            # 参考情報（設計書の作成順は制約しない）

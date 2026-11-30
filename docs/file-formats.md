@@ -1,0 +1,385 @@
+# File formats
+
+## sg-workspace/state.yaml
+
+```yaml
+phase: survey            # init → design → survey → build → publish（ステップが全部閉じると自動で進む）
+steps:
+  init:    { product: done, documents: done, code: done, site: done, templates: done }
+  design:  { inventory: done, modules: done, modules_approved: done }
+  survey:  { extract: done, merge: in-progress, coverage_review: pending, catalog_approved: pending }
+history:
+  - { at: 2026-12-01T10:00:00Z, set: init.product, to: done }
+  - { at: 2026-12-08T09:00:00Z, set: survey.coverage_review, to: pending, note: drift since 2026-12-01T10:00:00Z }
+```
+
+- 更新: `npx spec-gen state set <phase>.<step> pending|in-progress|done|skipped`（phase は init / design / survey）
+- `drift apply` は、影響するステップだけを `done` → `pending` に戻し、`phase` も戻した段階に合わせます（history に理由が残ります）
+- 以前の版の state.yaml にある `outputs: { site, templates }` と `phase: outputs` は、読み込み時に `init.site` / `init.templates` と `init` に読み替えます
+
+## next --json（次にやることの判定）
+
+ファイルではありませんが、スキルがこの出力で始める場所を決めるので形式を固定しています。判定は `src/commands/status.js` の `recommend()`。
+
+```json
+{ "command": "/sg-plan", "stage": "survey", "step": "merge", "phase": "survey", "reason": "survey 段階: 次は「機能一覧への統合」(merge)" }
+```
+
+| `stage` | `command` | 条件（上から順に判定） |
+|---|---|---|
+| `init` | `/sg-init` | init のステップが残っている |
+| `drift` | `/sg-plan` | コードがベースラインから変わっている、またはベースラインが無いが解析済み |
+| `design` | `/sg-plan` | design のステップが残っている、または詳細設計書が未完了のモジュールがある（`step: run`） |
+| `survey` | `/sg-plan` | survey のステップが残っている、または機能フォルダが無い |
+| `build` | `/sg-run F-xxx` | 途中（drafting / reviewing / revising）の機能がある |
+| `approve` | `/sg-plan --approve` | 承認待ちのプランがある |
+| `build` | `/sg-run` | approved の機能がある |
+| `plan` | `/sg-plan` | プラン未作成の機能がある |
+| `build` | `/sg-run --resolve` | 人の判断待ち（needs-info / blocked / open の DW）がある |
+| `publish` | `/sg-publish` | すべて done |
+
+## sources/registry.yaml（原本レジストリ）
+
+```yaml
+sources:
+  - id: SRC-002
+    type: public-doc        # product-brief | website | public-doc | design-doc | code | supplement
+    title: 利用者マニュアル v3.2
+    location: sg-workspace/inbox/public-docs/manual.pdf   # path (repo-relative or absolute) or URL
+    kind: file              # file | dir | url
+    status: confirmed       # registered → digested → confirmed | excluded
+    digest: public-docs/SRC-002.md                         # relative to sources/
+    sha256: 3f1c…
+    added: 2026-12-01
+```
+
+- `location` は、リポジトリ内か 2 階層以内の兄弟ディレクトリならリポジトリからの相対パスで、それ以外は絶対パスで記録します。
+- **マシンごとの場所** は `sources/locations.local.yaml`（git 管理外）に `npx spec-gen source locate SRC-004 /path/on/this/machine` で記録し、registry より優先されます。
+  チームメンバーのマシンでパスが違う場合は、`doctor` が該当ソースと `source locate` のコマンドを示します。
+- Web サイトは `npx spec-gen source fetch SRC-003` で `sources/converted/SRC-003/`（各ページの Markdown と `index.md`）に原文を保存し、
+  registry の `snapshot` に記録します。sg-source-reader はスナップショットがあればそちらを読みます。
+- Word / PowerPoint / Excel は `sg-source-reader` が `sources/converted/<ID>.md` に Markdown 化してから読みます（変換結果も根拠として残す）。
+- `source add` は、そのソースをサブエージェントが確認なしで読めるよう Claude Code の許可を追加します。URL なら `.claude/settings.json` に `WebFetch(domain:<host>)` を、リポジトリ外のパスなら `.claude/settings.local.json` に `Read(//<絶対パス>/**)` を追加します。
+
+## survey/features.yaml（機能一覧 — 機能の唯一の正）
+
+```yaml
+features:
+  - id: F-012               # 変えない・再利用しない
+    title: 注文取消
+    slug: order-cancel      # 英数字。フォルダ名 features/F-012-order-cancel/
+    category: 注文
+    priority: P1            # P0〜P3（ready の並び順に使う）
+    summary: 確定済みの注文を利用者が取り消す
+    found_in: [user-manual, code]
+    evidence: [ev:src:SRC-002#cancel, ev:code:src/orders/cancel.py#L5-L14]
+    depends_on: [F-010]
+    modules: [M-003]        # 関係するモジュール（詳細設計書）
+    units: [U-5e205693]     # この機能が扱う入口ユニット（evidence の ev:code がユニットの行を含めば省略可）
+    out_of_scope: false     # true なら scaffold しない
+```
+
+## sources/code/inventory.json（コード単位のインベントリ）
+
+`npx spec-gen code inventory` が作る（人もエージェントも編集しない）。読みやすい一覧は `inventory.md`。
+
+```json
+{
+  "generated_at": "…",
+  "roots": [{ "id": "SRC-001", "path": "/work/product-src" }],
+  "counts": { "route": 120, "screen": 45, "job": 12, "table": 60 },
+  "files": [{ "root": "SRC-001", "file": "src/orders/routes.js", "lang": "JavaScript", "lines": 80 }],
+  "units": [{ "id": "U-5e205693", "kind": "route", "name": "GET /orders", "root": "SRC-001", "file": "src/orders/routes.js", "line": 2, "pattern": "js-router" }]
+}
+```
+
+- `kind`: route / api / screen / job / consumer / cli / program（以上が **入口**）、table / entity（**データ**）
+- `id` は `kind|root|file|name` のハッシュ。再スキャンしても同じユニットは同じ ID
+- `files` は設定・データ形式（md / json / yaml / xml など）を除くソースファイル。モジュール分割の対象
+- `drift apply` が作り直します（コードが変わったとき）。初回の作成時にはベースライン `snapshot.json` も記録されます
+
+## sources/code/scope.yaml（網羅性の対象外）
+
+```yaml
+exclude:
+  - paths: ["**/test/**", "SRC-002:legacy/**"]   # glob（コードルートからの相対。"SRC-xxx:" でルート指定）
+    reason: テストコード                          # 必須。無いと coverage のゲートが失敗する
+  - units: [U-1a2b3c4d]
+    reason: ヘルスチェック
+  - kinds: [cli]
+    paths: ["tools/**"]
+    reason: 開発者用ツール
+```
+
+| 書き方 | 外れるもの | 外れないもの |
+|---|---|---|
+| `paths` だけ | そのファイルと、そこにあるすべてのユニット | — |
+| `kinds` だけ | その種別のユニット（どこにあっても） | ファイル |
+| `kinds` + `paths` | その範囲にある、その種別のユニット | ファイル、その範囲の他の種別のユニット |
+| `units` | そのユニット | ファイル |
+
+- 外れたファイルは、モジュールへの所属（`--gate design`）とコードの変更（drift）の対象外になります。外れたユニットは、詳細設計への記載・機能への対応（`--gate catalog`）・drift の「新しい入口」の対象外になります
+- `kinds` を付けた行ではファイルは外れないので、そのコードはどこかのモジュールに属させます。ファイルごと外したいときは `kinds` を付けない行を足します（`--gate design` が失敗したときに、該当する行があればそう案内されます）
+
+## sources/code/snapshot.json（ベースライン — 解析したときのコード）
+
+コードのファイル単位のハッシュ。最初の `npx spec-gen code inventory` が記録し、以後は `drift apply` / `drift accept` だけが更新します。
+`status` / `next` はいまのコードと比べ（サイズと更新時刻が同じファイルはハッシュを再計算しない）、差分があれば `/sg-plan` の drift 段階を勧めます。
+
+```json
+{
+  "taken_at": "2026-12-01T10:00:00Z",
+  "roots": {
+    "SRC-003": {
+      "orders/routes.js": { "size": 1234, "mtime": 1764583200000, "hash": "3f9a0c1d2e4b5a67" }
+    }
+  },
+  "git": {
+    "SRC-003": { "head": "9c1e2f…", "dirty": ["orders/new.js"] }
+  }
+}
+```
+
+`git` は、コードルートが git の作業ツリーにあるときだけ記録します（その時点の HEAD と、HEAD と違っていた＝未コミットだったファイル）。
+次の drift では `git diff -U0 <head>` で変わった行範囲を取り、**行単位** で判定します:
+
+| 根拠 | 判定 |
+|---|---|
+| `ev:code:f#La-Lb` で、変わった行が a〜b と重なる（範囲の内側への行の追加も含む） | 影響あり（見直しに戻す） |
+| 同じく、重ならないが上で行が増減して位置だけずれた | 行番号を CLI が付け替える（plan.md・spec.md・design.md・features.yaml の evidence） |
+| 行範囲の無い根拠（ファイル全体）、追加・削除されたファイル | 影響あり |
+| git が無い、HEAD が無くなった（rebase など）、ベースライン時点で未コミットだったファイル | ファイル単位（そのファイルを根拠にしていれば影響あり） |
+| 作業中（drafting / reviewing / revising）の項目 | 常にファイル単位。行番号の付け替えもしない（書き手が編集中のため） |
+
+モジュールの詳細設計書は、行単位でもこれまでどおり「変わったファイルを含むモジュール」を見直しに戻します（構造の記述なので）。行番号の付け替えだけは行います。
+
+- 対象は `code scan` / `code inventory` と同じ（`node_modules` などの既定除外とドットディレクトリを除く全ファイル）。scope.yaml で対象外のファイルの変更は差分に数えません
+- マシンにないコードルート（`source locate` 未設定）は比較しません
+
+## sources/docs-snapshot.json（資料のベースライン — 読んだときの資料）
+
+資料（website / public-doc / design-doc / supplement）ごとの、ファイル単位のハッシュ。sg-source-reader が読み終えて `source set <ID> --status digested` を実行した時点で記録します
+（`confirmed` に直接進めた資料は、未記録の場合だけ記録）。以後は `drift apply` / `drift accept` と、読み直したときの `digested` が更新します。
+
+```json
+{ "sources": { "SRC-002": { "at": "2026-12-01T10:00:00Z", "files": { "": { "size": 52011, "mtime": 1764583200000, "hash": "a1b2c3d4e5f60718" } } } } }
+```
+
+- ファイルの資料はキー `""` の 1 件、フォルダの資料はフォルダ内の相対パスごと（ドットディレクトリを除く）
+- Web サイトは `source fetch` のスナップショット（`sources/converted/<ID>/`）を対象にします。サイトの更新は、取り直したときに分かります。取り直していないサイト（WebFetch で読んだもの）は対象外
+- 製品概要（product-brief）は spec-gen が書くファイルなので対象外。コードは `snapshot.json`
+- `status` / `next` は、読んだ（digested / confirmed の）資料をこのベースラインと比べます（サイズと更新時刻が同じファイルはハッシュを再計算しない）。マシンにない資料は判定しません
+
+## design/M-xxx・features/F-xxx の drift.md（コード・資料の変更一覧）
+
+`drift apply` が、変わったファイル・資料に関係するモジュール・機能のフォルダに置きます（「コード」の章: 変更の種類・ファイル・変わった行（前回の行番号）の表。行単位で判定できないファイルは「ファイル全体」。「資料」の章: 変わった資料の ID・種別・題名）。`--only` で選んだ場合は、選んだものだけに置きます。書き手はこれを渡されて該当箇所だけを更新します。
+その項目が `done` になると CLI が自動で消します。作業中・未着手の項目にも置かれますが、状態は変えません。
+
+| 対象 | 戻し方（`drift apply`） |
+|---|---|
+| モジュール（変わったファイルを含む） | `done` → `revising`（iteration を 0 から数え直す） |
+| どのモジュールにも属さない新しいコードファイル | state の `design.modules` / `design.modules_approved` を `pending` |
+| 新しい入口ユニット、features.yaml の `units` にあるユニットの消失 | state の `survey.coverage_review` / `survey.catalog_approved` を `pending` |
+| 機能（plan.md / spec.md の `ev:code:` 根拠が変わった。git があれば行単位） | `done` → `revising`（iteration 0 から）、`approved` → `planned`（再承認） |
+| 内容が変わった資料 | registry の status を `registered` に戻し、state の `init.documents` を `pending`（skipped でも）。`/sg-init` で読み直す |
+| 機能（plan.md / spec.md の `ev:src:SRC-xxx` 根拠の資料が変わった） | `done` → `revising`（iteration 0 から）、`approved` → `planned`（再承認） |
+| 機能一覧があり、資料が変わった | state の `survey.coverage_review` / `survey.catalog_approved` を `pending` |
+
+`drift apply --only M-001,F-012,SRC-003,catalog` は、指定したモジュール・機能・資料と、キーワードで指定したステップ（`modules` = design の 2 ステップ、`catalog` = survey の 2 ステップ）だけを戻します。
+選ばなかったものは見直し不要として扱い、ベースラインはそれも含めて前へ進みます（選ばなかった資料は、いまの内容がベースラインになります）。影響範囲に無い ID や、戻すものが無いキーワードはエラーになり、何も変更しません。
+
+## survey/drift.md（機能一覧を見直す理由）
+
+`drift apply` が survey の coverage_review を `pending` に戻したときに置きます。「コードの入口の増減」（新しい入口・消えた入口）と「内容が変わった資料」の章があり、
+/sg-plan の survey 段階はこれを見て、入口の割り当て（`coverage --gate catalog`）と、変わった資料についての docs-to-catalog レビューだけを行います。
+`state set survey.catalog_approved done` で CLI が消します。
+
+## design/modules.yaml（モジュール一覧）
+
+sg-module-partitioner が作り、人が承認する。`npx spec-gen coverage --gate design` が、すべてのソースファイル・ユニットが
+**ちょうど 1 つ** のモジュールに属すること（未所属・重複なし）を検査する。
+
+```yaml
+modules:
+  - id: M-001               # 変えない・再利用しない
+    title: 注文管理
+    slug: order
+    summary: 注文の登録・変更・取消と、その状態管理
+    paths: ["src/order/**", "SRC-002:batch/order*.cbl"]
+    depends_on: [M-002]     # 参考情報（作成順は制約しない）
+```
+
+## design/M-xxx-slug/packet.md と design.md（詳細設計書）
+
+- `packet.md`: 状態（frontmatter は feature の plan.md と同じ。`design scaffold` 時点で `approved`）と、
+  **このモジュールの対象ユニット・ファイルの一覧**（`<!-- sg:units:start -->` 〜 `<!-- sg:units:end -->`。`design scaffold --refresh` で再生成）
+- `design.md`: テンプレート `module-design`。章マーカー・確度ラベル・根拠のルールは機能仕様書と同じ。
+  加えて `npx spec-gen check M-xxx` が、packet.md のユニットが **すべて** 本文に現れることを検査する
+  （その行を含む `ev:code:` 範囲、ユニット ID、またはバッククォートで囲んだ名前 `` `GET /orders` ``）
+- レビュー・状態遷移・`done` の条件は機能と同じ（`spec-gen design status / claim / ready`、`review summary M-xxx`）
+
+## survey/coverage/code-units.{md,json}（網羅性レポート）
+
+`npx spec-gen coverage` が作る。サイトの付録「コード網羅性」にも出る。
+
+| ゲート | 条件 |
+|---|---|
+| `--gate design` | 未所属のファイル・ユニットが 0、複数モジュールに重複するファイルが 0、scope.yaml の reason 漏れが 0 |
+| `--gate catalog` | 入口ユニットのうち機能に対応する割合 ≥ `coverage.min_entry_coverage`（既定 100%） |
+
+機能への対応は、features.yaml の `evidence` / `units`、plan.md・spec.md の `ev:code:` のいずれかがユニットを指していれば成立します。
+
+## features/F-xxx-slug/plan.md（作業パケット＋状態）
+
+frontmatter は CLI が管理（`feature scaffold` / `feature status`）。本文は sg-planner が書く。
+
+```yaml
+---
+feature: F-012
+title: 注文取消
+status: reviewing          # identified planned approved drafting reviewing revising done needs-info blocked deferred
+priority: P1
+iteration: 2               # reviewing に入るたびに +1。done / blocked / needs-info から戻ったとき（drift・再レビュー・判断）は 0 から数え直す
+max_iterations: 3          # 超えると revising に進めず blocked
+depends_on: [F-010]
+reviewers: [evidence, completeness, consistency]
+review_base: 3f1c9a…       # reviewing に入った時点の spec.md のハッシュ。変わっていれば review summary は stale
+history:
+  - { at: …, from: planned, to: approved, note: approved by human }
+  - { at: …, from: approved, to: drafting, note: claimed, by: run-1 }   # feature claim
+  - { at: …, from: done, to: revising, note: drift since 2026-12-01T10:00:00Z }   # drift apply
+---
+```
+
+- `done` にできるのは `review summary` が approved のときだけ（人の判断で通すときは `--force`）。
+- 最後の history から `build.lease_minutes` 以内の機能は、`feature ready --for resume` で `active: true` になる（別セッションが作業中の可能性）。
+
+## features/F-xxx-slug/plan-review.md（プランレビュー）
+
+sg-plan-reviewer が書く。`npx spec-gen review plans` が集計して承認用の表を作る。
+
+```yaml
+---
+feature: F-012
+reviewer: plan
+verdict: concerns       # pass | concerns
+findings: { critical: 0, major: 1, minor: 2 }
+questions: 1
+---
+```
+
+機械チェック `npx spec-gen check F-012 --plan` は、plan.md の `ev:` 参照がすべて実在すること、「3. 読むべきコード」が空でないこと、
+ファイル数が `plan.max_read_files` 以内であることを検査し、結果を `plan-check.json` に書きます。
+章は番号（`## 2.` 入口、`## 3.` 読むべきコード）で見つけるので、プランのテンプレートを変えるときも番号は保ってください。
+
+## features/F-xxx-slug/spec.md（機能仕様書）
+
+テンプレートの **章マーカー** を残したまま書きます。
+
+```markdown
+<!-- sg:section id="rules" required claims -->
+## 5. 処理・業務ルール
+
+1. 【確定】 出荷済みの注文は取り消せない `ev:code:src/orders/cancel.py#L9-L10`
+2. 【推定】 取消時に在庫が戻る（名前からの推定） `ev:code:src/stock/restore.py#L3`
+3. 【不明】 取消後の返金の扱い DW-004
+```
+
+マーカーの属性:
+
+| 属性 | 意味 | check が見ること |
+|---|---|---|
+| `id="..."` | 章の ID（英小文字・ハイフン） | テンプレートの required 章がすべてある |
+| `required` | 空にしてはいけない | 見出し・表ヘッダ・（例文）以外の内容がある |
+| `claims` | 主張の章 | 箇条書きの先頭レベルと表の各行に確度ラベル、【確定】にはコード根拠、【不明】には DW |
+
+## 根拠参照（evidence refs）
+
+| 記法 | 意味 | check の検証 |
+|---|---|---|
+| `` `ev:code:src/a.py#L10-L20` `` | コード（登録されたコードルートからの相対パス） | ファイルが存在し、行範囲がファイル内 |
+| `` `ev:code:SRC-004/src/a.py#L10` `` | コードルートを明示 | 同上 |
+| `` `ev:src:SRC-002#cancel` `` | 資料（ダイジェストのアンカー） | ソース ID が存在（アンカーはダイジェストにあるか警告） |
+| `` `ev:decision:DEC-003` `` | 人の決定 | decisions.md に存在 |
+| `` `ev:run:trace-123` `` | 実行時の観測（ログ・トレース・テスト） | 記法のみ |
+| `DW-004` | 未解決事項 | deferred.yaml に存在 |
+
+`site.code_base_url` を設定すると、サイト上では `ev:code:` が GitHub などのコード行へのリンクになります。
+
+## survey/deferred.yaml（未解決事項）
+
+```yaml
+items:
+  - id: DW-004
+    type: conflict          # question | gap | conflict | todo
+    title: 取消可能時間: マニュアル 48h / コード 24h
+    status: open            # open | resolved
+    features: [F-012]
+    source: ev:src:SRC-002#cancel
+    raised_by: sg-spec-writer
+    raised_at: …
+    resolution: コードの 24h が正。マニュアルを改訂する   # resolve 時
+    decision: DEC-003
+```
+
+## features/F-xxx/reviews/<reviewer>-it<N>.md（レビュー）
+
+```yaml
+---
+feature: F-012
+reviewer: evidence          # evidence | completeness | consistency
+iteration: 2
+verdict: fail               # critical か major が 1 件以上なら fail
+findings: { critical: 0, major: 1, minor: 3 }
+---
+```
+
+`npx spec-gen review summary F-012` が最新 iteration を集計し `approved | changes-requested | incomplete | stale` を返します
+（`stale` = レビュー開始後に spec.md が書き換わった。そのレビューでは done にできない）。
+新しいサイクル（iteration が 0 に戻る遷移）に入ると、前のサイクルのレビューファイルは `reviews/cycle-<k>/` に移され、集計には使われません。
+
+## outputs/templates/root-structure.yaml（サイトの章立て）
+
+```yaml
+title: "Foo 機能仕様書"
+sections:
+  - label: 製品概要
+    pages:
+      - { slug: overview/product, title: 製品概要, from: sources/product-brief.md }
+  - label: 機能仕様
+    generate: features      # done の spec.md を展開（--include-drafts でドラフトも）
+    group_by: category
+  - label: 付録
+    pages:
+      - { slug: appendix/deferred, title: 未解決事項, generate: deferred }
+```
+
+`site sync` はこのファイルから Starlight のページと `docs-site/sg-site.json`（タイトル・base・サイドバー）を生成します。
+生成したページは `.sg-generated.json` に記録し、次回の sync ではそれだけを置き換えます（手で追加したページは残ります）。
+
+## sessions/loop.jsonl（無人実行の記録）
+
+`spec-gen loop` が 1 回のセッションごとに 1 行追記します。
+
+```json
+{"at":"…","run":3,"prompt":"/sg-run 3 --headless","exit":0,"seconds":1260,"cost_usd":1.84,"session_id":"…","changes":["F-012 reviewing#1→done#1"],"result":"…"}
+```
+
+`changes` は機能ごとの「状態#iteration」の変化です。空なら loop はそこで止まります。失敗した回は `stderr` の末尾も残ります。
+
+## _spec-gen/manifest.json（インストールしたファイルの記録）
+
+`npx spec-gen install` が書きます。人もエージェントも編集しません。
+
+```json
+{ "version": "0.1.0", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", "_spec-gen/pipeline.md": "<sha256>" } }
+```
+
+再インストール時は、ファイルごとに「インストールしたときのハッシュ」「いまのハッシュ」「新しい版のハッシュ」を比べます。
+
+| 状況 | 動作 |
+|---|---|
+| 変更していない | 新しい版で上書き |
+| あなたが変更した | 上書きせず、新しい版を `<file>.sg-new` として置く |
+| 新しい版に無い（統合されたスキルなど）・変更していない | 削除（空になったフォルダも） |
+| 新しい版に無い・あなたが変更した | 残して、削除してよいかを毎回報告 |

@@ -1,0 +1,23 @@
+# Human-in-the-loop (HIL) points
+
+spec-gen asks the human only at designed points, and batches questions.
+
+| Gate | When | What the human decides | Recorded as |
+|---|---|---|---|
+| G0 原本の確認 | each /sg-init step | "Is this understanding of the product / docs / code correct?" | state step `done`, product-brief, digests |
+| G1 出力の確定 | /sg-init (steps site, templates) | site, templates, root structure | `_spec-gen/custom/config.yaml`, `outputs/templates/`, state steps `init.site`, `init.templates` |
+| G1a コード・資料の変更の反映 | /sg-plan (drift stage) | reopen the work the changed code / documents affect, or adopt them as they are | `drift apply` / `drift accept`, baselines `sources/code/snapshot.json`, `sources/docs-snapshot.json` |
+| G1b モジュール分割の承認 | /sg-plan (design stage, modules_approved) | how the code is split into modules (names, granularity, out-of-scope) | `design.modules_approved`, `design/modules.yaml` |
+| G2 機能一覧の承認 | /sg-plan (survey stage, catalog_approved) | features.yaml is complete enough to start | `survey.catalog_approved` |
+| G3 プラン承認 | /sg-plan (approve stage, or --approve) | scope & reading list per feature (batch approval OK) | feature status `approved` |
+| G4 エスカレーション | any time | conflicts, gaps, blocked features | DW items, DEC decisions (`/sg-run --resolve`) |
+| G5 公開 | /sg-publish | publish drafts or only done specs | site sync options |
+
+Escalate (do not guess) when:
+- documents and code disagree and the correct behavior is a business decision (`--type conflict`)
+- a 【不明】 remains in a P0/P1 feature
+- reviewers failed the same feature `max_iterations` times (status `blocked`)
+
+When asking, give the human a **decision package**: the question, the options, the evidence (`ev:` refs),
+and your recommendation. One question per item. Record answers with `npx spec-gen decision add` and
+`npx spec-gen defer resolve`.

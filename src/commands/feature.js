@@ -1,0 +1,270 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import { featureDirs, findFeature, loadCatalog, loadItems, loadProject, normalizeFeatureId, resolveTemplate, SgError } from '../lib/project.js';
+import { exclusionFor, loadInventory, loadScope, modulesFor } from '../lib/inventory.js';
+import { ensureDir, readText, slugify, withLock, writeText } from '../lib/fsutil.js';
+import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter.js';
+import { allFeatures, claimFeatures, FEATURE_STATUSES, readFeature, readyFeatures, setFeatureStatus } from '../lib/features.js';
+
+// `spec-gen feature ...` works on features (F-xxx); `spec-gen design ...` on modules (M-xxx).
+// Both share the lifecycle (status / claim / ready / reviews); only scaffold differs.
+export async function run(cmd, { positionals, flags }) {
+  const p = loadProject();
+  const kind = cmd === 'design' ? 'module' : 'feature';
+  const [sub, id, status] = positionals;
+  switch (sub) {
+    case 'scaffold':
+      return withLock(path.join(p.locks, 'catalog'), () => (kind === 'module' ? scaffoldModules(p, flags) : scaffold(p, flags)));
+    case 'list':
+    case undefined:
+      return list(p, flags, kind);
+    case 'show':
+      return show(p, id);
+    case 'status': {
+      if (!id || !status) throw new SgError(`usage: spec-gen ${cmd} status <ID> <status> [--note s] [--force]`);
+      const f = findFeature(p, id);
+      if (status === 'done' && !flags.force) {
+        // done is decided by the reviews, not by whoever runs the command
+        const { summarizeReviews } = await import('./review.js');
+        const s = summarizeReviews(p, f);
+        if (s.outcome !== 'approved') {
+          throw new SgError(`${f.id}: cannot mark done — review summary is "${s.outcome}"${s.note ? ` (${s.note})` : ''}. Use --force only for a human override.`);
+        }
+      }
+      const r = await withLock(path.join(p.locks, 'claim'), () =>
+        setFeatureStatus(p, f, status, { note: typeof flags.note === 'string' ? flags.note : undefined, force: !!flags.force }),
+      );
+      console.log(`${f.id}: ${r.from} → ${r.to} (iteration ${r.iteration})`);
+      return 0;
+    }
+    case 'ready': {
+      let list = readyFeatures(p, flags.for ?? 'build', flags.limit ? Number(flags.limit) : Infinity, kind);
+      if (flags.skipActive) list = list.filter((f) => !f.active);
+      if (flags.json) {
+        console.log(
+          JSON.stringify(
+            list.map(({ id, title, status, priority, active, idle_minutes }) => ({ id, title, status, priority, ...(active === undefined ? {} : { active, idle_minutes }) })),
+            null,
+            2,
+          ),
+        );
+      } else {
+        console.log(list.map((f) => `${f.id}${f.active ? `  (active ${f.idle_minutes}m ago — another session?)` : ''}`).join('\n') || '(none)');
+      }
+      return 0;
+    }
+    case 'claim': {
+      const ids = positionals.slice(1).map(normalizeFeatureId);
+      const owner = typeof flags.owner === 'string' ? flags.owner : undefined;
+      const r = await withLock(path.join(p.locks, 'claim'), () =>
+        claimFeatures(p, { ids, limit: flags.limit ? Number(flags.limit) : Infinity, owner, kind }),
+      );
+      if (flags.json) console.log(JSON.stringify(r, null, 2));
+      else {
+        console.log(r.claimed.map((f) => f.id).join('\n') || '(none claimed)');
+        for (const s of r.skipped) console.log(`  skipped ${s.id}: status is ${s.status}, not approved`);
+      }
+      return 0;
+    }
+    default:
+      throw new SgError(`usage: spec-gen ${cmd} scaffold|list|show|status|ready|claim`);
+  }
+}
+
+export function validateCatalog(catalog) {
+  const errors = [];
+  const ids = new Set();
+  for (const [i, f] of catalog.features.entries()) {
+    const where = `features[${i}]`;
+    if (!/^F-\d{3,}$/.test(f.id ?? '')) errors.push(`${where}: id must look like F-001 (got ${f.id})`);
+    if (ids.has(f.id)) errors.push(`${where}: duplicate id ${f.id}`);
+    ids.add(f.id);
+    if (!f.title) errors.push(`${where} (${f.id}): title is required`);
+    if (f.priority && !/^P[0-3]$/.test(f.priority)) errors.push(`${f.id}: priority must be P0..P3`);
+  }
+  for (const f of catalog.features) {
+    for (const d of f.depends_on ?? []) if (!ids.has(d)) errors.push(`${f.id}: depends_on unknown feature ${d}`);
+  }
+  return errors;
+}
+
+function scaffold(p, flags) {
+  const catalog = loadCatalog(p);
+  if (!catalog.features.length) throw new SgError(`${p.rel(p.catalog)} has no features yet (run /sg-plan: survey stage)`);
+  const errors = validateCatalog(catalog);
+  if (errors.length) throw new SgError(`catalog invalid:\n  - ${errors.join('\n  - ')}`);
+  const existing = new Map(featureDirs(p).map((f) => [f.id, f]));
+  const tplText = readText(resolveTemplate(p, 'feature-plan'));
+  const { body: tplBody } = parseFrontmatter(tplText);
+  let created = 0;
+  for (const f of catalog.features) {
+    if (existing.has(f.id) || f.out_of_scope) continue;
+    const slug = f.slug || slugify(f.title, f.id.toLowerCase());
+    const dir = path.join(p.features, `${f.id}-${slug}`);
+    ensureDir(path.join(dir, 'reviews'));
+    const fm = {
+      feature: f.id,
+      title: f.title,
+      status: 'identified',
+      priority: f.priority ?? 'P2',
+      iteration: 0,
+      max_iterations: p.config.build.max_iterations,
+      depends_on: f.depends_on ?? [],
+      reviewers: p.config.build.reviewers,
+      history: [],
+    };
+    const body = tplBody
+      .replaceAll('{{feature.id}}', f.id)
+      .replaceAll('{{feature.title}}', f.title)
+      .replaceAll('{{feature.summary}}', f.summary ?? '')
+      .replaceAll('{{feature.category}}', f.category ?? '');
+    writeText(path.join(dir, 'plan.md'), stringifyFrontmatter(fm, body));
+    created++;
+  }
+  const orphans = [...existing.keys()].filter((id) => !catalog.features.some((f) => f.id === id));
+  console.log(`scaffolded ${created} new feature folder(s); total ${existing.size + created}`);
+  if (orphans.length) console.log(`warning: folders not in catalog: ${orphans.join(', ')}`);
+  if (flags.json) console.log(JSON.stringify({ created, orphans }));
+  return 0;
+}
+
+function list(p, flags, kind = 'feature') {
+  let feats = allFeatures(p, kind);
+  if (flags.status) feats = feats.filter((f) => f.status === flags.status);
+  if (flags.json) {
+    console.log(JSON.stringify(feats.map(({ id, title, status, iteration, priority, category, hasSpec }) => ({ id, title, status, iteration, priority, category, hasSpec })), null, 2));
+    return 0;
+  }
+  if (!feats.length) {
+    console.log(kind === 'module' ? '(no modules)' : '(no features)');
+    return 0;
+  }
+  for (const f of feats) {
+    console.log(`${f.id}  ${f.status.padEnd(10)} ${f.priority}  it${f.iteration}  ${f.title}${f.category ? `  [${f.category}]` : ''}`);
+  }
+  const counts = FEATURE_STATUSES.map((s) => [s, feats.filter((f) => f.status === s).length]).filter(([, n]) => n);
+  console.log(`— ${counts.map(([s, n]) => `${s}:${n}`).join(' ')}`);
+  return 0;
+}
+
+function show(p, id) {
+  const f = findFeature(p, id);
+  const r = readFeature(p, f);
+  const reviews = fs.existsSync(path.join(f.dir, 'reviews')) ? fs.readdirSync(path.join(f.dir, 'reviews')).filter((x) => x.endsWith('.md')) : [];
+  console.log(
+    JSON.stringify(
+      {
+        id: r.id,
+        title: r.title,
+        status: r.status,
+        iteration: r.iteration,
+        max_iterations: r.max_iterations,
+        dir: p.rel(f.dir),
+        plan: p.rel(f.plan),
+        spec: r.hasSpec ? p.rel(f.spec) : null,
+        reviews,
+        history: r.plan.history ?? [],
+      },
+      null,
+      2,
+    ),
+  );
+  return 0;
+}
+
+// ---------------------------------------------------------------- modules (detailed design)
+
+export function validateModules(modules) {
+  const errors = [];
+  const ids = new Set();
+  for (const [i, m] of modules.entries()) {
+    const where = `modules[${i}]`;
+    if (!/^M-\d{3,}$/.test(m.id ?? '')) errors.push(`${where}: id must look like M-001 (got ${m.id})`);
+    if (ids.has(m.id)) errors.push(`${where}: duplicate id ${m.id}`);
+    ids.add(m.id);
+    if (!m.title) errors.push(`${where} (${m.id}): title is required`);
+    if (!Array.isArray(m.paths) || !m.paths.length) errors.push(`${m.id}: paths (globs relative to the code root, optionally "SRC-001:glob") are required`);
+  }
+  for (const m of modules) for (const d of m.depends_on ?? []) if (!ids.has(d)) errors.push(`${m.id}: depends_on unknown module ${d}`);
+  return errors;
+}
+
+const UNITS_START = '<!-- sg:units:start';
+const UNITS_END = '<!-- sg:units:end -->';
+
+/** The generated work packet part: the units and files this module's design must cover. */
+function unitsBlock(p, m) {
+  const inv = loadInventory(p);
+  if (!inv) return `${UNITS_START} -->\n（インベントリ未作成: \`npx spec-gen code inventory\` → \`npx spec-gen design scaffold --refresh\`）\n${UNITS_END}`;
+  const scope = loadScope(p);
+  const modules = loadItems(p, 'module');
+  const mine = (x) => !exclusionFor(scope, x) && modulesFor(modules, x)[0] === m.id;
+  const units = inv.units.filter(mine);
+  const files = inv.files.filter(mine);
+  const dirs = {};
+  for (const f of files) {
+    const d = `${f.root}/${path.posix.dirname(f.file)}`;
+    dirs[d] = (dirs[d] ?? 0) + 1;
+  }
+  const L = [`${UNITS_START} — generated by \`spec-gen design scaffold --refresh\`; do not edit -->`, '', `対象ユニット ${units.length} 件 / ソースファイル ${files.length} 件（インベントリ ${inv.generated_at}）`, ''];
+  if (units.length) {
+    L.push('| ID | 種別 | 名前 | 場所 |', '|---|---|---|---|');
+    for (const u of units) L.push(`| ${u.id} | ${u.kind} | \`${u.name.replace(/\|/g, '\\|')}\` | \`ev:code:${u.root}/${u.file}#L${u.line}\` |`);
+    L.push('');
+  }
+  L.push('| ディレクトリ | ファイル数 |', '|---|---:|');
+  for (const [d, n] of Object.entries(dirs).sort((a, b) => b[1] - a[1]).slice(0, 80)) L.push(`| \`${d}\` | ${n} |`);
+  L.push('', UNITS_END);
+  return L.join('\n');
+}
+
+export function scaffoldModules(p, flags) {
+  const modules = loadItems(p, 'module');
+  if (!modules.length) throw new SgError(`${p.rel(p.modules)} has no modules yet (run /sg-plan: design stage)`);
+  const errors = validateModules(modules);
+  if (errors.length) throw new SgError(`modules.yaml invalid:\n  - ${errors.join('\n  - ')}`);
+  const existing = new Map(featureDirs(p, 'module').map((f) => [f.id, f]));
+  const { body: tplBody } = parseFrontmatter(readText(resolveTemplate(p, 'module-packet')));
+  let created = 0;
+  let refreshed = 0;
+  for (const m of modules) {
+    const have = existing.get(m.id);
+    if (have) {
+      if (!flags.refresh) continue;
+      const text = readText(have.plan);
+      const a = text.indexOf(UNITS_START);
+      const b = text.indexOf(UNITS_END);
+      if (a < 0 || b < 0) continue;
+      writeText(have.plan, text.slice(0, a) + unitsBlock(p, m) + text.slice(b + UNITS_END.length));
+      refreshed++;
+      continue;
+    }
+    const slug = m.slug || slugify(m.title, m.id.toLowerCase());
+    const dir = path.join(p.design, `${m.id}-${slug}`);
+    ensureDir(path.join(dir, 'reviews'));
+    // modules.yaml is approved by a human before scaffold (G1), so packets start as approved
+    const fm = {
+      module: m.id,
+      title: m.title,
+      status: 'approved',
+      iteration: 0,
+      max_iterations: p.config.build.max_iterations,
+      depends_on: m.depends_on ?? [],
+      reviewers: p.config.design?.reviewers ?? ['evidence', 'consistency'],
+      history: [],
+    };
+    const body = tplBody
+      .replaceAll('{{module.id}}', m.id)
+      .replaceAll('{{module.title}}', m.title)
+      .replaceAll('{{module.summary}}', m.summary ?? '')
+      .replaceAll('{{module.paths}}', (m.paths ?? []).map((g) => `- \`${g}\``).join('\n'))
+      .replaceAll('{{module.units}}', unitsBlock(p, m));
+    writeText(path.join(dir, 'packet.md'), stringifyFrontmatter(fm, body));
+    created++;
+  }
+  const orphans = [...existing.keys()].filter((id) => !modules.some((m) => m.id === id));
+  if (flags.quiet) return 0;
+  console.log(`scaffolded ${created} new module folder(s)${flags.refresh ? `, refreshed ${refreshed}` : ''}; total ${existing.size + created}`);
+  if (orphans.length) console.log(`warning: folders not in modules.yaml: ${orphans.join(', ')}`);
+  return 0;
+}

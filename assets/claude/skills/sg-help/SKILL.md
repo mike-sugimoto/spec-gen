@@ -1,0 +1,32 @@
+---
+name: sg-help
+description: spec-gen の現在地と次にやることを示す。「次は何をすればいい？」「spec-gen の進捗は？」と聞かれたときに使う。
+allowed-tools: Bash(npx spec-gen *) Read
+---
+
+# /sg-help — where we are, what is next
+
+## Current state
+
+!`npx spec-gen status`
+
+## Do
+
+1. Summarize the state above in {{COMM_LANG}} in ≤ 5 lines (phase, finished steps, feature counts by status, open items).
+2. Recommend exactly one command — the one under "next" — with its reason.
+3. If the user asked something else, answer from the map below; `npx spec-gen help` lists every CLI command.
+
+## Map
+
+| phase | command | what | human |
+|---|---|---|---|
+| sources & setup | `/sg-init` | product brief → existing documents (public / design / supplements) → source code → GitHub Pages + Astro/Starlight → templates and site structure | confirms understanding, fixes settings |
+| planning | `/sg-plan` | picks the stage from the state: code / documents changed since last time → reopen only the affected work (drift) → module designs (inventory → partition → parallel designs + review) → feature catalog (per-lens extraction → merge → coverage review) → per-feature plans + review. `/clear` → `/sg-plan` between stages | approves partition, catalog, plans |
+| build | `/sg-run` / `/sg-run F-xxx` | writer → check → reviewers → revision loop (parallel / one feature). Enters the resolve mode when nothing is buildable | only when a decision is needed |
+| resolve | `/sg-run --resolve` | decide open items, conflicts, blocked features (DW from any phase) | decides |
+| publish | `/sg-publish` | sync to the site, build, GitHub Pages | publication scope |
+| re-review | `/sg-run F-xxx --review` | review a hand-edited spec again | — |
+| unattended | `npx spec-gen loop` (terminal, not inside Claude Code) | repeats `/sg-run` headless while features are buildable | — |
+
+Cycle: `/sg-init` → `/sg-plan` → `/sg-run` → `/sg-publish` → `/sg-plan` → … (`/clear` after each).
+Whenever the context gets heavy: `/clear` → `/sg-help` resumes (all state is in `{{WS}}/`).

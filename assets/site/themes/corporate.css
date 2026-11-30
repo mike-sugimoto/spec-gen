@@ -1,0 +1,14 @@
+/* theme: corporate — calm blue accent, denser tables for spec documents */
+:root {
+  --sl-color-accent-low: #0b2447;
+  --sl-color-accent: #1f5fbf;
+  --sl-color-accent-high: #c9dcff;
+  --sl-content-width: 54rem;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dbe7ff;
+  --sl-color-accent: #1f5fbf;
+  --sl-color-accent-high: #0b2447;
+}
+.sl-markdown-content table { font-size: 0.875rem; }
+.sl-markdown-content table td, .sl-markdown-content table th { padding: 0.35rem 0.6rem; }

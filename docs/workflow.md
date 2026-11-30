@@ -1,0 +1,287 @@
+# Workflow — セッションの流れ
+
+人が打つコマンドは 4 つ（と `/sg-help`）で、次のサイクルを回します。各コマンドは **1 つ以上のセッション** で行い、
+1 セッションで扱うのは 1 段階（1 モード）です。セッションの終わりには必ず状態がファイルに残り、`/clear` してから同じコマンドを打てば続きから再開します。
+どこから始めるかは CLI（`npx spec-gen next --json` の `stage`）が状態から決めます。
+
+```mermaid
+flowchart LR
+    INIT["/sg-init<br/>原本・セットアップ"] --> PLAN["/sg-plan<br/>drift → design<br/>→ survey → plan"]
+    PLAN --> RUN["/sg-run<br/>生成・判断"]
+    RUN --> PUB["/sg-publish<br/>公開"]
+    PUB -->|次のサイクル| PLAN
+```
+
+段階・ウェーブ・判断の区切りごとに `/clear` し、同じコマンドを打てば続きから再開します。
+
+1 回のセッションの中では、次のように進みます（メイン＝メインセッション、workspace＝`sg-workspace/`）。
+`status` / `next --json` はスキルの起動時に自動で読み込まれます。サブエージェントは担当・入力・出力先を指示されて並列に動き、
+結果はファイルに書いて、メインには 15 行以内の要約だけを返します。
+
+```mermaid
+sequenceDiagram
+    actor H as 人
+    participant M as メイン
+    participant A as サブエージェント
+    participant CLI as CLI
+    participant WS as workspace
+
+    H->>M: /sg-xxx
+    M->>CLI: status / next --json
+    CLI-->>M: 現在地・次の一手
+    loop ステップごと
+        M->>H: 質問・確認
+        H-->>M: 回答・資料の場所
+        M->>CLI: state set in-progress
+        M->>A: 並列起動
+        A->>WS: 結果を書く
+        A->>CLI: defer add など
+        A-->>M: 短い要約
+        M->>H: 理解の確認（HIL）
+        M->>CLI: state set done
+    end
+    M->>CLI: log "引き継ぎ"
+    M->>H: /clear → 次のコマンド
+```
+
+## 0. インストール
+
+```bash
+npm install -D github:mike-sugimoto/spec-gen#v0.1.0 && npx spec-gen install
+# spec-gen を開発中なら: npm install -D /path/to/spec-gen && npx spec-gen install
+```
+
+`install` は最後に `doctor` と同じ環境診断（ローカル依存・Node・変換ツール・ソースの所在）を実行し、問題があれば ✖ で示します。診断だけをやり直すときは `npx spec-gen doctor`（何も変更しない）。
+
+`install` は Claude Code の権限も設定します。並列のサブエージェントが権限の確認で止まらないようにするためです。
+
+| 許可 | 書き込み先 | 追加するタイミング |
+|---|---|---|
+| `Bash(npx spec-gen *)`、`Edit(/sg-workspace/**)`、`Bash(markitdown *)`、`Bash(pandoc *)` | `.claude/settings.json` | `install` |
+| `WebFetch(domain:<host>)` | `.claude/settings.json` | `source add --type website` |
+| `Read(//<リポジトリ外の絶対パス>/**)` | `.claude/settings.local.json`（git 管理外） | `source add`（リポジトリ外のコード・資料） |
+
+別のマシンでは `npx spec-gen install` を再実行すると、registry に登録済みのソースの許可が作り直されます。
+対象コードの置き場所がマシンごとに違う場合は、`npx spec-gen doctor` が見つからないソースを示すので、`npx spec-gen source locate SRC-xxx <path>` で場所を登録します（`sources/locations.local.yaml`、git 管理外）。
+
+対話で聞かれること: 製品名、会話の言語、仕様書の言語、workspace / site のフォルダ名、並列数。`--yes` で既定値。
+
+## 1. `/sg-init` — 原本づくりとセットアップ
+
+| ステップ | 人がすること | spec-gen がすること | 成果物 |
+|---|---|---|---|
+| product | 製品について答える | 製品概要を作成し確認を取る | `sources/product-brief.md` |
+| documents | 外部公開資料 → 既存設計書 → 補足資料の順に、URL・ファイルを渡す（`inbox/<区分>/`。無い／古いも申告） | 登録 →（Web は `source fetch` で原文を保存）→ sg-source-reader を並列起動 → 区分ごとに要約を確認 | `sources/{public-docs,design-docs,supplements}/SRC-xxx.md`, `sources/converted/SRC-xxx/` |
+| code | ソースの場所を教える・対象外を指定 | `code scan`（言語非依存）→ sg-code-mapper | `sources/code/SRC-xxx-scan.md`, `sources/code-map.md` |
+| site | 公開先の URL・base、コードへのリンク、公開範囲を決める。`npm install` を実行 | GitHub Pages + Astro/Starlight の確認 → `site init` | `_spec-gen/custom/config.yaml`, `docs-site/`, `.github/workflows/deploy-docs.yml` |
+| templates | 社内テンプレートがあれば渡す。必須章を決める。章立ての変更希望を伝える | 機能仕様書テンプレート（Office 文書は変換して章に `sg:section` マーカーを付ける）とサイトの章立て。既定のままなら何も置かない | （変更したときだけ）`outputs/templates/feature-spec.md`, `outputs/templates/root-structure.yaml` |
+
+product〜code で「原本」（registry に登録され、人が確認したソース一式）ができ、site・templates で公開サイトと仕様書の形を決めます。資料が多いときは documents の途中で区切れます（どこまで読んだかはソースごとの status で registry に残るので、`/sg-init` で続きから再開します）。
+
+## 2. `/sg-plan` — 計画（コード・資料の変更の反映 → 詳細設計 → 機能一覧 → 機能ごとのプラン）
+
+`/sg-plan` は計画の段階（コード・資料の変更の反映・詳細設計・機能一覧・プラン）を 1 つのコマンドで受け持ちます。どこから始めるかは CLI（`npx spec-gen next --json` の `stage`）が状態から決めるので、
+人は段階ごとに `/clear` → `/sg-plan` と打つだけです。段階は手順ファイル（`.claude/skills/sg-plan/stages/{drift,design,survey,plan}.md`）に分かれており、
+メインセッションは判定した段階のファイルだけを読みます。1 セッションで扱うのは 1 段階です。
+
+```mermaid
+flowchart LR
+    S["/sg-plan"] --> N{"next --json<br/>stage"}
+    N -->|drift| DR["2.0 drift<br/>コード・資料の変更の反映"]
+    DR -.戻った段階から.-> N
+    N -->|design| D["2.1 design<br/>詳細設計"]
+    N -->|survey| V["2.2 survey<br/>機能一覧"]
+    N -->|plan / approve| P["2.3 plan<br/>プラン作成・承認"]
+    N -->|build / publish| X["/sg-run・/sg-publish を案内"]
+```
+
+段階を明示することもできます: `/sg-plan drift`、`/sg-plan design [step | run N]`、`/sg-plan survey [step]`、`/sg-plan F-xxx`、`/sg-plan --approve`。
+
+### 2.0 drift 段階 — コード・資料の変更の反映（2 回目以降のサイクル）
+
+初回の design 段階の `code inventory` が、解析したコードのファイル単位のハッシュ（ベースライン）を記録します。資料は、sg-source-reader が読み終えた時点（`digested`）の内容を記録します。
+以後、`/sg-plan`（`next`）はいまのコードと資料をベースラインと比べ、変わっていればまずこの段階に入ります。Web サイトの変化は `source fetch` で取り直したときに分かります。
+
+| ステップ | 人がすること | spec-gen がすること |
+|---|---|---|
+| 確認 | 影響範囲を見て、全部戻すか（apply）、一部だけ戻すか（apply --only）、見直し不要か（accept）を決める | `drift`: 追加・削除・変更、判定の単位（git があれば行単位）、影響するモジュール・機能、位置だけずれた根拠、新しい入口・消えた入口、内容が変わった資料とそれを根拠にする機能、機能一覧の更新要否 |
+| 反映 | — | `drift apply [--only <ID・modules・catalog>]`: 影響するもの（または選んだもの）だけを戻し（モジュール・機能は revising、承認済みプランは planned、変わった資料は registered と init.documents を pending、design / survey のステップは pending）、位置だけずれた根拠の行番号を付け替え、`drift.md` を置き、ベースラインを前へ |
+
+戻ったあとは `/clear` → `/sg-plan` で、戻った段階から通常どおり進みます（資料を読み直す場合は先に `/sg-init` が案内され、変わった資料だけを読み直して前回からの変化を確認します。モジュール分割の見直しは未割り当てファイルだけ、機能一覧は新しい入口と変わった資料だけ、プランは再承認）。
+revising に戻った仕様書は `/sg-run` が `drift.md` を書き手に渡して更新します。ベースラインの無い古いワークスペースでは、`drift accept`（いまのコードを基準にする）か `drift apply --all`（全体を再調査）を選びます。
+
+### 2.1 design 段階 — 詳細設計（システム構造）
+
+機能仕様を抽出する前に、コードを **構造の単位（モジュール）** で読み切ります。後の機能抽出とプラン作成はこの詳細設計書を出発点にするので、
+コードを最初から読み直す必要がなくなります。あわせて、コード単位のインベントリで「書き漏らしがない」ことを機械的に確かめます。
+
+```mermaid
+flowchart TB
+    subgraph P1["分割"]
+        direction LR
+        INV["inventory<br/>コード単位"] --> MOD["modules<br/>sg-module-partitioner"] --> G1{"gate design<br/>全ファイルが<br/>ちょうど 1 モジュール"}
+        G1 -->|NG| MOD
+    end
+    subgraph P2["承認"]
+        direction LR
+        AP{{"modules_approved<br/>人が承認"}} --> SC["design scaffold<br/>packet.md"]
+    end
+    subgraph P3["生成（並列）"]
+        direction LR
+        W["sg-design-writer"] --> CK{"check M-xxx<br/>全ユニットを記載?"}
+        CK -->|NG| W
+        CK -->|OK| RV["evidence /<br/>consistency"] --> DONE([done])
+        RV -->|指摘| W
+    end
+    P1 -->|OK| P2 --> P3
+```
+
+| ステップ | 内容 | 成果物 |
+|---|---|---|
+| inventory | `code inventory` でコード単位を抽出（初回はコードのベースラインも記録）。件数が不自然なら、パターンの追加（`inventory.patterns`）や対象外（`scope.yaml`、理由必須）を人と決める | `sources/code/inventory.{json,md}`, `sources/code/scope.yaml`, `sources/code/snapshot.json` |
+| modules | sg-module-partitioner がモジュールに分割。`coverage --gate design` が通るまで（未所属・重複 0）。drift で戻ったときは未割り当てのファイルだけを足す | `design/modules.yaml` |
+| modules_approved | 人が分け方を承認（G1b）→ `design scaffold`（drift 後は `--refresh` で既存 packet のユニット一覧も更新） | `design/M-xxx-slug/packet.md` |
+| 生成 | `/sg-run` と同じパイプライン（claim → 書き手並列 → check → レビュアー並列 → 修正）をモジュールに適用 | `design/M-xxx-slug/design.md` |
+
+小さなコードでは、ユーザーの了承を得てこの段階を `skipped` にできます。
+
+### 2.2 survey 段階 — 機能一覧
+
+```mermaid
+flowchart TB
+    subgraph EX["extract（並列）"]
+        direction LR
+        L1[functional-spec] ~~~ L2[user-manual] ~~~ L3[ui] ~~~ L4[external-api] ~~~ L5["code / design-…"]
+    end
+    subgraph CR["coverage_review（並列）"]
+        direction LR
+        R1[docs-to-catalog] ~~~ R3[cross-check] ~~~ G{{"coverage --gate catalog<br/>全入口がいずれかの機能"}}
+    end
+    EX --> MG["merge<br/>sg-catalog-integrator → features.yaml<br/>fail の指摘もここで直す（最大 2 往復）"]
+    MG --> CR
+    CR --> AP{{"catalog_approved<br/>人が承認"}} --> SC[feature scaffold]
+    CR -.->|決まらないもの| DW[("deferred.yaml<br/>DW-xxx")]
+```
+
+drift で coverage_review から戻ったときは、レビュアーを起動せず `coverage --gate catalog` から始め、新しい入口・消えた入口だけを反映します（既存の機能 ID は変えません）。
+
+大きなコードは code 観点を領域ごとに分割して並列化します。決まらないものは **必ず DW として記録** し、後で `/sg-run --resolve` でたどれます。
+
+機能抽出の code 観点は、詳細設計書の「3. 入口」「9. 機能の手がかり」を出発点にします。コードの入口の網羅は LLM のレビュアーに任せず、
+sg-catalog-integrator が `coverage` の「どの機能にも対応していない入口ユニット」を全件割り当て、`coverage --gate catalog` で機械的に確認します。
+レビュアーは資料側の漏れ（docs-to-catalog）と、粒度・重複・インベントリの拾い漏れ（cross-check）に集中します。
+
+### 2.3 plan 段階 — 機能ごとのプラン
+
+1. 作成（stage `plan`）: `identified` の機能に sg-planner を並列起動 → `check --plan`（参照の実在・読む量）→ `planned`
+2. 同じセッションで sg-plan-reviewer を機能ごとに並列起動（入口・呼び出し・資料の漏れ、他機能との重複）。concerns なら planner が 1 回直す
+3. 承認（stage `approve`、または `/sg-plan --approve`）: `review plans` の表（機械チェック・プランレビューの判定）と 1 機能 5 行の要約で一括承認 → `approved`（読むコードが多すぎる機能は分割を提案）。1 セッションで扱うのは最大 10 機能で、残りは `/clear` → `/sg-plan --approve` で続けます
+4. drift で approved から planned に戻った機能は、表に「コード変更」と出ます。`check --plan` がエラー（消えたファイル・行範囲外）なら planner が `drift.md` を見て直してから承認します
+
+```mermaid
+flowchart LR
+    P[sg-planner<br/>並列] --> C1[check --plan] --> R[sg-plan-reviewer<br/>並列]
+    R -->|concerns 1 往復| P
+    R --> H{{人が承認 G3}}
+```
+
+## 3. `/sg-run` — 機能仕様書の生成
+
+| 打ち方 | モード |
+|---|---|
+| `/sg-run` | 一括。生成できる機能（再開待ち・approved）がなく、人の判断待ちがあれば判断モード（4 章） |
+| `/sg-run N` / `--waves K` | 一括のみ（判断モードに入らない） |
+| `/sg-run N --headless` | 一括を無人で（質問しない。`spec-gen loop` が使う。下の「無人で回す」） |
+| `/sg-run F-xxx` | 1 機能ずつ、各ステップで報告 |
+| `/sg-run F-xxx --review [reviewer...]` | 手で直した仕様書・done の仕様書の再レビュー |
+| `/sg-run --resolve [DW-xxx \| F-xxx]` | 判断モード（4 章） |
+
+一括モードでは、承認済みの機能を N 件ずつウェーブで処理します。
+
+```mermaid
+flowchart TB
+    subgraph WAVE["1 ウェーブ（N=3 の例）"]
+        direction TB
+        A1[書き手 F-001] & A2[書き手 F-002] & A3[書き手 F-003] --> B[check × 3]
+        B --> C["レビュアー 3 × 3 = 9 並列"]
+        C --> D{summary}
+        D -->|approved| DONE([done])
+        D -->|changes| A1
+    end
+    WAVE --> REPORT[結果表 + log] --> Q{続ける?}
+    Q -->|はい| WAVE
+    Q -->|区切る| CLR["/clear → /sg-run"]
+```
+
+新規の機能は `feature claim` で **選定と drafting への変更を 1 回のロックで** 行うので、2 つのセッション（または無人ループと対話セッション）が同時に `/sg-run` しても同じ機能を取り合いません。
+再開候補のうち直近に更新された機能は `active` と表示され、別セッションが作業中でないか確認してから再開します。
+レビュー中に spec.md が書き換えられた場合は `review summary` が `stale` を返し、そのレビューでは `done` にできません。
+
+手順はモードごとのファイル（`.claude/skills/sg-run/modes/*.md`）にあり、`/sg-run` は判定したモードのファイルだけを読みます。ウェーブの進め方は `_spec-gen/pipeline.md` にあり、/sg-plan の design 段階と共有しています。
+
+1 機能ずつ様子を見ながら進めたいときは `/sg-run F-xxx`（各ステップで報告し、修正方針に口を挟める）。
+手で直した仕様書や done の仕様書を見直すときは `/sg-run F-xxx --review [reviewer...]`。
+
+drift で `revising` に戻った仕様書も、再開対象として同じウェーブで処理されます。書き手にはレビュー指摘の代わりに `drift.md`（変わったファイルの一覧）を渡し、
+該当する記述と根拠だけをいまのコードに合わせます（iteration は 0 から数え直し）。done になると `drift.md` は CLI が消します。
+
+### 無人で回す（`spec-gen loop`）
+
+承認済みの機能が多いときは、端末（Claude Code の外）で `npx spec-gen loop` を実行すると、夜間などに無人で生成を進められます。
+
+```mermaid
+flowchart TB
+    START["npx spec-gen loop --parallel N"] --> FIRST{"next が init・drift・<br/>design・survey?"}
+    FIRST -->|はい: 先にやるべきことがある| STOP["停止（人の出番）"]
+    FIRST -->|いいえ| WORK{"生成できる機能がある?<br/>承認済み（依存を満たす）・<br/>途中（別セッションが作業中でない）"}
+    WORK -->|ない| STOP
+    WORK -->|ある| LIM{"上限<br/>回数・時間・コスト"}
+    LIM -->|超えた| STOP
+    LIM -->|まだ| RUN["claude -p &quot;/sg-run N --headless&quot;<br/>新しいセッションで 1 ウェーブ"]
+    RUN --> CHK{"失敗・時間切れ・<br/>何も変わらない?"}
+    CHK -->|はい| STOP
+    CHK -->|いいえ| FIRST
+```
+
+承認待ちのプラン・未計画の機能・人の判断待ちがあっても、生成できる機能があるあいだは止まりません（それらは並行して人が進められます）。
+一方、drift・詳細設計・機能一覧が残っているときは、古いコード・資料・機能一覧のまま書き進めないよう、生成できる機能があっても止まります。
+
+| オプション | 既定（`loop.*` で変更可） | 意味 |
+|---|---|---|
+| `--parallel N` | `build.parallel` | 1 ウェーブで扱う機能数 |
+| `--max-runs K` | 20 | セッションの最大起動回数 |
+| `--max-minutes M` | 480 | 全体の最大時間 |
+| `--max-cost USD` | 0（上限なし） | `claude -p` が報告する費用（`total_cost_usd`）の合計の上限 |
+| `--run-timeout M` | 120 | 1 回のセッションの最大時間（超えたら止めて停止） |
+| `--claude <bin>` / `--claude-args "<args>"` | `claude` / なし | 起動する Claude Code と、追加の引数（例: `--model sonnet`） |
+| `--dry-run` | — | 起動内容と止まる条件を表示するだけ |
+
+- 各回の結果（終了コード・時間・費用・状態の変化・session_id）は `sessions/loop.jsonl` に、終わったときの要約は `sessions/log.md` に残ります
+- 1 回のセッションで機能の状態が何も変わらなかったら止まります。`claude -p` は権限の確認ができず、許可されていない操作で止まるためです。
+  先に対話の `/sg-run` で 1 ウェーブ回して確認が出ないことを確かめてから無人にしてください（必要な許可は install と `source add` が追加します）
+- 同じワークスペースで loop は 1 つだけ動かせます（二重起動は拒否）。対話の `/sg-run` と同時に動いても、`feature claim` のロックで同じ機能は取り合いません
+- 止まった後は、`next` が示すコマンド（`/sg-run --resolve`、`/sg-plan` など）を人が実行します
+
+## 4. `/sg-run --resolve` — 判断
+
+`/sg-run` を引数なしで起動して生成できる機能がないとき、または `/sg-run --resolve [DW-xxx | F-xxx]` で明示したときの判断モードです。
+DW（question / gap / conflict / todo。どのフェーズで登録されたものも対象）、`needs-info`、`blocked` を、判断材料（根拠・選択肢・推奨）付きで 1 件ずつ解消します。
+生成と判断は同じセッションで続けず、`/clear` → `/sg-run` で区切ります。数値付きの `/sg-run N`（無人ループの形）は判断モードに入りません。
+決定は `decisions.md`（DEC-xxx）に残り、影響する機能は状態を戻して再生成されます。
+
+## 5. `/sg-publish` — 公開
+
+`check --all` → `site sync` → `npm run build` → push で GitHub Pages。既定では `done` の機能だけ公開し、ドラフトは `--include-drafts`。
+公開が終わったら `/clear` → `/sg-plan` で次のサイクルに入ります。コードが前回の解析から変わっていれば drift 段階から、変わっていなければ未計画の機能・追加した機能から再開します。
+
+## コンテキストを溢れさせないための目安
+
+| 状況 | 対処 |
+|---|---|
+| 資料が 10 件以上 | /sg-init の documents を区分ごとに区切る（`/clear` → `/sg-init` で未読のソースから再開） |
+| コードが数千ファイル以上 | /sg-plan の design 段階でモジュールに分け、survey 段階の code 観点はモジュールのまとまりごとに分割 |
+| 1 モジュールが 80 ファイル・入口 30 件を大きく超える | /sg-plan の design 段階（modules ステップ）で分割する |
+| 1 機能で読むコードが 20 ファイル超 | /sg-plan の plan 段階（承認時）で機能を分割 |
+| コードの変更が大きく、多くのモジュール・機能が戻る | drift の確認で範囲を見る。戻した後はいつもどおり段階・ウェーブごとに `/clear` して進める（`/sg-run N` の N で一度に扱う数を調整） |
+| /sg-plan・/sg-run のやり取りが長くなった | ステップ・ウェーブの区切りで `/clear` → 同じコマンド |
+| どこまで進んだか分からない | `/clear` → `/sg-help` |
