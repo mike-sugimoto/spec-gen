@@ -4,8 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { exists, readYaml, listFiles } from './fsutil.js';
 
 export const INSTALL_DIR = '.spec-gen';
-/** Folder name used before v0.2 (`install` moves it to INSTALL_DIR). */
-export const LEGACY_INSTALL_DIR = '_spec-gen';
 export const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const ASSETS = path.join(PKG_ROOT, 'assets');
 
@@ -84,7 +82,7 @@ export class SgError extends Error {
 export function findRoot(start = process.cwd()) {
   let dir = path.resolve(start);
   for (;;) {
-    if (exists(path.join(dir, INSTALL_DIR, 'config.yaml')) || exists(path.join(dir, LEGACY_INSTALL_DIR, 'config.yaml'))) return dir;
+    if (exists(path.join(dir, INSTALL_DIR, 'config.yaml'))) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
@@ -104,9 +102,6 @@ export function loadProject(start) {
   const root = findRoot(start);
   if (!root) throw new SgError('spec-gen is not installed here. Run `npx spec-gen install` first.', 2);
   const installDir = path.join(root, INSTALL_DIR);
-  if (!exists(path.join(installDir, 'config.yaml'))) {
-    throw new SgError(`this project uses the old ${LEGACY_INSTALL_DIR}/ folder. Run \`npx spec-gen install\` once to move it to ${INSTALL_DIR}/.`, 2);
-  }
   let config = deepMerge(DEFAULT_CONFIG, readYaml(path.join(installDir, 'config.yaml'), {}));
   const custom = path.join(installDir, 'custom', 'config.yaml');
   if (exists(custom)) config = deepMerge(config, readYaml(custom, {}));
@@ -157,17 +152,7 @@ export function defaultState() {
 }
 
 export function loadState(p) {
-  return deepMerge(defaultState(), migrateState(readYaml(p.state, {})));
-}
-
-/** Older versions had a separate `outputs` phase (site, templates); it is now part of `init`. */
-export function migrateState(raw) {
-  if (raw?.steps?.outputs) {
-    raw.steps.init = { ...raw.steps.init, ...raw.steps.outputs };
-    delete raw.steps.outputs;
-  }
-  if (raw?.phase === 'outputs') raw.phase = 'init';
-  return raw;
+  return deepMerge(defaultState(), readYaml(p.state, {}));
 }
 
 // ---------------------------------------------------------------- registry & catalog

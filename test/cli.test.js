@@ -20,7 +20,6 @@ import { parseUnifiedDiff, shiftLine, touchesRange } from '../src/lib/git.js';
 import { globToRegExp } from '../src/lib/glob.js';
 import { langOf, ignoreDir } from '../src/commands/code.js';
 import { recommend } from '../src/commands/status.js';
-import { migrateState } from '../src/lib/project.js';
 import { DEFAULT_CONFIG } from '../src/lib/project.js';
 import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
 import { hamming, pairImages, similarity, verdict } from '../src/lib/pages.js';
@@ -617,18 +616,6 @@ test('next routes human-pending work to the /sg-run judgement mode', () => {
   assert.equal(recommend({ ...s, features: { ...s.features, approved: 1 } }).args, undefined);
 });
 
-test('state from older versions: the outputs phase is folded into init', () => {
-  const raw = {
-    phase: 'outputs',
-    steps: { init: { product: 'done', documents: 'done', code: 'done' }, outputs: { site: 'done', templates: 'in-progress' } },
-  };
-  const s = migrateState(raw);
-  assert.equal(s.phase, 'init');
-  assert.equal(s.steps.outputs, undefined);
-  assert.deepEqual(s.steps.init, { product: 'done', documents: 'done', code: 'done', site: 'done', templates: 'in-progress' });
-  assert.equal(recommend({ steps: s.steps, modules: {} }).command, '/sg-init');
-});
-
 test('/sg-plan stages: next picks design → survey → plan → approve from state', () => {
   const st = (keys, v = 'done') => Object.fromEntries(keys.map((k) => [k, v]));
   const init = st(['product', 'documents', 'code', 'site', 'templates']);
@@ -995,27 +982,6 @@ test('token estimates, read-only shell permissions and the modern theme', () => 
   assert.equal(estimateTokens('abcdefgh'), 2);
   assert.equal(estimateTokens('日本語'), 2);
   assert.equal(fmtTokens(12_400), '約 12k');
-});
-
-test('install moves the v0.1 _spec-gen folder to .spec-gen without flagging files as modified', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-mig-'));
-  sg(root, 'install', '--yes', '--dir', root);
-  // simulate a v0.1 project: old folder name and old manifest keys
-  fs.renameSync(path.join(root, '.spec-gen'), path.join(root, '_spec-gen'));
-  const mp = path.join(root, '_spec-gen', 'manifest.json');
-  const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
-  m.files = Object.fromEntries(Object.entries(m.files).map(([k, v]) => [k.replace(/^\.spec-gen\//, '_spec-gen/'), v]));
-  fs.writeFileSync(mp, JSON.stringify(m));
-  fs.writeFileSync(path.join(root, '_spec-gen', 'custom', 'mine.txt'), 'keep me');
-  const old = sgRaw(root, 'status');
-  assert.notEqual(old.status, 0);
-  assert.match(old.stderr + old.stdout, /npx spec-gen install/);
-  const out = sg(root, 'install', '--yes', '--dir', root);
-  assert.match(out, /migrated _spec-gen\/ → \.spec-gen\//);
-  assert.ok(!out.includes('modified by you'), out);
-  assert.ok(!fs.existsSync(path.join(root, '_spec-gen')));
-  assert.equal(fs.readFileSync(path.join(root, '.spec-gen', 'custom', 'mine.txt'), 'utf8'), 'keep me');
-  assert.equal(sgRaw(root, 'status').status, 0);
 });
 
 test('page similarity: pairing is best-first and one capture matches one document image', () => {

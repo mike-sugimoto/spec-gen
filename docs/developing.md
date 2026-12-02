@@ -8,7 +8,7 @@ spec-gen/
 ├── src/
 │   ├── cli.js                 コマンドのディスパッチとヘルプ
 │   ├── lib/                   args / fsutil（原子的書き込み・ロック）/ frontmatter / glob / html（Web 取得の HTML→MD）
-│   │                          project（パス・設定・フェーズ定義・state の移行・テンプレート解決）/ features（状態遷移・claim）
+│   │                          project（パス・設定・フェーズ定義・テンプレート解決）/ features（状態遷移・claim）
 │   │                          settings（Claude Code 権限）/ env（Node・ローカルインストール判定）
 │   │                          inventory・inventory-patterns（コード単位の抽出とパターン表）/ snapshot（ファイル単位のハッシュと差分）
 │   │                          git（drift の行範囲: HEAD の記録・diff の解析・行番号の付け替え計算）/ docbase（資料のベースラインと変化の判定）
@@ -99,7 +99,7 @@ README やドキュメントだけの修正は、版を上げずに `develop` �
 |---|---|
 | スキル本体・補助ファイル | `assets/claude/skills/` |
 | 段階の判定とテスト | `src/commands/status.js` の `recommend()`、`test/cli.test.js` |
-| フェーズのステップ名を変える場合 | `src/lib/project.js` の `PHASES` と `migrateState()`（古い state.yaml の読み替え）、`STEP_HINT` |
+| フェーズのステップ名を変える場合 | `src/lib/project.js` の `PHASES`、`STEP_HINT` |
 | 案内文 | `sg-help` の地図、`assets/claude-md-block.md`、各スキルの「次は `/clear` → …」、エージェントの description |
 | ルール | `assets/framework/rules/hil.md`（人の関与点）、`assets/framework/pipeline.md` |
 | ドキュメント | `README.md`、`docs/workflow.md`、`docs/architecture.md`（スキルの表）、`docs/roadmap.md` |

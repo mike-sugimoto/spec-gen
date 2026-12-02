@@ -53,8 +53,6 @@ npm install -D github:mike-sugimoto/spec-gen#v0.2.0 && npx spec-gen install
 
 `install` は最後に `doctor` と同じ環境診断（ローカル依存・Node・変換ツール・ソースの所在）を実行し、問題があれば ✖ で示します。診断だけをやり直すときは `npx spec-gen doctor`（何も変更しない）。
 
-**v0.1 からの移行**: フレームワークの置き場所は `_spec-gen/` から `.spec-gen/` に変わりました。v0.1 のプロジェクトでは、他のコマンドが「`npx spec-gen install` を実行してください」と案内して止まります。`install` を 1 回実行すると、フォルダ名を変え（`custom/` の設定やテンプレートもそのまま移動）、変更していないスキル・エージェントを新しい版に更新します。ワークスペース内の文書に `_spec-gen/` と書いてあれば、手で読み替えてください。
-
 `install` は Claude Code の権限も設定します。並列のサブエージェントが権限の確認で止まらないようにするためです。
 
 | 許可 | 書き込み先 | 追加するタイミング |
@@ -188,7 +186,7 @@ flowchart TB
 - 画面の無い製品は **api / command ページ** が入口です。外部仕様の資料があればそれを基にし、無ければコードから導いた外部仕様案を、承認のときに人へ全文で示します
 - 撮影にはテスト環境の URL が必要です（`capture.base_url`、ログインが要るなら `capture.storage_state`）。アプリを動かせないときは、画像を `pages/P-xxx-*/shots/` に置けば同じに扱えます
 - 入力資料に画面イメージがあれば（`doc_images`）、実画面と自動で対応づけ（粗い類似度の目安）、sg-page-reviewer が画像を見比べて `compare.md` に差分を書きます。判断が要る差分は DW になります
-- ページ層を使わない場合は `npx spec-gen state set survey.pages skipped`（と `pages_approved`）で飛ばせます。v0.1 のプロジェクトでは、この 2 ステップが pending として現れます
+- ページ層を使わない場合は `npx spec-gen state set survey.pages skipped`（と `pages_approved`）で飛ばせます
 - ページは機能の ID で機能仕様とつながります。サイトでは機能仕様の末尾にも「この機能を使うページ」が付きます
 
 ### 2.3 plan 段階 — 機能ごとのプラン
