@@ -173,6 +173,24 @@ drift で coverage_review から戻ったときは、レビュアーを起動せ
 sg-catalog-integrator が `coverage` の「どの機能にも対応していない入口ユニット」を全件割り当て、`coverage --gate catalog` で機械的に確認します。
 レビュアーは資料側の漏れ（docs-to-catalog）と、粒度・重複・インベントリの拾い漏れ（cross-check）に集中します。
 
+#### pages（survey の続き）— ページ単位のまとめと画面キャプチャ
+
+機能一覧が承認されると、**ページ（画面）単位**でまとめます。仕様書のサイトはページ一覧が入口になり、各ページに画面イメージと、そこから使う機能へのリンクが並びます。
+
+```mermaid
+flowchart TB
+    M["map<br/>sg-page-mapper → pages.yaml<br/>page check → page scaffold"] --> C["capture<br/>page capture（Playwright）<br/>テスト環境の画面を撮影"]
+    C --> D["compare<br/>page compare → sg-page-reviewer<br/>入力資料の画像と実画面の差分"]
+    D --> W["write<br/>sg-page-writer（ページごとに並列）<br/>check P-xxx"]
+    W --> AP{{"pages_approved<br/>人が承認"}}
+```
+
+- 画面の無い製品は **api / command ページ** が入口です。外部仕様の資料があればそれを基にし、無ければコードから導いた外部仕様案を、承認のときに人へ全文で示します
+- 撮影にはテスト環境の URL が必要です（`capture.base_url`、ログインが要るなら `capture.storage_state`）。アプリを動かせないときは、画像を `pages/P-xxx-*/shots/` に置けば同じに扱えます
+- 入力資料に画面イメージがあれば（`doc_images`）、実画面と自動で対応づけ（粗い類似度の目安）、sg-page-reviewer が画像を見比べて `compare.md` に差分を書きます。判断が要る差分は DW になります
+- ページ層を使わない場合は `npx spec-gen state set survey.pages skipped`（と `pages_approved`）で飛ばせます。v0.1 のプロジェクトでは、この 2 ステップが pending として現れます
+- ページは機能の ID で機能仕様とつながります。サイトでは機能仕様の末尾にも「この機能を使うページ」が付きます
+
 ### 2.3 plan 段階 — 機能ごとのプラン
 
 1. 作成（stage `plan`）: `identified` の機能に sg-planner を並列起動 → `check --plan`（参照の実在・読む量）→ `planned`

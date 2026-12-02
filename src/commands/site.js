@@ -3,9 +3,10 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { satisfiesMin, siteNodeRequirement } from '../lib/env.js';
 import { ASSETS, featureDirs, loadDeferred, loadProject, loadRegistry, resolveTemplate, SgError } from '../lib/project.js';
-import { exists, listFiles, readJson, readText, writeJson, writeText } from '../lib/fsutil.js';
+import { exists, listFiles, readJson, readText, writeJson, writeText, writeBinary } from '../lib/fsutil.js';
 import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures } from '../lib/features.js';
+import { loadPages, pageDir, shotsOf } from '../lib/pages.js';
 
 export async function run(_cmd, { positionals, flags }) {
   const p = loadProject();
@@ -66,13 +67,24 @@ function sync(p, flags) {
   const includeDrafts = flags.includeDrafts || p.config.site.include_drafts;
   const sidebar = [];
   let featureCount = 0;
+  const siteBase = (p.config.site.base ?? '/').replace(/\/?$/, '/');
+  const publicPages = path.join(p.site, 'public', 'sg-pages');
+  fs.rmSync(publicPages, { recursive: true, force: true }); // regenerated below
+  const pageLinks = pageBacklinks(p);
 
   for (const section of structure.sections ?? []) {
     const items = [];
+    if (section.generate === 'pages') {
+      const pages = pageSitePages(p, siteBase, publicPages);
+      emit('pages/index.md', section.index_title ?? 'ページ一覧', pageIndex(pages, siteBase));
+      for (const pg of pages) emit(pg.rel, pg.title, pg.body);
+      items.push({ slug: 'pages' });
+      items.push(...pages.map((pg) => ({ slug: pg.slug })));
+    }
     if (section.generate === 'features' || section.generate === 'modules') {
       const kind = section.generate === 'modules' ? 'module' : 'feature';
       const base = kind === 'module' ? 'design' : 'features';
-      const { pages, groups } = featurePages(p, includeDrafts, section.group_by, kind);
+      const { pages, groups } = featurePages(p, includeDrafts, section.group_by, kind, pageLinks, siteBase);
       emit(`${base}/index.md`, section.index_title ?? (kind === 'module' ? 'モジュール一覧' : '機能一覧'), featureIndex(pages, kind));
       for (const pg of pages) {
         emit(pg.rel, pg.title, pg.body, pg.draft ? { sidebar: { badge: { text: 'draft', variant: 'caution' } } } : {});
@@ -124,7 +136,7 @@ function sync(p, flags) {
   return 0;
 }
 
-function featurePages(p, includeDrafts, groupBy, kind = 'feature') {
+function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = new Map(), siteBase = '/') {
   const feats = allFeatures(p, kind).filter((f) => f.hasSpec && (f.status === 'done' || includeDrafts));
   const pages = feats.map((f) => {
     const { body } = parseFrontmatter(readText(featureDirs(p, kind).find((x) => x.id === f.id).spec));
@@ -140,7 +152,7 @@ function featurePages(p, includeDrafts, groupBy, kind = 'feature') {
       category: f.category ?? null,
       status: f.status,
       draft,
-      body: banner + linkEvidence(p, stripHead(body, f.title)),
+      body: banner + linkEvidence(p, stripHead(body, f.title)) + usedOnPages(pageLinks.get(f.id), siteBase),
     };
   });
   const groups = new Map();
@@ -157,6 +169,61 @@ function featureIndex(pages, kind = 'feature') {
   if (!pages.length) return `:::note\n公開できる${what}はまだありません（status が done のものだけが公開されます）。\n:::`;
   const rows = pages.map((pg) => `| [${pg.id}](./${pg.slug.split('/').pop()}/) | ${pg.title.replace(`${pg.id} `, '')} | ${pg.category ?? ''} | ${pg.status} |`);
   return [`| ID | ${kind === 'module' ? 'モジュール' : '機能名'} | カテゴリ | 状態 |`, '|---|---|---|---|', ...rows].join('\n');
+}
+
+// ---------------------------------------------------------------- pages (screens / external interfaces)
+
+const featureSlug = (f) => `features/${f.name.toLowerCase()}`;
+
+/** F-xxx → pages that list it (for the "used on" backlink at the end of a feature spec). */
+function pageBacklinks(p) {
+  const m = new Map();
+  for (const pg of loadPages(p).filter((x) => !x.out_of_scope)) {
+    const d = pageDir(p, pg.id);
+    if (!d || !exists(d.spec)) continue;
+    for (const f of pg.features ?? []) m.set(f, [...(m.get(f) ?? []), { id: pg.id, title: pg.title, slug: `pages/${d.name.toLowerCase()}` }]);
+  }
+  return m;
+}
+
+function usedOnPages(list, siteBase) {
+  if (!list?.length) return '';
+  return `\n\n## この機能を使うページ\n\n${list.map((x) => `- [${x.id} ${x.title}](${siteBase}${x.slug}/)`).join('\n')}\n`;
+}
+
+/** Pages with a written page.md: body with images copied to public/sg-pages and links to the feature specs. */
+function pageSitePages(p, siteBase, publicPages) {
+  const feats = new Map(allFeatures(p).map((f) => [f.id, f]));
+  const out = [];
+  for (const pg of loadPages(p).filter((x) => !x.out_of_scope)) {
+    const d = pageDir(p, pg.id);
+    if (!d || !exists(d.spec)) continue;
+    const slug = `pages/${d.name.toLowerCase()}`;
+    const shots = shotsOf(p, pg.id);
+    for (const s of shots) {
+      writeBinary(path.join(publicPages, d.name, s), fs.readFileSync(path.join(d.dir, 'shots', s)));
+    }
+    const imgBase = `${siteBase}sg-pages/${d.name}/`;
+    let body = linkEvidence(p, stripHead(readText(d.spec), pg.title)).replace(/\]\(shots\//g, `](${imgBase}`);
+    const links = (pg.features ?? []).map((id) => {
+      const f = feats.get(id);
+      return f ? `- [${f.id} ${f.title}](${siteBase}${featureSlug(f)}/)${f.status === 'done' ? '' : '（作成中）'}` : `- ${id}`;
+    });
+    if (links.length) body += `\n\n## 機能仕様へのリンク\n\n${links.join('\n')}\n`;
+    out.push({ id: pg.id, slug, rel: `${slug}.md`, title: `${pg.id} ${pg.title}`, surface: pg.surface, route: pg.route, features: pg.features ?? [], thumb: shots[0] ? `${imgBase}${shots[0]}` : null, summary: pg.summary ?? '', body });
+  }
+  return out;
+}
+
+const SURFACE_LABEL = { screen: '画面', api: 'API', command: 'コマンド' };
+
+function pageIndex(pages, siteBase) {
+  if (!pages.length) return ':::note\n公開できるページはまだありません。\n:::';
+  const rows = pages.map((pg) => {
+    const thumb = pg.thumb ? `<img src="${pg.thumb}" alt="${pg.title.replace(/"/g, '&quot;')}" width="160" />` : '';
+    return `| ${thumb} | [${pg.title}](${siteBase}${pg.slug}/) | ${SURFACE_LABEL[pg.surface] ?? pg.surface} | ${pg.summary.replace(/\|/g, '\\|')} | ${pg.features.length} |`;
+  });
+  return ['画面（またはシステムの入口）ごとにまとめています。各ページから、その画面で使う機能の仕様へ進めます。', '', '| 画面 | ページ | 種別 | 概要 | 機能数 |', '|---|---|---|---|---:|', ...rows].join('\n');
 }
 
 /** Appendix page: the latest `spec-gen coverage` report (without the long unit lists). */

@@ -28,6 +28,9 @@ First read `.spec-gen/rules/evidence.md` and `.spec-gen/rules/context.md`. Write
 - Word / PowerPoint / Excel: convert with `markitdown <file> -o {{WS}}/sources/converted/<ID>.md` (else
   `pandoc <file> -t gfm -o {{WS}}/sources/converted/<ID>.md`), then read. Always write exactly there (no `/tmp`, no `>`
   redirection: only workspace writes are permitted). If neither tool exists, report that it could not be converted.
+- Screen images inside documents (screenshots in Word / PowerPoint / PDF): extract them so they can be compared with live captures:
+  `pandoc <file> --extract-media={{WS}}/sources/converted/<ID>` (images land in `.../<ID>/media/`), or `pdfimages -png <file> {{WS}}/sources/converted/<ID>/media/p`
+  when available. Mention the image folder and what the main images show in 「資料の性格」 / the index. Skip if no tool exists (say so).
 - Folder: Glob the contents and read the main files first.
 
 ## Output

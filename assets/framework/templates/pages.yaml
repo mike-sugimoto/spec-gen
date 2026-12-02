@@ -1,0 +1,35 @@
+# ページ一覧（画面・外部インターフェースの単位）。sg-page-mapper が作り、人が承認する。
+# 承認後 `spec-gen page scaffold` で pages/P-xxx-slug/page.md を作る。検査は `spec-gen page check`。
+#
+# surface: screen（画面）| api（外部 API のまとまり）| command（CLI・バッチのまとまり）
+# 画面が無い製品では api / command のページを入口にする。外部仕様の資料（OpenAPI・API 設計書・コマンド仕様）があればそれを基にし
+# （external_spec: SRC-xxx）、無ければコードから導いて（external_spec: code）人に示す。
+pages:
+  - id: P-001
+    title: 注文一覧
+    slug: order-list               # 省略可
+    surface: screen
+    route: /orders                 # 画面の URL パス。:id などを含むときは capture の url に具体値を書く
+    summary: 注文の検索・一覧表示と、各注文の詳細への入口
+    features: [F-001, F-002]       # この画面から使う機能（features.yaml の ID）。すべての機能がどこかのページに載る
+    units: []                      # 任意: このページが受け持つコード単位（U-xxxx）。機能の根拠でも網羅される
+    evidence:
+      - ev:code:src/pages/OrderList.tsx#L1-L80
+    capture:                       # 画面キャプチャの手順（Playwright）。省略時は route を開いて 1 枚
+      - name: initial              # shots/initial.png になる
+        url: /orders
+      - name: filtered
+        url: /orders
+        actions:                   # click | fill | select | press | goto | wait | wait_for
+          - { fill: ["#keyword", "テスト"] }
+          - { click: "button[type=submit]" }
+        wait_for: "table tbody tr"
+    doc_images:                    # 入力資料にあるこの画面のイメージ（workspace からの相対パス）。実画面と自動で突き合わせる
+      - sources/converted/SRC-002/media/order-list.png
+  - id: P-002
+    title: 注文 API
+    surface: api
+    route: /api/orders
+    external_spec: SRC-004         # SRC-xxx = その資料が基。code = コードから導いた外部仕様案（人が確認する）
+    summary: 注文の登録・参照・取消を行う外部 API
+    features: [F-003]

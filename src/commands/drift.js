@@ -437,7 +437,7 @@ async function apply(p, flags) {
       if ((r.unassigned.length || r.all) && (!only || only.modules)) reopen('design', ['modules', 'modules_approved']);
       else if (r.unassigned.length || r.all) done.skipped.push('modules');
       if ((r.catalog_stale || r.all) && (!only || only.catalog)) {
-        reopen('survey', ['coverage_review', 'catalog_approved']);
+        reopen('survey', ['coverage_review', 'catalog_approved', 'pages', 'pages_approved']);
         if (done.steps.includes('survey.coverage_review')) writeText(SURVEY_NOTE(p), surveyNote(r, r.all ? { code: true, docs: true } : r.catalog_reasons));
       } else if (r.catalog_stale || r.all) done.skipped.push('catalog');
       const first = ['init', 'design', 'survey'].find((ph) => done.steps.some((st) => st.startsWith(`${ph}.`)));

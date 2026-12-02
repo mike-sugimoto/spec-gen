@@ -2,7 +2,7 @@
 name: sg-plan
 description: spec-gen の計画フェーズ。状態から段階を判定して進める — コード・資料が前回から変わっていれば影響範囲だけ見直しに戻す（drift）→ 詳細設計（インベントリ → モジュール分割 → モジュール別の詳細設計書）→ 機能一覧（観点別抽出 → 統合 → 網羅性レビュー）→ 機能ごとのプラン作成と承認。/sg-init の後と、/sg-publish の後の次のサイクルで使う。
 disable-model-invocation: true
-argument-hint: "[drift | design [inventory|modules|modules_approved|run [N]] | survey [extract|merge|coverage_review|catalog_approved] | F-xxx | --approve | --limit N]"
+argument-hint: "[drift | design [inventory|modules|modules_approved|run [N]] | survey [extract|merge|coverage_review|catalog_approved|pages|pages_approved] | F-xxx | --approve | --limit N]"
 allowed-tools: Bash(npx spec-gen *) Read Glob
 ---
 
@@ -25,7 +25,7 @@ Use `$ARGUMENTS` if given, else `stage` from `next --json` above. Read **only** 
 |---|---|---|---|
 | `drift` | `drift` | code / documents changed since the baseline → the human confirms the impact → reopen only the affected modules, features, documents and steps | `.claude/skills/sg-plan/stages/drift.md` |
 | `design [step \| run N]` | `design` | inventory → module partition → human approval → module design documents (parallel build + review) | `.claude/skills/sg-plan/stages/design.md` |
-| `survey [step]` | `survey` | per-lens extraction → merge → coverage review → human approval (G2) | `.claude/skills/sg-plan/stages/survey.md` |
+| `survey [step]` | `survey` | per-lens extraction → merge → coverage review → human approval (G2) → pages (screens / interfaces, captures) → approval (G2b) | `.claude/skills/sg-plan/stages/survey.md` |
 | `F-xxx` / `--limit N` / `--approve` | `plan` / `approve` | per-feature plans → plan review → human approval (G3) | `.claude/skills/sg-plan/stages/plan.md` |
 
 - Any other `stage` (`init` / `build` / `publish`): nothing to plan. Show the `next` command and reason, and stop

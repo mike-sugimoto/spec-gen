@@ -21,3 +21,6 @@ pre.mermaid, .mermaid {
   background: var(--sl-color-bg);
 }
 .mermaid.sg-zoom svg { min-width: 90vw; }
+
+/* thumbnails in the page index table */
+.sl-markdown-content table img { max-width: 160px; height: auto; margin: 0; }

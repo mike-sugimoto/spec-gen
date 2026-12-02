@@ -61,6 +61,37 @@ Keep existing feature IDs; new features get new IDs. In Step 4 show only added /
    (to proceed without passing, confirm the rest is recorded as DW and get the user's consent).
 4. On approval: `npx spec-gen feature scaffold` (feature folders and plan.md) → `npx spec-gen state set survey.catalog_approved done`
 
+## Step 5: pages — screens / external interfaces above the features
+
+The specification starts from **pages** (one main screen, or one API / command group when there is no UI); each page links to the
+features behind it and shows screenshots. Break point: this step may continue into Step 6 in the same session.
+`npx spec-gen state set survey.pages in-progress`
+
+1. **Map**: launch `sg-page-mapper` → `{{WS}}/survey/pages.yaml` (+ `pages-notes.md`). Loop `npx spec-gen page check` (fix with the mapper;
+   at most 2 rounds, then record the rest as DW or exclusion proposals). Then `npx spec-gen page scaffold`.
+   - Product without UI: pages are `api` / `command`. The mapper bases them on an existing API / command spec when there is one,
+     else derives the external spec from the code (`external_spec: code`).
+2. **Capture** (screen pages): ask the user for a **test environment** URL (never production data), how to start it, and login.
+   Set `capture.base_url` (and `capture.storage_state` for a logged-in session: `npx playwright codegen --save-storage=<file> <url>`)
+   in `.spec-gen/custom/config.yaml`, then `npx spec-gen page capture --all`. If Playwright is missing, tell the user the install line the CLI prints
+   (`npm i -D playwright && npx playwright install chromium`) and wait; if no app can be run, ask for screenshots to be placed
+   into `{{WS}}/pages/P-xxx-*/shots/` (or proceed without — `capture.require_screenshots: false` — and say so at approval). Failed steps: fix the
+   `capture:` entry in pages.yaml (selectors, URL) and re-run for that page only.
+3. **Compare with documents**: for pages with `doc_images`, run `npx spec-gen page compare --all`, then launch one `sg-page-reviewer` per such page
+   (parallel) → `pages/P-xxx-*/compare.md`. Differences needing a decision become DW (`--type conflict`).
+4. **Write**: launch one `sg-page-writer` per page, in parallel, in a single message. Each must pass `npx spec-gen check P-xxx`
+   (screen pages: screenshots / elements / flows; api / command pages: the interface section).
+5. `npx spec-gen page check` must pass → `npx spec-gen state set survey.pages done`
+
+## Step 6: pages_approved — human approval (G2b)
+
+1. Show a table: ID / page / surface / route / features / screenshots / document-image differences. For `api` / `command` pages show
+   the **external spec in full** (calls → input → output → errors) and say whether it is based on a document or derived from the code —
+   the human confirms it.
+2. Ask for merges, splits, renames, missing states to capture. pages.yaml may be edited directly (never renumber IDs; drop with
+   `out_of_scope: true`); re-run `page scaffold` / `capture` / the writer for what changed.
+3. On approval: `npx spec-gen state set survey.pages_approved done`
+
 ## Done
 
 `npx spec-gen log "sg-plan survey done: features=N, deferred(open)=M" --session sg-plan`, then tell the user:

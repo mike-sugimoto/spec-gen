@@ -245,6 +245,7 @@ function appendGitignore(root, config) {
     `${config.paths.workspace}/.locks/`,
     '*.sg-new',
     '.claude/settings.local.json',
+    `${INSTALL_DIR}/custom/auth*.json`, // Playwright login sessions for page capture
     `${config.paths.workspace}/sources/locations.local.yaml`,
     `${config.paths.site}/node_modules/`,
     `${config.paths.site}/dist/`,

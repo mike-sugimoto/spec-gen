@@ -62,7 +62,7 @@ flowchart TB
 | スキル | フェーズ | メインセッションの役割 | 起動するサブエージェント |
 |---|---|---|---|
 | `/sg-init` | 原本・セットアップ（product → documents → code → site → templates） | 対話・理解の確認・設定の記録（サイト・テンプレート） | sg-source-reader（並列。テンプレート変換にも使う）, sg-code-mapper |
-| `/sg-plan` | 計画（drift → design → survey → plan / approve） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ design: sg-module-partitioner, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列） ／ plan: sg-planner（機能ごとに並列）, sg-plan-reviewer（並列） |
+| `/sg-plan` | 計画（drift → design → survey → plan / approve） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ design: sg-module-partitioner, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列）, sg-page-mapper, sg-page-writer（ページごとに並列）, sg-page-reviewer ／ plan: sg-planner（機能ごとに並列）, sg-plan-reviewer（並列） |
 | `/sg-run` | 生成・判断（一括 / `F-xxx` / `--review` / `--resolve`。`--headless` は `spec-gen loop` 用） | ウェーブ単位のオーケストレーション（`F-xxx` で 1 機能ずつ、`--review` で再レビュー）。生成対象がないとき／`--resolve` で判断材料の提示・記録。端末の `spec-gen loop` が無人で繰り返し起動できる | sg-spec-writer（N 並列）, sg-reviewer-*（N×3 並列） |
 | `/sg-publish` | 公開（終わったら次のサイクルは `/sg-plan`） | 同期・ビルド確認 | — |
 | `/sg-help` | — | 現在地の説明 | — |
@@ -78,6 +78,9 @@ flowchart TB
 | sg-feature-extractor | 1 観点 | `survey/extracts/<lens>.md` | ≤10 行 |
 | sg-catalog-integrator | 全 extracts / 指摘 | `survey/features.yaml`, `merge-notes.md`, `glossary.md` | ≤10 行 |
 | sg-coverage-reviewer | 1 観点 | `survey/coverage/<reviewer>.md` | ≤8 行 |
+| sg-page-mapper | 機能一覧＋インベントリ＋資料 | `survey/pages.yaml`, `pages-notes.md` | ≤10 行 |
+| sg-page-writer | 1 ページ | `pages/P-xxx/page.md` | ≤5 行 |
+| sg-page-reviewer | 1 ページ（資料の画像と実画面） | `pages/P-xxx/compare.md` | ≤5 行 |
 | sg-planner | 1 機能 | `features/F-xxx/plan.md`（本文） | ≤5 行 |
 | sg-plan-reviewer | 1 機能 | `features/F-xxx/plan-review.md` | ≤5 行 |
 | sg-spec-writer | 1 機能（修正時はレビュー指摘か `drift.md`） | `features/F-xxx/spec.md` | ≤5 行 |

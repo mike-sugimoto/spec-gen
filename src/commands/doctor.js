@@ -9,6 +9,7 @@ import { parseFrontmatter } from '../lib/frontmatter.js';
 import { validateCatalog } from './feature.js';
 import { parseSections } from './check.js';
 import { PATTERNS, UNIT_KINDS } from '../lib/inventory-patterns.js';
+import { loadPlaywright } from './page.js';
 
 export async function run(cmd) {
   if (cmd === 'self-check') return selfCheck();
@@ -80,6 +81,9 @@ export function doctor(start) {
       failed++;
     }
   }
+
+  const pw = loadPlaywright(p.root);
+  console.log(`${pw?.chromium ? '✔' : '·'} ${'playwright (screen captures)'.padEnd(36)} ${pw?.chromium ? 'available' : 'not found — optional: npm i -D playwright && npx playwright install chromium (for `spec-gen page capture`)'}`);
 
   const errs = validateCatalog(loadCatalog(p));
   console.log(errs.length ? `✖ catalog: ${errs.length} problem(s)\n  - ${errs.join('\n  - ')}` : '✔ catalog: ok');

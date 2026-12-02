@@ -63,6 +63,20 @@ site:
   theme: modern               # modern | default | corporate | print | docs-site/themes/<name>.css
 ```
 
+画面キャプチャ（`spec-gen page capture`、任意の Playwright を使う）の設定:
+
+```yaml
+capture:
+  base_url: http://localhost:3000   # テスト環境の URL（本番データは撮らない）
+  viewport: { width: 1280, height: 800 }
+  full_page: true
+  wait_ms: 500
+  storage_state: .spec-gen/custom/auth.json   # ログイン済みセッション（Git 管理外）。`npx playwright codegen --save-storage=<file> <url>` で作る
+  require_screenshots: true          # 画面ページにキャプチャが無いと page check がエラーにする
+```
+
+Playwright は仕様書リポジトリに `npm i -D playwright && npx playwright install chromium` で入れます（`doctor` が有無を表示します）。
+
 `paths.workspace` / `paths.site`（既定 `sg-workspace` / `docs-site`）は install のときに決めます。後から変える場合は、フォルダを移動してから `npx spec-gen install`（`--yes` を付けずに）を再実行し、対話で新しいフォルダ名を答えてください（`--yes` だと以前の設定が引き継がれます。権限の `Edit(/<workspace>/**)` も新しい名前で追加されます）。
 サイトの設定（`site.*`）とテンプレートは、`/sg-init` の site / templates ステップで対話しながら決められます。
 

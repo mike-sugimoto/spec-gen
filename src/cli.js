@@ -11,6 +11,7 @@ const COMMANDS = {
   source: () => import('./commands/source.js'),
   code: () => import('./commands/code.js'),
   feature: () => import('./commands/feature.js'),
+  page: () => import('./commands/page.js'),
   design: () => import('./commands/feature.js'),
   coverage: () => import('./commands/coverage.js'),
   drift: () => import('./commands/drift.js'),
@@ -81,6 +82,13 @@ Detailed design (modules, M-xxx)
                                            Same lifecycle commands as \`feature\` (modules start approved)
   coverage [--gate design|catalog] [--json]
                                            Unit coverage: module assignment, design docs, features
+
+Pages (画面・外部インターフェース単位のまとめ)
+  page scaffold                            Create pages/P-xxx-slug/page.md from survey/pages.yaml
+  page list [--json]                       Pages with surface, features, screenshot count
+  page check [--json]                      Validate pages.yaml: refs, entry-unit coverage, screenshots
+  page capture <P-xxx>|--all [--base-url u]  Screenshot screen pages with Playwright (optional dependency)
+  page compare <P-xxx>|--all               Pair document images with captures → compare.json
 
 Features
   feature scaffold                         Validate survey/features.yaml and create feature folders

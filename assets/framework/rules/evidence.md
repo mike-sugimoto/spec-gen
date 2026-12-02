@@ -21,6 +21,7 @@ Labels are configurable in `.spec-gen/config.yaml` (`labels:`). Use the configur
 `ev:src:SRC-003#<anchor>`            a registered document; anchor from its digest
 `ev:decision:DEC-002`                a human decision in decisions.md
 `ev:run:<trace-or-log-id>`           runtime observation (log, trace, test run)
+`ev:run:shot:<file>`                  in a page spec: a capture in that page's shots/ folder (what is visible on screen)
 ```
 
 Code roots: `npx spec-gen paths --json` → `code_roots` gives each code source's path **on this machine**

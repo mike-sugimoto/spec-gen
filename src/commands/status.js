@@ -121,6 +121,8 @@ const STEP_HINT = {
     merge: '機能一覧（features.yaml）へ統合',
     coverage_review: '網羅性の複数エージェントレビュー',
     catalog_approved: '機能一覧の人による承認',
+    pages: 'ページ（画面・外部インターフェース）単位のまとめと画面キャプチャ',
+    pages_approved: 'ページ一覧・外部仕様の人による承認',
   },
 };
 

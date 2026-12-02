@@ -5,6 +5,7 @@
 # page:   slug（URL）, title, from（workspace からの相対パス）または generate（sources | deferred）
 # section: generate: features で機能仕様を、generate: modules でモジュール別の詳細設計書を自動展開
 #          （group_by: category でカテゴリ別に束ねる）
+# section: generate: pages で画面・外部インターフェース単位のページ（画面イメージ付き）を自動展開。そこから機能仕様へリンクする
 # page:    generate: coverage でコード単位の網羅性レポート（spec-gen coverage の結果）
 
 title: "{{PROJECT}} 機能仕様書"
@@ -30,6 +31,10 @@ sections:
       - slug: overview/glossary
         title: 用語集
         from: glossary.md
+
+  - label: 画面・インターフェース
+    generate: pages
+    index_title: ページ一覧
 
   - label: 詳細設計（システム構造）
     generate: modules

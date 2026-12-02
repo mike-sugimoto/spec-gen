@@ -19,6 +19,11 @@ export function readText(p, fallback = null) {
   }
 }
 
+export function writeBinary(p, buf) {
+  ensureDir(path.dirname(p));
+  fs.writeFileSync(p, buf);
+}
+
 export function writeText(p, text) {
   ensureDir(path.dirname(p));
   // write atomically so parallel readers never see a half-written file

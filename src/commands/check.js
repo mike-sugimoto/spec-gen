@@ -6,6 +6,7 @@ import { exists, readText, writeJson } from '../lib/fsutil.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import { codeRoots } from './source.js';
 import { decisionIds } from './defer.js';
+import { loadPages, shotsOf } from '../lib/pages.js';
 
 export const SECTION_RE = /<!--\s*sg:section\s+([^>]*?)\s*-->/g;
 export const EV_RE = /`ev:(code|src|run|decision):([^`\s]+)`/g;
@@ -14,9 +15,9 @@ const DW_RE = /\bDW-\d{3,}\b/g;
 export async function run(_cmd, { positionals, flags }) {
   const p = loadProject();
   const has = (f) => exists(flags.plan ? f.plan : f.spec);
-  const all = flags.plan ? featureDirs(p, 'feature') : [...featureDirs(p, 'feature'), ...featureDirs(p, 'module')];
+  const all = flags.plan ? featureDirs(p, 'feature') : [...featureDirs(p, 'feature'), ...featureDirs(p, 'module'), ...featureDirs(p, 'page')];
   const targets = flags.all ? all.filter(has) : [findFeature(p, positionals[0] ?? '')];
-  if (flags.plan && targets.some((f) => f.kind === 'module')) throw new SgError('--plan applies to features only');
+  if (flags.plan && targets.some((f) => f.kind !== 'feature')) throw new SgError('--plan applies to features only');
   if (!targets.length) throw new SgError('no specs to check');
   let failed = 0;
   const results = [];
@@ -61,7 +62,7 @@ export function checkSpec(p, f) {
   const raw = readText(f.spec);
   const { data: fm, body } = parseFrontmatter(raw);
   const offset = raw.split('\n').length - body.split('\n').length; // frontmatter lines
-  const idKey = f.kind === 'module' ? 'module' : 'feature';
+  const idKey = f.kind === 'module' ? 'module' : f.kind === 'page' ? 'page' : 'feature';
   if (fm[idKey] && fm[idKey] !== f.id) errors.push(`frontmatter ${idKey}=${fm[idKey]} does not match folder ${f.id}`);
 
   // 1. required sections from the resolved template
@@ -69,7 +70,9 @@ export function checkSpec(p, f) {
   const specSections = parseSections(body);
   stats.sections = specSections.length;
   const specById = new Map(specSections.map((s) => [s.id, s]));
-  for (const t of tplSections.filter((s) => s.required)) {
+  const requiredIds = new Set(tplSections.filter((s) => s.required).map((s) => s.id));
+  if (f.kind === 'page') for (const id of pageRequired(p, f, errors)) requiredIds.add(id);
+  for (const t of [...requiredIds].map((id) => ({ id }))) {
     const s = specById.get(t.id);
     if (!s) {
       errors.push(`missing required section "${t.id}" (keep the <!-- sg:section --> markers from the template)`);
@@ -128,9 +131,35 @@ export function checkSpec(p, f) {
 
   // 4. a module design must describe every code unit assigned to the module (MECE with the inventory)
   if (f.kind === 'module') checkModuleUnits(p, f, body, { errors, warnings, stats });
+  if (f.kind === 'page') checkPageShots(p, f, body, { errors, warnings, stats });
   const total = stats.claims.confirmed + stats.claims.inferred + stats.claims.gap;
   if (total === 0) errors.push('no labeled claims found — the spec has no verifiable content');
   return { feature: f.id, ok: errors.length === 0, checked_at: new Date().toISOString(), errors, warnings, stats };
+}
+
+/** Sections a page must have, by its surface in pages.yaml: screens show UI, interfaces (api / command) show the external spec. */
+function pageRequired(p, f, errors) {
+  const page = loadPages(p).find((x) => x.id === f.id);
+  if (!page) {
+    errors.push(`${f.id} is not in survey/pages.yaml`);
+    return [];
+  }
+  return page.surface === 'screen' ? ['screenshots', 'elements', 'flows'] : ['interface'];
+}
+
+/** Screen pages embed their captures; `ev:run:shot:<file>` and `](shots/<file>)` must point at real files. */
+function checkPageShots(p, f, body, { errors, warnings, stats }) {
+  const page = loadPages(p).find((x) => x.id === f.id);
+  const shots = new Set(shotsOf(p, f.id));
+  stats.shots = { available: shots.size, embedded: 0 };
+  for (const m of body.matchAll(/`ev:run:shot:([^`\s]+)`/g)) if (!shots.has(m[1])) errors.push(`ev:run:shot:${m[1]} — no such file in ${p.rel(path.join(f.dir, 'shots'))}/`);
+  const embedded = new Set([...body.matchAll(/!\[[^\]]*\]\(shots\/([^)\s]+)\)/g)].map((m) => decodeURIComponent(m[1])));
+  stats.shots.embedded = embedded.size;
+  for (const e of embedded) if (!shots.has(e)) errors.push(`image shots/${e} does not exist (capture it with \`spec-gen page capture ${f.id}\` or put the file there)`);
+  if (page?.surface === 'screen') {
+    if (!embedded.size) (p.config.capture?.require_screenshots === false ? warnings : errors).push('screen page embeds no screenshot (`![状態](shots/<file>.png)` in 「画面イメージ」)');
+    for (const s of shots) if (!embedded.has(s)) warnings.push(`capture shots/${s} is not used in the page`);
+  }
 }
 
 function checkModuleUnits(p, f, body, { errors, warnings, stats }) {

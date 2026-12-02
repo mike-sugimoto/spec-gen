@@ -304,9 +304,51 @@ questions: 1
 | `` `ev:src:SRC-002#cancel` `` | 資料（ダイジェストのアンカー） | ソース ID が存在（アンカーはダイジェストにあるか警告） |
 | `` `ev:decision:DEC-003` `` | 人の決定 | decisions.md に存在 |
 | `` `ev:run:trace-123` `` | 実行時の観測（ログ・トレース・テスト） | 記法のみ |
+| `` `ev:run:shot:initial.png` `` | ページ仕様書の画面キャプチャ（そのページの `shots/` のファイル） | ファイルが存在（`check P-xxx` のみ） |
 | `DW-004` | 未解決事項 | deferred.yaml に存在 |
 
 `site.code_base_url` を設定すると、サイト上では `ev:code:` が GitHub などのコード行へのリンクになります。
+
+## survey/pages.yaml（ページ一覧 — 画面・外部インターフェースの単位）
+
+`sg-page-mapper` が作り、人が承認する（`survey.pages_approved`）。形式の見本は `npx spec-gen template path pages.yaml`。
+**ページ（P-xxx）は機能（F-xxx）の 1 つ上の単位** です。画面のある製品では主要な画面 1 つ、画面の無い製品では外部 API / コマンドのまとまり 1 つ。
+仕様書のサイトでは、ページが入口になり、そこから機能仕様へたどります。
+
+```mermaid
+flowchart LR
+    P["ページ P-001<br/>画面イメージ・構成要素・遷移"] --> F1["機能 F-001"]
+    P --> F2["機能 F-002"]
+    A["ページ P-002（api / command）<br/>外部インターフェース仕様"] --> F3["機能 F-003"]
+```
+
+| キー | 意味 |
+|---|---|
+| `surface` | `screen`（画面）/ `api` / `command`。画面の無い製品は api / command のページを入口にする |
+| `route` | 画面の URL パス、API のベースパス、コマンド名 |
+| `features` | このページから使う機能（features.yaml の ID）。**すべての機能がどこかのページに載る** |
+| `units` / `evidence` | ページが受け持つコード単位（U-xxxx）と根拠。機能の根拠でも網羅される。入口ユニットはどこかのページに属す（scope.yaml で理由付きの対象外も可） |
+| `capture` | 撮影手順（`name` / `url` / `actions`（click・fill・select・press・goto・wait・wait_for）/ `wait_for` / `full_page`）。省略時は `route` を開いて 1 枚 |
+| `doc_images` | 入力資料にあるこの画面のイメージ（workspace からの相対パス）。実画面と突き合わせる |
+| `external_spec` | api / command のみ。`SRC-xxx` = その資料が基、`code` = コードから導いた外部仕様案（承認時に人が確認） |
+
+- 外部仕様（OpenAPI・API 設計書・コマンド仕様）があればそれを基にし、無ければコードから確認した内容を `page.md` の「外部インターフェース仕様」に書いて、承認のときに人へ示します
+- `npx spec-gen page check` が検査します: ID・参照の実在、全機能がページに載っているか、全入口ユニットがページに属すか、画面ページにキャプチャがあるか（`capture.require_screenshots`）
+
+## pages/P-xxx-slug/（ページ仕様書）
+
+```
+pages/P-001-order-list/
+├── page.md          # ページ仕様書（テンプレート page-spec。`check P-001` で検査）
+├── shots/           # 画面キャプチャ（page capture が作る。人が置いた画像も可）
+├── shots.json       # 撮影の記録（URL・viewport・日時・ハッシュ）
+├── compare.json     # 資料の画像と実画面の対応（page compare。類似度は粗い目安）
+└── compare.md       # sg-page-reviewer の差分レポート
+```
+
+- `page.md` の必須章は表面（surface）で決まります: 画面は「画面イメージ」「画面の構成要素」「操作と画面遷移」、api / command は「外部インターフェース仕様」、共通で「概要」「このページから使う機能」
+- 構成要素などの主張は機能仕様書と同じ確度ラベル・根拠で検査されます。画像でしか確認できないものは `` `ev:run:shot:<file>` `` を根拠にできます
+- `![説明](shots/initial.png)` の画像と `ev:run:shot:` は、ファイルの実在を検査します
 
 ## survey/deferred.yaml（未解決事項）
 

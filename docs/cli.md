@@ -37,6 +37,9 @@ npx spec-gen code scan ../product-src         # 言語非依存の構成スキ�
 npx spec-gen code inventory                   # 画面・API・ジョブ・テーブルなどのコード単位（初回はベースラインも記録）
 
 npx spec-gen design scaffold | list | claim   # モジュール（M-xxx）の詳細設計書
+npx spec-gen page scaffold|list|check            # ページ（画面・外部インターフェース）の雛形・一覧・検査
+npx spec-gen page capture P-001|--all          # 画面キャプチャ（Playwright。テスト環境の URL が必要）
+npx spec-gen page compare P-001|--all          # 入力資料の画像と実画面の対応づけ
 npx spec-gen coverage --gate design|catalog   # コード単位の網羅性（モジュールごとのファイル数・推定トークン・ユニット数も表示）
 npx spec-gen drift | drift apply [--only M-001,F-012,SRC-003] | drift accept   # コード・資料の変更と影響範囲
 

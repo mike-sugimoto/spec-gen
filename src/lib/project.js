@@ -34,6 +34,15 @@ export const DEFAULT_CONFIG = {
   design: {
     reviewers: ['evidence', 'consistency'], // unit coverage of each design is checked by `spec-gen check M-xxx`
   },
+  // screen captures (`spec-gen page capture`, needs Playwright: npm i -D playwright && npx playwright install chromium)
+  capture: {
+    base_url: '', // e.g. http://localhost:3000 — a TEST environment, never production data
+    viewport: { width: 1280, height: 800 },
+    full_page: true,
+    wait_ms: 500, // settle time after load / each action
+    storage_state: '', // Playwright storage state (logged-in session), e.g. .spec-gen/custom/auth.json (git-ignored)
+    require_screenshots: true, // `page check` fails for screen pages without any screenshot
+  },
   coverage: {
     min_entry_coverage: 1.0, // share of entry units (screen/route/job/...) a feature must cover; exclude the rest in scope.yaml
   },
@@ -111,6 +120,8 @@ export function loadProject(start) {
     state: path.join(ws, 'state.yaml'),
     registry: path.join(ws, 'sources', 'registry.yaml'),
     catalog: path.join(ws, 'survey', 'features.yaml'),
+    pagesCatalog: path.join(ws, 'survey', 'pages.yaml'),
+    pages: path.join(ws, 'pages'),
     deferred: path.join(ws, 'survey', 'deferred.yaml'),
     decisions: path.join(ws, 'decisions.md'),
     features: path.join(ws, 'features'),
@@ -130,7 +141,7 @@ export function loadProject(start) {
 export const PHASES = {
   init: ['product', 'documents', 'code', 'site', 'templates'],
   design: ['inventory', 'modules', 'modules_approved'],
-  survey: ['extract', 'merge', 'coverage_review', 'catalog_approved'],
+  survey: ['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved'],
   build: [],
   publish: [],
 };
@@ -194,10 +205,11 @@ export function loadDeferred(p) {
  */
 export const ITEM_KINDS = {
   feature: { prefix: 'F', dir: 'features', catalog: 'catalog', list: 'features', state: 'plan.md', doc: 'spec.md', template: 'feature-spec', command: 'feature' },
+  page: { prefix: 'P', dir: 'pages', catalog: 'pagesCatalog', list: 'pages', state: 'page.md', doc: 'page.md', template: 'page-spec', command: 'page' },
   module: { prefix: 'M', dir: 'design', catalog: 'modules', list: 'modules', state: 'packet.md', doc: 'design.md', template: 'module-design', command: 'design' },
 };
 
-export const kindOfId = (id) => (/^M/i.test(String(id)) ? 'module' : 'feature');
+export const kindOfId = (id) => (/^M/i.test(String(id)) ? 'module' : /^P/i.test(String(id)) ? 'page' : 'feature');
 
 /** Item folders are named `F-001-slug` / `M-001-slug`. Returns { id, kind, name, dir, plan, spec } */
 export function featureDirs(p, kind = 'feature') {
@@ -228,8 +240,8 @@ export function findFeature(p, id) {
 }
 
 export function normalizeFeatureId(id) {
-  const m = String(id).toUpperCase().match(/^([FM])-?(\d+)$/);
-  if (!m) throw new SgError(`invalid id: ${id} (expected F-001 or M-001)`);
+  const m = String(id).toUpperCase().match(/^([FMP])-?(\d+)$/);
+  if (!m) throw new SgError(`invalid id: ${id} (expected F-001, M-001 or P-001)`);
   return `${m[1]}-${m[2].padStart(3, '0')}`;
 }
 

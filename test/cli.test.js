@@ -23,6 +23,7 @@ import { recommend } from '../src/commands/status.js';
 import { migrateState } from '../src/lib/project.js';
 import { DEFAULT_CONFIG } from '../src/lib/project.js';
 import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
+import { hamming, pairImages, similarity, verdict } from '../src/lib/pages.js';
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'spec-gen.js');
 const sg = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, encoding: 'utf8' });
@@ -601,7 +602,7 @@ test('next routes human-pending work to the /sg-run judgement mode', () => {
     steps: {
       init: done(['product', 'documents', 'code', 'site', 'templates']),
       design: done(['inventory', 'modules', 'modules_approved']),
-      survey: done(['extract', 'merge', 'coverage_review', 'catalog_approved']),
+      survey: done(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']),
     },
     modules: {},
     scaffolded: 2,
@@ -640,7 +641,7 @@ test('/sg-plan stages: next picks design → survey → plan → approve from st
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'run'], 'module designs still to write');
   n = at({ design: st(['inventory', 'modules', 'modules_approved'], 'skipped'), survey: { extract: 'done', merge: 'pending' } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'survey', 'merge'], 'design skipped → survey');
-  const closed = { design: st(['inventory', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved']) };
+  const closed = { design: st(['inventory', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']) };
   n = at(closed, { features: { identified: 2 } });
   assert.deepEqual([n.command, n.stage], ['/sg-plan', 'plan']);
   n = at(closed, { features: { planned: 1, identified: 2 } });
@@ -675,7 +676,7 @@ function driftProject() {
   sg(root, 'feature', 'status', 'F-001', 'done', '--force');
   sg(root, 'feature', 'status', 'F-002', 'approved', '--force');
   for (const st of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates']) sg(root, 'state', 'set', st, 'skipped');
-  for (const st of ['design.inventory', 'design.modules', 'design.modules_approved', 'survey.extract', 'survey.merge', 'survey.coverage_review', 'survey.catalog_approved']) sg(root, 'state', 'set', st, 'done');
+  for (const st of ['design.inventory', 'design.modules', 'design.modules_approved', 'survey.extract', 'survey.merge', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']) sg(root, 'state', 'set', st, 'done');
 
   return { root, app, ws, snap, fdir };
 }
@@ -706,7 +707,7 @@ test('drift: baseline at first inventory → detect changes → reopen only affe
   assert.deepEqual(out.reopened_modules.sort(), ['M-001', 'M-002']);
   assert.deepEqual(out.reopened_features, ['F-001']);
   assert.deepEqual(out.replanned, ['F-002']);
-  assert.deepEqual(out.reopened_steps, ['design.modules', 'design.modules_approved', 'survey.coverage_review', 'survey.catalog_approved']);
+  assert.deepEqual(out.reopened_steps, ['design.modules', 'design.modules_approved', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']);
   const shown = JSON.parse(sg(root, 'feature', 'show', 'F-001', '--json'));
   assert.equal(shown.status, 'revising');
   assert.equal(shown.iteration, 0, 'a drift reopen starts a new review cycle');
@@ -748,7 +749,7 @@ test('drift apply --only: reopen just the picked items and steps; validate the l
   assert.deepEqual(out.reopened_modules, ['M-001']);
   assert.deepEqual(out.reopened_features, ['F-001']);
   assert.deepEqual(out.replanned, []);
-  assert.deepEqual(out.reopened_steps, ['survey.coverage_review', 'survey.catalog_approved']);
+  assert.deepEqual(out.reopened_steps, ['survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']);
   assert.deepEqual(out.skipped.sort(), ['F-002', 'M-002', 'modules']);
   assert.equal(JSON.parse(sg(root, 'feature', 'show', 'F-002')).status, 'approved', 'not picked: kept as is');
   assert.ok(!fs.existsSync(path.join(fdir('F-002'), 'drift.md')));
@@ -894,7 +895,7 @@ test('document drift: a changed document is re-read; features citing it reopen; 
   const out = JSON.parse(sg(root, 'drift', 'apply', '--json'));
   assert.deepEqual(out.reread_sources, [orders]);
   assert.deepEqual(out.replanned, ['F-002']);
-  assert.deepEqual(out.reopened_steps, ['init.documents', 'survey.coverage_review', 'survey.catalog_approved']);
+  assert.deepEqual(out.reopened_steps, ['init.documents', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']);
   assert.equal(JSON.parse(sg(root, 'source', 'show', orders)).status, 'registered');
   assert.match(fs.readFileSync(path.join(fdir('F-002'), 'drift.md'), 'utf8'), new RegExp(`\\| ${orders} \\| design-doc \\| Orders spec`));
   assert.match(fs.readFileSync(path.join(ws, 'survey', 'drift.md'), 'utf8'), /Orders spec/);
@@ -1015,4 +1016,89 @@ test('install moves the v0.1 _spec-gen folder to .spec-gen without flagging file
   assert.ok(!fs.existsSync(path.join(root, '_spec-gen')));
   assert.equal(fs.readFileSync(path.join(root, '.spec-gen', 'custom', 'mine.txt'), 'utf8'), 'keep me');
   assert.equal(sgRaw(root, 'status').status, 0);
+});
+
+test('page similarity: pairing is best-first and one capture matches one document image', () => {
+  assert.equal(hamming('0101', '0111'), 1);
+  assert.equal(similarity('0000', '0000'), 1);
+  assert.equal(verdict(0.95, 0.01), 'close');
+  assert.equal(verdict(0.95, 0.5), 'differs', 'same look but a very different shape is not "close"');
+  const bits = (n) => n.toString(2).padStart(64, '0');
+  const docs = [{ name: 'a.png', hash: bits(255), w: 100, h: 100 }, { name: 'b.png', hash: bits(65535), w: 100, h: 100 }];
+  const shots = [{ name: 's1.png', hash: bits(65535), w: 100, h: 100 }];
+  const r = pairImages(docs, shots);
+  assert.equal(r.pairs.length, 1);
+  assert.equal(r.pairs[0].doc, 'b.png');
+  assert.deepEqual(r.unmatched_docs, ['a.png']);
+});
+
+test('pages: pages.yaml → scaffold → check (surface-specific sections, screenshots) → site with images and backlinks', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-pages-'));
+  fs.mkdirSync(path.join(root, 'app'));
+  fs.writeFileSync(path.join(root, 'app', 'cancel.py'), '@app.route("/cancel")\ndef cancel(o):\n    return 1\n');
+  sg(root, 'install', '--yes', '--name', 'T');
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app');
+  const ws = path.join(root, 'sg-workspace');
+  fs.writeFileSync(path.join(ws, 'survey', 'features.yaml'), 'features:\n  - id: F-001\n    title: Cancel\n    slug: cancel\n    priority: P1\n  - id: F-002\n    title: Export\n    slug: export\n    priority: P2\n');
+  sg(root, 'feature', 'scaffold');
+
+  // errors: unknown feature, a feature on no page
+  fs.writeFileSync(path.join(ws, 'survey', 'pages.yaml'), 'pages:\n  - id: P-001\n    title: Cancel screen\n    slug: cancel\n    surface: screen\n    route: /cancel\n    summary: cancel an order\n    features: [F-009]\n');
+  const bad = sgRaw(root, 'page', 'check');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /F-009 is not in features.yaml/);
+  assert.match(bad.stdout, /F-002 is on no page/);
+
+  fs.writeFileSync(
+    path.join(ws, 'survey', 'pages.yaml'),
+    'pages:\n  - id: P-001\n    title: Cancel screen\n    slug: cancel\n    surface: screen\n    route: /cancel\n    summary: cancel an order\n    features: [F-001]\n  - id: P-002\n    title: Export API\n    slug: export-api\n    surface: api\n    route: /api/export\n    external_spec: code\n    summary: export orders\n    features: [F-002]\n',
+  );
+  sg(root, 'page', 'scaffold');
+  const dir1 = path.join(ws, 'pages', 'P-001-cancel');
+  const dir2 = path.join(ws, 'pages', 'P-002-export-api');
+  assert.ok(fs.existsSync(path.join(dir1, 'page.md')) && fs.existsSync(path.join(dir2, 'page.md')));
+  // screen page without any screenshot fails the page check (require_screenshots)
+  assert.match(sgRaw(root, 'page', 'check').stdout, /P-001: screen page has no screenshot/);
+
+  // a screen page: needs screenshots / elements / flows; claims carry labels and evidence
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  fs.mkdirSync(path.join(dir1, 'shots'), { recursive: true });
+  fs.writeFileSync(path.join(dir1, 'shots', 'initial.png'), png);
+  const claim = '- 【確定】 the cancel route exists `ev:code:cancel.py#L1-L2`\n';
+  const sec = (id, extra, body) => `<!-- sg:section id="${id}"${extra} -->\n## ${id}\n\n${body}\n`;
+  const doc = (inner) => `---\npage: P-001\n---\n\n${inner}`;
+  const screen = [sec('overview', ' required', 'Cancel an order.'), sec('screenshots', '', '![initial](shots/initial.png)'), sec('elements', ' claims', claim + '- 【確定】 initial state `ev:run:shot:initial.png`'), sec('flows', ' claims', claim), sec('features', ' required', '- F-001')].join('\n');
+  fs.writeFileSync(path.join(dir1, 'page.md'), doc(screen));
+  assert.equal(sgRaw(root, 'check', 'P-001').status, 0, sgRaw(root, 'check', 'P-001').stdout);
+  fs.writeFileSync(path.join(dir1, 'page.md'), doc(screen.replace('shots/initial.png', 'shots/missing.png')));
+  assert.match(sgRaw(root, 'check', 'P-001').stdout, /shots\/missing\.png does not exist/);
+  fs.writeFileSync(path.join(dir1, 'page.md'), doc(screen.replace('overview', 'overview').replace(/<!-- sg:section id="flows"[\s\S]*?(?=<!-- sg:section id="features")/, '')));
+  assert.match(sgRaw(root, 'check', 'P-001').stdout, /missing required section "flows"/);
+  fs.writeFileSync(path.join(dir1, 'page.md'), doc(screen));
+
+  // an interface page needs the interface section instead
+  const api = [sec('overview', ' required', 'Export orders as CSV.'), sec('features', ' required', '- F-002')].join('\n');
+  fs.writeFileSync(path.join(dir2, 'page.md'), `---\npage: P-002\n---\n\n${api}`);
+  assert.match(sgRaw(root, 'check', 'P-002').stdout, /missing required section "interface"/);
+
+  // the unit-coverage rule: the /cancel route belongs to a page through F-001's evidence or the page's units
+  assert.match(sgRaw(root, 'page', 'check').stdout + sg(root, 'page', 'list'), /P-001/);
+
+  // capture without Playwright / base URL explains itself
+  const cap = sgRaw(root, 'page', 'capture', 'P-001', '--base-url', 'http://localhost:1');
+  assert.notEqual(cap.status, 0);
+  assert.match(cap.stderr + cap.stdout, /Playwright|playwright/);
+
+  // site: pages first, images copied, links to features
+  fs.writeFileSync(path.join(dir2, 'page.md'), `---\npage: P-002\n---\n\n${api.replace('<!-- sg:section id="features"', sec('interface', ' claims', claim) + '\n<!-- sg:section id="features"')}`);
+  sg(root, 'site', 'init');
+  sg(root, 'site', 'sync');
+  const docs = path.join(root, 'docs-site', 'src', 'content', 'docs');
+  const pageMd = fs.readFileSync(path.join(docs, 'pages', 'p-001-cancel.md'), 'utf8');
+  assert.match(pageMd, /!\[initial\]\(\/sg-pages\/P-001-cancel\/initial\.png\)/);
+  assert.match(pageMd, /機能仕様へのリンク[\s\S]*\/features\/f-001-cancel\//);
+  assert.ok(fs.existsSync(path.join(root, 'docs-site', 'public', 'sg-pages', 'P-001-cancel', 'initial.png')));
+  assert.match(fs.readFileSync(path.join(docs, 'pages', 'index.md'), 'utf8'), /Cancel screen/);
+  const site = JSON.parse(fs.readFileSync(path.join(root, 'docs-site', 'sg-site.json'), 'utf8'));
+  assert.equal(site.sidebar.findIndex((x) => x.label === '画面・インターフェース') < site.sidebar.findIndex((x) => x.label === '機能仕様'), true);
 });
