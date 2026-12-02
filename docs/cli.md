@@ -18,7 +18,7 @@ flowchart LR
 
 | コマンド | 用途 |
 |---|---|
-| `npx spec-gen install [--yes]` | スキル・エージェント・テンプレート・ルールを展開する。再実行で最新版に更新（変更したファイルは `*.sg-new` で保護） |
+| `npx spec-gen install [--yes] [--permissions standard\|minimal]` | スキル・エージェント・テンプレート・ルールを展開する。再実行で最新版に更新（変更したファイルは `*.sg-new` で保護）。`standard`（既定）は `ls` `find` `grep` `git log` などの読み取り専用コマンドも許可して承認の確認を減らし、`minimal` は spec-gen 関連だけ許可する |
 | `npx spec-gen doctor` | 環境の診断（Node・ローカル依存・変換ツール・ソースの所在）。何も変更しない |
 | `npx spec-gen loop [--parallel N] …` | `/sg-run` を無人で繰り返す（端末で実行。[workflow.md](workflow.md#無人で回すspec-gen-loop)） |
 | `npx spec-gen source locate <SRC-ID> <path>` | 対象コードの場所がマシンごとに違うときに、このマシンでの場所を登録する |
@@ -33,11 +33,11 @@ npx spec-gen log "引き継ぎ" --session sg-run   # セッションの終わり
 
 npx spec-gen source add --type public-doc --title "利用者マニュアル" --location sg-workspace/inbox/public-docs/manual.pdf
 npx spec-gen source fetch SRC-003             # Web サイトの原文をローカルに保存
-npx spec-gen code scan ../product-src         # 言語非依存の構成スキャン
+npx spec-gen code scan ../product-src         # 言語非依存の構成スキャン（言語別・ディレクトリ別の行数と推定トークン）
 npx spec-gen code inventory                   # 画面・API・ジョブ・テーブルなどのコード単位（初回はベースラインも記録）
 
 npx spec-gen design scaffold | list | claim   # モジュール（M-xxx）の詳細設計書
-npx spec-gen coverage --gate design|catalog   # コード単位の網羅性
+npx spec-gen coverage --gate design|catalog   # コード単位の網羅性（モジュールごとのファイル数・推定トークン・ユニット数も表示）
 npx spec-gen drift | drift apply [--only M-001,F-012,SRC-003] | drift accept   # コード・資料の変更と影響範囲
 
 npx spec-gen feature scaffold | list | ready --for plan | claim --limit 3 | status F-012 approved

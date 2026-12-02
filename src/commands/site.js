@@ -105,8 +105,10 @@ function sync(p, flags) {
   const theme = p.config.site.theme ?? 'default';
   const themeFile = path.join(p.site, 'themes', `${theme}.css`);
   const themeOut = path.join(p.site, 'src', 'styles', 'theme.css');
-  if (exists(themeFile)) writeText(themeOut, readText(themeFile));
-  else if (theme === 'default') writeText(themeOut, '/* theme: default — Starlight standard look. Selected by site.theme */\n');
+  // base styles (diagram sizing etc.) always come from the installed package so existing sites get fixes on sync
+  const base = readText(path.join(ASSETS, 'site', 'themes', '_base.css'));
+  if (exists(themeFile)) writeText(themeOut, `${base}\n${readText(themeFile)}`);
+  else if (theme === 'default') writeText(themeOut, `${base}\n/* theme: default — Starlight standard look. Selected by site.theme */\n`);
   else console.log(`warning: theme "${theme}" not found in ${p.rel(path.join(p.site, 'themes'))}/`);
 
   writeJson(path.join(p.site, 'sg-site.json'), {

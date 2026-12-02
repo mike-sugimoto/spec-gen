@@ -21,7 +21,7 @@ import {
   writeText,
   writeYaml,
 } from '../lib/fsutil.js';
-import { loadProject, loadRegistry } from '../lib/project.js';
+import { loadProject, loadRegistry, SgError } from '../lib/project.js';
 import { sourcePath } from './source.js';
 import { baseRules, ruleForSource, updateAllowRules } from '../lib/settings.js';
 import { doctor } from './doctor.js';
@@ -44,9 +44,13 @@ export async function run(_cmd, { flags }) {
     config = await interview(config, isUpdate);
   } else {
     if (flags.name) config.project.name = flags.name;
+    if (flags.permissions) config.permissions.level = flags.permissions;
     if (flags.lang) config.communication_language = config.document_language = flags.lang;
   }
 
+  if (!['standard', 'minimal'].includes(config.permissions.level)) {
+    throw new SgError(`--permissions must be standard|minimal (got ${config.permissions.level})`);
+  }
   const vars = {
     WS: config.paths.workspace,
     SITE: config.paths.site,
@@ -178,6 +182,7 @@ async function interview(config, isUpdate) {
   config.document_language = await ask('Language for generated specs', config.document_language);
   config.paths.workspace = await ask('Workspace folder', config.paths.workspace);
   config.paths.site = await ask('Docs site folder (Astro + Starlight)', config.paths.site);
+  config.permissions.level = await ask('Permissions: standard (also allow read-only shell like ls/grep/find) | minimal', config.permissions.level);
   config.build.parallel = Number(await ask('Parallel subagents for build', String(config.build.parallel)));
   rl.close();
   return config;

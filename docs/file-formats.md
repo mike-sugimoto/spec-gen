@@ -88,13 +88,15 @@ features:
   "generated_at": "…",
   "roots": [{ "id": "SRC-001", "path": "/work/product-src" }],
   "counts": { "route": 120, "screen": 45, "job": 12, "table": 60 },
-  "files": [{ "root": "SRC-001", "file": "src/orders/routes.js", "lang": "JavaScript", "lines": 80 }],
+  "files": [{ "root": "SRC-001", "file": "src/orders/routes.js", "lang": "JavaScript", "lines": 80, "tokens": 900 }],
   "units": [{ "id": "U-5e205693", "kind": "route", "name": "GET /orders", "root": "SRC-001", "file": "src/orders/routes.js", "line": 2, "pattern": "js-router" }]
 }
 ```
 
 - `kind`: route / api / screen / job / consumer / cli / program（以上が **入口**）、table / entity（**データ**）
 - `id` は `kind|root|file|name` のハッシュ。再スキャンしても同じユニットは同じ ID
+- **用語**: *ソースファイル* = 解析対象の 1 ファイル、*ユニット* = ファイルの中の検査単位（画面・ルート・ジョブ・テーブルなど。1 ファイルに複数あり得る）、*モジュール* = 詳細設計書 1 冊分のまとまり、*機能* = 仕様書 1 本分
+- `tokens` は文字数からの概算（ASCII は約 4 文字 / トークン、日本語などは約 1.5 文字 / トークン。±30% 程度）。モジュールの大きさ（サブエージェント 1 本が読む量）の目安で、正確な値ではありません。`coverage` が 15 万トークンを 100% とした割合をモジュールごとに出し、超えるものに ⚠ を付けます
 - `files` は設定・データ形式（md / json / yaml / xml など）を除くソースファイル。モジュール分割の対象
 - `drift apply` が作り直します（コードが変わったとき）。初回の作成時にはベースライン `snapshot.json` も記録されます
 

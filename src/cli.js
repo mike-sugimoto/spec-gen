@@ -30,7 +30,8 @@ export const HELP = `spec-gen — spec generator from code and existing document
 Usage: spec-gen <command> [options]
 
 Setup
-  install [--yes] [--dir <path>]           Install skills/agents/templates into a project
+  install [--yes] [--dir <path>] [--permissions standard|minimal]
+                                           Install skills/agents/templates into a project
   doctor                                   Check environment (node for CLI and site, local install, converters);
                                            read-only, also run at the end of install
 

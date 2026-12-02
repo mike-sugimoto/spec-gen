@@ -36,7 +36,9 @@ keep existing IDs and splits". In Step 3 show only the changes and run `npx spec
 
 ## Step 3: modules_approved — human approval (G1b)
 
-1. Show modules.yaml as a table: ID / name / summary / paths / files and units (from "by module" in `npx spec-gen coverage`).
+1. Show modules.yaml as a table: ID / name / summary / paths / source files / **estimated tokens** / units (from "by module" in `npx spec-gen coverage`).
+   Use plain words: *source file* = one analysed file, *unit* = a screen / route / job / table found inside files, *module* = one design document.
+   Tokens are a rough estimate (±30%) of what one subagent must read; flag modules marked ⚠ (over budget) and say the split rationale in terms of tokens and units.
 2. Ask whether any split, granularity or name should change. Have `sg-module-partitioner` apply changes; re-check `--gate design`.
 3. On approval: `npx spec-gen design scaffold` (creates `design/M-xxx-slug/packet.md` with its units) →
    `npx spec-gen state set design.modules_approved done`.

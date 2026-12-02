@@ -13,12 +13,15 @@ export const DEFAULT_CONFIG = {
   communication_language: '日本語',
   document_language: '日本語',
   paths: { workspace: 'sg-workspace', site: 'docs-site' },
+  // Claude Code permissions written by install: 'standard' also allows read-only shell commands
+  // (ls, find, grep, ...) so that code analysis is not stopped by prompts; 'minimal' allows only spec-gen itself.
+  permissions: { level: 'standard' },
   site: {
     site_url: '',
     base: '/',
     code_base_url: '',
     include_drafts: false,
-    theme: 'default', // docs-site/themes/<name>.css; 'default' = Starlight standard look
+    theme: 'modern', // docs-site/themes/<name>.css (modern | corporate | print | your own); 'default' = Starlight standard look
   },
   build: {
     parallel: 3,

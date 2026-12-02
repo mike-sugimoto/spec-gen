@@ -3,6 +3,7 @@ import { featureDirs, loadCatalog, loadItems, loadProject, SgError } from '../li
 import { exists, readText, writeJson, writeText } from '../lib/fsutil.js';
 import { exclusionFor, kindScopedEntryFor, loadInventory, loadScope, modulesFor, parseCodeRefs, refCovers, unitsCoveredByText } from '../lib/inventory.js';
 import { UNIT_KINDS } from '../lib/inventory-patterns.js';
+import { fmtTokens } from '../lib/tokens.js';
 
 // `spec-gen coverage [--gate design|catalog] [--json]`
 // Mechanical coverage of the code-unit inventory:
@@ -36,6 +37,7 @@ export function computeCoverage(p) {
   // --- module assignment of files
   const files = { total: inv.files.length, excluded: 0, assigned: 0, unassigned: [], overlapping: [], unassigned_kind_scoped: 0 };
   const filesPerModule = {};
+  const tokensPerModule = {};
   for (const f of inv.files) {
     if (exclusionFor(scope, f)) {
       files.excluded++;
@@ -48,6 +50,7 @@ export function computeCoverage(p) {
     } else {
       files.assigned++;
       filesPerModule[ms[0]] = (filesPerModule[ms[0]] ?? 0) + 1;
+      tokensPerModule[ms[0]] = (tokensPerModule[ms[0]] ?? 0) + (f.tokens ?? 0);
       if (ms.length > 1) files.overlapping.push({ file: `${f.root}:${f.file}`, modules: ms });
     }
   }
@@ -76,7 +79,7 @@ export function computeCoverage(p) {
   const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 100);
   const byModule = modules.map((m) => {
     const mine = live.filter((u) => u.modules[0] === m.id);
-    return { id: m.id, title: m.title, files: filesPerModule[m.id] ?? 0, units: mine.length, in_design: mine.filter((u) => u.in_design).length, has_doc: !!moduleDocs.get(m.id) };
+    return { id: m.id, title: m.title, files: filesPerModule[m.id] ?? 0, tokens: tokensPerModule[m.id] ?? 0, units: mine.length, in_design: mine.filter((u) => u.in_design).length, has_doc: !!moduleDocs.get(m.id) };
   });
   return {
     generated_at: new Date().toISOString(),
@@ -120,12 +123,17 @@ function summaryOnly(r) {
   return rest;
 }
 
+/** Rough reading budget for one subagent (tokens of source). Shown as a guide when approving the module split. */
+const TOKEN_BUDGET = 150_000;
+const sizeNote = (t) => (t > TOKEN_BUDGET ? `⚠ 大きい（上限の ${Math.round((t / TOKEN_BUDGET) * 100)}%）` : `${Math.round((t / TOKEN_BUDGET) * 100)}%`);
+
 function print(r, p) {
   const u = r.units;
   console.log(`coverage (inventory ${r.inventory_at})`);
   console.log(`  files    ${r.files.total} total, ${r.files.assigned} in modules, ${r.files.excluded} excluded, ${r.files.unassigned.length} unassigned${r.files.overlapping.length ? `, ${r.files.overlapping.length} overlapping` : ''}`);
   console.log(`  units    ${u.total} total, ${u.excluded} excluded, ${u.unassigned.length} unassigned`);
   console.log(`  design   ${u.design.covered}/${u.design.of} units described (${u.design.pct}%) in ${u.design.documented_modules} module design(s)`);
+  for (const m of r.modules) console.log(`  module   ${m.id} ${m.title}: ${m.files} files, ${fmtTokens(m.tokens)} tokens, ${m.units} units`);
   console.log(`  features ${u.features.covered}/${u.features.of} entry units covered (${u.features.pct}%)`);
   for (const pr of r.scope_problems) console.log(`  ✖ ${pr}`);
   console.log(`  report   ${p.rel(path.join(p.ws, 'survey', 'coverage', 'code-units.md'))}`);
@@ -144,9 +152,12 @@ function toMarkdown(r) {
     '',
     '## モジュール別',
     '',
-    '| モジュール | ファイル | 単位 | 設計書に記載 | 設計書 |',
-    '|---|---:|---:|---:|---|',
-    ...r.modules.map((m) => `| ${m.id} ${m.title} | ${m.files} | ${m.units} | ${m.in_design} | ${m.has_doc ? 'あり' : '未作成'} |`),
+    '> 用語: ソースファイル = 解析対象の 1 ファイル / ユニット = ファイル内の検査単位（画面・ルート・ジョブ・テーブルなど）。トークンは文字数からの概算です。',
+    `> 1 モジュール = 設計書 1 冊を 1 つのサブエージェントが読む量の目安: 約 ${TOKEN_BUDGET / 1000}k トークン以内。超えるモジュールは分割を検討してください。`,
+    '',
+    '| モジュール | ソースファイル数 | 推定トークン | ユニット数 | 設計書に記載済みのユニット | 設計書 | 規模 |',
+    '|---|---:|---:|---:|---:|---|---|',
+    ...r.modules.map((m) => `| ${m.id} ${m.title} | ${m.files} | ${fmtTokens(m.tokens)} | ${m.units} | ${m.in_design} | ${m.has_doc ? 'あり' : '未作成'} | ${sizeNote(m.tokens)} |`),
   ];
   const table = (title, list) => {
     if (!list.length) return;

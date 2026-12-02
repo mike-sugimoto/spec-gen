@@ -1,0 +1,23 @@
+/* spec-gen base styles — prepended to the selected theme by `spec-gen site sync`; do not edit (edit custom.css) */
+
+/* Mermaid: keep diagrams readable. Wide diagrams scroll sideways at natural size instead of shrinking. */
+pre.mermaid, .mermaid {
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.5rem;
+  background: var(--sl-color-bg-nav);
+  cursor: zoom-in;
+}
+.mermaid svg { max-width: none; height: auto; flex: none; }
+.mermaid svg .nodeLabel, .mermaid svg .edgeLabel { font-size: 15px; }
+/* click a diagram to view it full screen; click again (or Esc) to close */
+.mermaid.sg-zoom {
+  position: fixed; inset: 0; z-index: 1000; margin: 0; border: 0; border-radius: 0;
+  align-items: flex-start; overflow: auto; cursor: zoom-out; padding: 2rem;
+  background: var(--sl-color-bg);
+}
+.mermaid.sg-zoom svg { min-width: 90vw; }

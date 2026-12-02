@@ -3,6 +3,7 @@ import path from 'node:path';
 import { exists, listFiles, readJson, readText, readYaml, sha256Text } from './fsutil.js';
 import { matchSpec } from './glob.js';
 import { PATTERNS, UNIT_KINDS } from './inventory-patterns.js';
+import { estimateTokens } from './tokens.js';
 
 // Code-unit inventory: the mechanical basis of "nothing was missed".
 // - units: entry points and data definitions found by the pattern table
@@ -43,7 +44,7 @@ const lineAt = (text, index) => {
 
 /**
  * Scan one code root. `langOf(ext)` and `ignoreDir(name)` come from the scanner's data tables.
- * Returns { files: [{root,file,lines}], units: [...] }.
+ * Returns { files: [{root,file,lines,tokens}], units: [...] }.
  */
 export function scanRoot({ id, abs }, config, { langOf, ignoreDir }) {
   const patterns = compilePatterns(config);
@@ -68,7 +69,7 @@ export function scanRoot({ id, abs }, config, { langOf, ignoreDir }) {
       }
       return text;
     };
-    if (lang && !NON_CODE_EXT.has(ext)) files.push({ root: id, file: rel, lang, lines: read().split('\n').length });
+    if (lang && !NON_CODE_EXT.has(ext)) files.push({ root: id, file: rel, lang, lines: read().split('\n').length, tokens: estimateTokens(read()) });
     for (const x of applicable) {
       const add = (name, line) => {
         const u = { kind: x.kind, name: String(name).trim().slice(0, 160) || rel, root: id, file: rel, line, pattern: x.id };

@@ -16,8 +16,20 @@ export function baseRules(config) {
     // document converters used by sg-source-reader (output goes into the workspace)
     'Bash(markitdown *)',
     'Bash(pandoc *)',
+    ...(config.permissions?.level === 'minimal' ? [] : READ_ONLY_SHELL),
   ];
 }
+
+/**
+ * Read-only shell commands used while analysing code. Nothing here writes, deletes or runs project code.
+ * (`find` without -exec/-delete and `git` read subcommands only; `cd` just changes the directory.)
+ */
+export const READ_ONLY_SHELL = [
+  'Bash(cd *)', 'Bash(pwd)', 'Bash(ls *)', 'Bash(ls)', 'Bash(tree *)',
+  'Bash(find *)', 'Bash(grep *)', 'Bash(rg *)', 'Bash(wc *)', 'Bash(head *)', 'Bash(tail *)', 'Bash(cat *)',
+  'Bash(sort *)', 'Bash(uniq *)', 'Bash(file *)', 'Bash(stat *)', 'Bash(du *)',
+  'Bash(git log *)', 'Bash(git diff *)', 'Bash(git show *)', 'Bash(git status *)', 'Bash(git ls-files *)', 'Bash(git rev-parse *)', 'Bash(git blame *)',
+];
 
 /**
  * Add (and optionally remove) allow rules. Read-modify-write under a lock so that

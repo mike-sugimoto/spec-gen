@@ -22,6 +22,7 @@ import { langOf, ignoreDir } from '../src/commands/code.js';
 import { recommend } from '../src/commands/status.js';
 import { migrateState } from '../src/lib/project.js';
 import { DEFAULT_CONFIG } from '../src/lib/project.js';
+import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'spec-gen.js');
 const sg = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, encoding: 'utf8' });
@@ -978,4 +979,19 @@ console.log(JSON.stringify({ type: 'result', is_error: false, total_cost_usd: 0.
   const first = loop();
   assert.equal(first.status, 0);
   assert.match(JSON.parse(first.stdout).stop, /human work comes first — next: \/sg-plan/);
+});
+
+test('token estimates, read-only shell permissions and the modern theme', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-tok-'));
+  sg(root, 'install', '--yes', '--dir', root);
+  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
+  assert.ok(settings.permissions.allow.includes('Bash(grep *)'), 'standard level allows read-only shell');
+  assert.ok(!settings.permissions.allow.some((r) => /Bash\((rm|mv|sed|curl)\b/.test(r)), 'nothing destructive');
+  const root2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-tok-'));
+  sg(root2, 'install', '--yes', '--dir', root2, '--permissions', 'minimal');
+  const s2 = JSON.parse(fs.readFileSync(path.join(root2, '.claude', 'settings.json'), 'utf8'));
+  assert.ok(!s2.permissions.allow.includes('Bash(grep *)'));
+  assert.equal(estimateTokens('abcdefgh'), 2);
+  assert.equal(estimateTokens('日本語'), 2);
+  assert.equal(fmtTokens(12_400), '約 12k');
 });

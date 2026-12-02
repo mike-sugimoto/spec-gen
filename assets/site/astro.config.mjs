@@ -13,13 +13,30 @@ export default defineConfig({
   base: sg.base || '/',
   integrations: [
     // mermaid must come before starlight
-    mermaid({ autoTheme: true }),
+    // useMaxWidth:false keeps diagrams at natural size (wide ones scroll) instead of shrinking to the column
+    mermaid({
+      autoTheme: true,
+      mermaidConfig: {
+        flowchart: { useMaxWidth: false, nodeSpacing: 40, rankSpacing: 50, htmlLabels: true },
+        sequence: { useMaxWidth: false },
+        state: { useMaxWidth: false },
+        er: { useMaxWidth: false },
+        themeVariables: { fontSize: '15px' },
+      },
+    }),
     starlight({
       title: sg.title,
       defaultLocale: 'root',
       locales: { root: { label: sg.localeLabel, lang: sg.lang } },
       sidebar: sg.sidebar,
       customCss: ['./src/styles/theme.css', './src/styles/custom.css'],
+      head: [
+        {
+          tag: 'script',
+          content:
+            "document.addEventListener('click',e=>{const m=e.target.closest&&e.target.closest('.mermaid');if(m)m.classList.toggle('sg-zoom')});document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.mermaid.sg-zoom').forEach(m=>m.classList.remove('sg-zoom'))})",
+        },
+      ],
       lastUpdated: false,
       pagination: true,
     }),

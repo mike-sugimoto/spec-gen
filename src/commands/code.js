@@ -6,6 +6,7 @@ import { codeRoots, sourcePath } from './source.js';
 import { scanRoot } from '../lib/inventory.js';
 import { asBaseline, loadBaseline, snapshotPath, takeSnapshot } from '../lib/snapshot.js';
 import { UNIT_KINDS } from '../lib/inventory-patterns.js';
+import { estimateTokens, fmtTokens } from '../lib/tokens.js';
 
 // Language detection by extension. Deliberately broad: spec-gen must not depend on the input language.
 const LANG = {
@@ -77,27 +78,36 @@ export async function run(_cmd, { positionals, flags }) {
   const manifests = [];
   const hints = Object.fromEntries(HINTS.map(([k]) => [k, []]));
   let totalLines = 0;
+  let totalTokens = 0;
   for (const rel of files) {
     const base = path.basename(rel);
     if (MANIFESTS[base]) manifests.push({ file: rel, tool: MANIFESTS[base] });
     const ext = base.includes('.') ? base.split('.').pop().toLowerCase() : '';
     const lang = LANG[ext];
     const top = rel.includes('/') ? rel.split('/')[0] : '.';
-    topDirs[top] ??= { files: 0, lines: 0 };
+    topDirs[top] ??= { files: 0, lines: 0, tokens: 0 };
     topDirs[top].files++;
     if (!lang) continue;
     let lines = 0;
+    let tokens = 0;
     try {
       const st = fs.statSync(path.join(abs, rel));
-      if (st.size < 2_000_000) lines = fs.readFileSync(path.join(abs, rel), 'utf8').split('\n').length;
+      if (st.size < 2_000_000) {
+        const text = fs.readFileSync(path.join(abs, rel), 'utf8');
+        lines = text.split('\n').length;
+        tokens = estimateTokens(text);
+      }
     } catch {
       /* unreadable file: count as 0 lines */
     }
     totalLines += lines;
+    totalTokens += tokens;
     topDirs[top].lines += lines;
-    langs[lang] ??= { files: 0, lines: 0 };
+    topDirs[top].tokens += tokens;
+    langs[lang] ??= { files: 0, lines: 0, tokens: 0 };
     langs[lang].files++;
     langs[lang].lines += lines;
+    langs[lang].tokens += tokens;
     for (const [k, re] of HINTS) if (re.test(rel) && hints[k].length < 300) hints[k].push(rel);
   }
   const result = {
@@ -106,6 +116,7 @@ export async function run(_cmd, { positionals, flags }) {
     scanned_at: nowIso(),
     files: files.length,
     lines: totalLines,
+    tokens: totalTokens,
     languages: Object.fromEntries(Object.entries(langs).sort((a, b) => b[1].lines - a[1].lines)),
     top_dirs: Object.fromEntries(Object.entries(topDirs).sort((a, b) => b[1].lines - a[1].lines)),
     manifests,
@@ -115,16 +126,16 @@ export async function run(_cmd, { positionals, flags }) {
   const outDir = path.join(p.ws, 'sources', 'code');
   writeJson(path.join(outDir, `${id}-scan.json`), result);
   writeText(path.join(outDir, `${id}-scan.md`), toMarkdown(result));
-  console.log(`scanned ${files.length} files, ${totalLines} lines → ${p.rel(path.join(outDir, `${id}-scan.md`))}`);
+  console.log(`scanned ${files.length} files, ${totalLines} lines, ${fmtTokens(totalTokens)} tokens → ${p.rel(path.join(outDir, `${id}-scan.md`))}`);
   return 0;
 }
 
 function toMarkdown(r) {
-  const L = [`# Code scan: ${r.source}`, '', `- root: \`${r.root}\``, `- scanned: ${r.scanned_at}`, `- files: ${r.files}, lines: ${r.lines}${r.truncated ? ' (truncated)' : ''}`, ''];
-  L.push('## Languages', '', '| language | files | lines |', '|---|---:|---:|');
-  for (const [k, v] of Object.entries(r.languages)) L.push(`| ${k} | ${v.files} | ${v.lines} |`);
-  L.push('', '## Top-level directories', '', '| dir | files | lines |', '|---|---:|---:|');
-  for (const [k, v] of Object.entries(r.top_dirs).slice(0, 40)) L.push(`| \`${k}\` | ${v.files} | ${v.lines} |`);
+  const L = [`# Code scan: ${r.source}`, '', `- root: \`${r.root}\``, `- scanned: ${r.scanned_at}`, `- files: ${r.files}, lines: ${r.lines}, est. tokens: ${fmtTokens(r.tokens ?? 0)}${r.truncated ? ' (truncated)' : ''}`, '> トークン数は文字数からの概算です（±30% 程度）。分割・並列度の目安に使います。', ''];
+  L.push('## Languages', '', '| 言語 | ファイル数 | 行数 | 推定トークン |', '|---|---:|---:|---:|');
+  for (const [k, v] of Object.entries(r.languages)) L.push(`| ${k} | ${v.files} | ${v.lines} | ${fmtTokens(v.tokens ?? 0)} |`);
+  L.push('', '## Top-level directories', '', '| ディレクトリ | ファイル数 | 行数 | 推定トークン |', '|---|---:|---:|---:|');
+  for (const [k, v] of Object.entries(r.top_dirs).slice(0, 40)) L.push(`| \`${k}\` | ${v.files} | ${v.lines} | ${fmtTokens(v.tokens ?? 0)} |`);
   L.push('', '## Build / manifest files', '');
   for (const m of r.manifests.slice(0, 60)) L.push(`- \`${m.file}\` (${m.tool})`);
   L.push('', '## Hints (heuristic — verify before use)', '');
@@ -185,13 +196,13 @@ export async function buildInventory(p) {
 
 function inventoryMarkdown(r) {
   const L = [`# Code inventory`, '', `- generated: ${r.generated_at}`, `- roots: ${r.roots.map((x) => `${x.id} \`${x.path}\``).join(', ')}`, `- source files: ${r.files.length}`, ''];
-  L.push('| 種別 | 件数 | 内容 |', '|---|---:|---|');
-  for (const [k, v] of Object.entries(UNIT_KINDS)) L.push(`| ${k} | ${r.counts[k] ?? 0} | ${v.label} |`);
+  L.push('> 用語: **ソースファイル** = 解析対象の 1 ファイル / **ユニット** = ファイルの中の検査単位（画面・ルート・ジョブ・テーブルなど）。1 ファイルに複数のユニットがあり得ます。', '', `${r.files.length} ファイル（${fmtTokens(r.files.reduce((a, f) => a + (f.tokens ?? 0), 0))} トークン）→ ${r.units.length} ユニット`, '', '| ユニットの種別 | 件数 | 内容 | 検査 |', '|---|---:|---|---|');
+  for (const [k, v] of Object.entries(UNIT_KINDS)) L.push(`| \`${k}\` | ${r.counts[k] ?? 0} | ${v.label} | ${v.entry ? '入口（機能に対応づける）' : 'データ定義（設計書に記載）'} |`);
   const byKind = Object.keys(UNIT_KINDS).filter((k) => r.counts[k]);
   for (const k of byKind) {
     const list = r.units.filter((u) => u.kind === k);
-    L.push('', `## ${k} (${list.length})`, '', '| ID | 名前 | 場所 | パターン |', '|---|---|---|---|');
-    for (const u of list.slice(0, 500)) L.push(`| ${u.id} | \`${u.name.replace(/\|/g, '\\|')}\` | \`${u.root}/${u.file}#L${u.line}\` | ${u.pattern} |`);
+    L.push('', `## ${k} (${list.length})`, '', '| 名前 | 場所（ファイル#行） | ID | 検出パターン |', '|---|---|---|---|');
+    for (const u of list.slice(0, 500)) L.push(`| \`${u.name.replace(/\|/g, '\\|')}\` | \`${u.root}/${u.file}#L${u.line}\` | ${u.id} | ${u.pattern} |`);
     if (list.length > 500) L.push('', `… ${list.length - 500} more in inventory.json`);
   }
   return `${L.join('\n')}\n`;

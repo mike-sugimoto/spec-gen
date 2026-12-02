@@ -60,7 +60,7 @@ site:
   base: /foo-spec
   code_base_url: https://github.com/acme/foo/blob/main
   include_drafts: false
-  theme: corporate            # default | corporate | print | docs-site/themes/<name>.css
+  theme: modern               # modern | default | corporate | print | docs-site/themes/<name>.css
 ```
 
 `paths.workspace` / `paths.site`（既定 `sg-workspace` / `docs-site`）は install のときに決めます。後から変える場合は、フォルダを移動してから `npx spec-gen install`（`--yes` を付けずに）を再実行し、対話で新しいフォルダ名を答えてください（`--yes` だと以前の設定が引き継がれます。権限の `Edit(/<workspace>/**)` も新しい名前で追加されます）。
@@ -108,6 +108,11 @@ pipeline は `reviewers` の名前から `sg-reviewer-<name>` を起動し、`re
 
 `docs-site/themes/<name>.css` を追加し `site.theme: <name>` → `npx spec-gen site sync`。
 個別の調整は `docs-site/src/styles/custom.css`（spec-gen は触りません）。
+`modern`（既定）は技術系ドキュメントサイト風の配色・余白・サイドバー・表・コードブロックです。Mermaid 図の大きさ調整（自然な大きさで表示し、横長の図はスクロール、クリックで全画面）は全テーマ共通で `site sync` のたびに適用されます（`astro.config.mjs` の `useMaxWidth: false` は `site init --force` で取り込めます）。
+
+## 権限（承認の確認を減らす）
+
+`install` は Claude Code の権限を設定します。`permissions.level`（または `install --permissions`）が `standard`（既定）なら、`ls` `find` `grep` `wc` `cat` `git log` `git diff` などの**読み取り専用**コマンドも許可します（コード解析のたびに承認を求められないため）。書き込み・削除・実行系は許可しません。`minimal` は spec-gen 関連だけです。
 
 ## モデル
 
