@@ -93,7 +93,7 @@ test('end-to-end: install → sources → catalog → spec check → reviews →
   assert.equal(sg(root, 'feature', 'ready', '--for', 'build').trim(), 'F-001');
   sg(root, 'feature', 'status', 'F-001', 'drafting');
 
-  const tpl = fs.readFileSync(path.join(root, '_spec-gen', 'templates', 'feature-spec.md'), 'utf8');
+  const tpl = fs.readFileSync(path.join(root, '.spec-gen', 'templates', 'feature-spec.md'), 'utf8');
   const sections = parseSections(tpl).filter((s) => s.required);
   const body = sections
     .map((s) => `<!-- sg:section id="${s.id}" required${s.claims ? ' claims' : ''} -->\n## ${s.id}\n\n- 【確定】 shipped orders cannot be cancelled \`ev:code:cancel.py#L2-L3\`\n`)
@@ -197,7 +197,7 @@ test('install writes permissions for parallel subagents', () => {
 test('install update removes files no longer shipped, keeps the ones the user changed', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-upd-'));
   sg(root, 'install', '--yes');
-  const manifestPath = path.join(root, '_spec-gen', 'manifest.json');
+  const manifestPath = path.join(root, '.spec-gen', 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   // pretend an earlier version shipped two more skills
   const stale = '.claude/skills/sg-old/SKILL.md';
@@ -540,7 +540,7 @@ test('design phase: inventory → modules gate → packets → module check → 
   assert.equal(JSON.parse(sg(root, 'design', 'claim', '--json')).claimed.length, 2);
 
   // a design that misses units fails the check; describing them passes
-  const tpl = fs.readFileSync(path.join(root, '_spec-gen', 'templates', 'module-design.md'), 'utf8');
+  const tpl = fs.readFileSync(path.join(root, '.spec-gen', 'templates', 'module-design.md'), 'utf8');
   const sections = parseSections(tpl).filter((x) => x.required);
   const doc = (extra) =>
     `---\nmodule: M-001\n---\n\n${sections
@@ -964,7 +964,7 @@ console.log(JSON.stringify({ type: 'result', is_error: false, total_cost_usd: 0.
   assert.ok(!fs.existsSync(path.join(root, 'sg-workspace', '.locks', 'loop.pid')), 'lock released');
 
   // limits: nothing is launched past max runs (F-002 back in progress; lease 0 = nobody else is on it)
-  const custom = path.join(root, '_spec-gen', 'custom', 'config.yaml');
+  const custom = path.join(root, '.spec-gen', 'custom', 'config.yaml');
   fs.writeFileSync(custom, 'build:\n  lease_minutes: 0\n');
   sg(root, 'feature', 'status', 'F-002', 'revising', '--force');
   const capped = loop({}, '--max-runs', '0');
@@ -994,4 +994,25 @@ test('token estimates, read-only shell permissions and the modern theme', () => 
   assert.equal(estimateTokens('abcdefgh'), 2);
   assert.equal(estimateTokens('日本語'), 2);
   assert.equal(fmtTokens(12_400), '約 12k');
+});
+
+test('install moves the v0.1 _spec-gen folder to .spec-gen without flagging files as modified', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-mig-'));
+  sg(root, 'install', '--yes', '--dir', root);
+  // simulate a v0.1 project: old folder name and old manifest keys
+  fs.renameSync(path.join(root, '.spec-gen'), path.join(root, '_spec-gen'));
+  const mp = path.join(root, '_spec-gen', 'manifest.json');
+  const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+  m.files = Object.fromEntries(Object.entries(m.files).map(([k, v]) => [k.replace(/^\.spec-gen\//, '_spec-gen/'), v]));
+  fs.writeFileSync(mp, JSON.stringify(m));
+  fs.writeFileSync(path.join(root, '_spec-gen', 'custom', 'mine.txt'), 'keep me');
+  const old = sgRaw(root, 'status');
+  assert.notEqual(old.status, 0);
+  assert.match(old.stderr + old.stdout, /npx spec-gen install/);
+  const out = sg(root, 'install', '--yes', '--dir', root);
+  assert.match(out, /migrated _spec-gen\/ → \.spec-gen\//);
+  assert.ok(!out.includes('modified by you'), out);
+  assert.ok(!fs.existsSync(path.join(root, '_spec-gen')));
+  assert.equal(fs.readFileSync(path.join(root, '.spec-gen', 'custom', 'mine.txt'), 'utf8'), 'keep me');
+  assert.equal(sgRaw(root, 'status').status, 0);
 });

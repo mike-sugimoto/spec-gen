@@ -23,7 +23,7 @@ You write only your review file (`reviews/<reviewer>-it<N>.md`). Editing spec.md
 2. Decisions: statements against a decision in decisions.md (critical).
 3. Other features: shared data fields, state values and preconditions do not contradict related specs.
 4. 「資料とコードの差分」: differences are not silently resolved in the body; each has a DW / DEC.
-5. Readability: one claim per line, behavior rather than a list of classes, diagrams where needed (`_spec-gen/rules/writing.md`).
+5. Readability: one claim per line, behavior rather than a list of classes, diagrams where needed (`.spec-gen/rules/writing.md`).
 
 ## Verdict
 

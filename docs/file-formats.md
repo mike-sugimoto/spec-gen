@@ -369,12 +369,12 @@ sections:
 
 `changes` は機能ごとの「状態#iteration」の変化です。空なら loop はそこで止まります。失敗した回は `stderr` の末尾も残ります。
 
-## _spec-gen/manifest.json（インストールしたファイルの記録）
+## .spec-gen/manifest.json（インストールしたファイルの記録）
 
 `npx spec-gen install` が書きます。人もエージェントも編集しません。
 
 ```json
-{ "version": "0.1.0", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", "_spec-gen/pipeline.md": "<sha256>" } }
+{ "version": "0.1.0", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", ".spec-gen/pipeline.md": "<sha256>" } }
 ```
 
 再インストール時は、ファイルごとに「インストールしたときのハッシュ」「いまのハッシュ」「新しい版のハッシュ」を比べます。

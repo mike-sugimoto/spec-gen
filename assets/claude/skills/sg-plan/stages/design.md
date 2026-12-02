@@ -14,7 +14,7 @@ To skip this stage (e.g. small code), get the user's consent, set all three step
 1. `npx spec-gen code inventory`; show counts per kind (screen, route, api, job, consumer, cli, table, entity).
 2. Check **implausible counts** with the user against the product brief and code map (e.g. a web app with 0 routes).
    - Missed: the framework is not in the pattern table. From the examples in `{{WS}}/sources/code/inventory.md` and
-     the target code, propose a regex for `inventory.patterns` in `_spec-gen/custom/config.yaml`; add it after consent and re-run.
+     the target code, propose a regex for `inventory.patterns` in `.spec-gen/custom/config.yaml`; add it after consent and re-run.
      ```yaml
      inventory:
        patterns:
@@ -45,7 +45,7 @@ keep existing IDs and splits". In Step 3 show only the changes and run `npx spec
 
 ## 4. Build — module designs in parallel
 
-Read `_spec-gen/pipeline.md` and run its **Waves** with the module column.
+Read `.spec-gen/pipeline.md` and run its **Waves** with the module column.
 
 - N: the N of `/sg-plan design run N`, else `build.parallel`.
 - `check M-xxx` fails if any unit of packet.md is missing from design.md.

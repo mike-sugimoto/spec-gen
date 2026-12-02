@@ -4,19 +4,19 @@
 
 | 対象 | 扱い |
 |---|---|
-| `_spec-gen/`（`custom/` を除く）、`.claude/skills/sg-*`、`.claude/agents/sg-*` | 新しい版で上書き。あなたが直接編集したファイルは上書きせず、新版を `*.sg-new` として並べて置く。新しい版に無いファイルは、編集していなければ削除 |
+| `.spec-gen/`（`custom/` を除く）、`.claude/skills/sg-*`、`.claude/agents/sg-*` | 新しい版で上書き。あなたが直接編集したファイルは上書きせず、新版を `*.sg-new` として並べて置く。新しい版に無いファイルは、編集していなければ削除 |
 | `CLAUDE.md` | `<!-- spec-gen:start -->` 〜 `<!-- spec-gen:end -->` の間だけ。それ以外のあなたの記述は残る |
 | `.claude/settings.json` / `settings.local.json` | 許可ルールを追加するだけ（削除しない） |
 | `.gitignore` | 足りない行を追記するだけ |
 | `sg-workspace/` | 無いファイルを作るだけ（既存のデータは上書きしない） |
-| `_spec-gen/custom/`、`docs-site/`、`.github/workflows/` | 触らない（`docs-site/` と workflow は `site init` が無いときだけ作る） |
+| `.spec-gen/custom/`、`docs-site/`、`.github/workflows/` | 触らない（`docs-site/` と workflow は `site init` が無いときだけ作る） |
 
-詳しくは [file-formats.md の manifest.json](file-formats.md#_spec-genmanifestjsonインストールしたファイルの記録) を参照してください。
+詳しくは [file-formats.md の manifest.json](file-formats.md#spec-genmanifestjsonインストールしたファイルの記録) を参照してください。
 
 ## 設定
 
-`_spec-gen/custom/config.yaml` に書いたキーが `_spec-gen/config.yaml` を上書きします。
-`_spec-gen/config.yaml` はインストーラーが持つファイルで、install の対話の回答（製品名・言語・フォルダ名・並列数）が入ります。変えるときは install を再実行するか、custom 側に書きます。
+`.spec-gen/custom/config.yaml` に書いたキーが `.spec-gen/config.yaml` を上書きします。
+`.spec-gen/config.yaml` はインストーラーが持つファイルで、install の対話の回答（製品名・言語・フォルダ名・並列数）が入ります。変えるときは install を再実行するか、custom 側に書きます。
 
 ```yaml
 project:
@@ -68,10 +68,10 @@ site:
 
 ## テンプレート
 
-解決順: `sg-workspace/outputs/templates/` → `_spec-gen/custom/templates/` → `_spec-gen/templates/`
+解決順: `sg-workspace/outputs/templates/` → `.spec-gen/custom/templates/` → `.spec-gen/templates/`
 
 - プロジェクト固有 → `outputs/templates/`
-- 組織標準（複数プロジェクト共通） → `_spec-gen/custom/templates/`（この folder ごと社内で配布すればよい）
+- 組織標準（複数プロジェクト共通） → `.spec-gen/custom/templates/`（この folder ごと社内で配布すればよい）
 
 `feature-spec.md` を自作する場合は `<!-- sg:section id="..." required claims -->` マーカーを各章の直前に置きます。
 「資料とコードの差分」「未解決事項」「根拠一覧」に相当する章を残すことを強く勧めます。
@@ -79,7 +79,7 @@ site:
 ## レビュアーを増やす
 
 1. `.claude/agents/sg-reviewer-<name>.md` を作る（既存のレビュアーをコピー）。例: `security`（認可・入力検証の記述）、`ops`（運用・障害時の振る舞い）
-2. `_spec-gen/custom/config.yaml` の `build.reviewers`（機能仕様書）または `design.reviewers`（詳細設計書）に `<name>` を追加
+2. `.spec-gen/custom/config.yaml` の `build.reviewers`（機能仕様書）または `design.reviewers`（詳細設計書）に `<name>` を追加
 3. 既存の機能・モジュールに適用する場合は plan.md / packet.md の frontmatter の `reviewers` も更新（新規 scaffold 分は自動）
 
 pipeline は `reviewers` の名前から `sg-reviewer-<name>` を起動し、`reviews/<name>-itN.md` を集計します。
@@ -101,7 +101,7 @@ pipeline は `reviewers` の名前から `sg-reviewer-<name>` を起動し、`re
 
 `.claude/skills/sg-*/` を直接編集できます（更新時は `*.sg-new` で保護されます）。`/sg-plan` は段階ごとの手順を補助ファイル
 `.claude/skills/sg-plan/stages/{drift,design,survey,plan}.md` に持っているので、たとえば機能一覧の作り方だけを変えたいときは `stages/survey.md` だけを編集します。`/sg-run` も同様に `.claude/skills/sg-run/modes/{batch,single,review,resolve}.md` に分かれています。
-共通の生成パイプライン（ウェーブの進め方と、書き手 → 機械チェック → レビュー → 修正）は `_spec-gen/pipeline.md` です。
+共通の生成パイプライン（ウェーブの進め方と、書き手 → 機械チェック → レビュー → 修正）は `.spec-gen/pipeline.md` です。
 指示文は英語ですが、生成物と会話の言語は `document_language` / `communication_language` で決まります。
 
 ## テーマ

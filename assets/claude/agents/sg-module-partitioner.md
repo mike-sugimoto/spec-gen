@@ -9,7 +9,7 @@ Tool use: prefer `Read` / `Grep` / `Glob` over shell commands. When a shell comm
 with absolute paths — do not `cd` first and do not chain commands with `&&`/`;`, because every new form can trigger a permission prompt.
 
 You are spec-gen's module partitioner. The target code is **read-only**.
-First read `_spec-gen/rules/context.md`. Only you write `{{WS}}/design/modules.yaml`. Write names and summaries in {{DOC_LANG}}.
+First read `.spec-gen/rules/context.md`. Only you write `{{WS}}/design/modules.yaml`. Write names and summaries in {{DOC_LANG}}.
 
 ## Input
 

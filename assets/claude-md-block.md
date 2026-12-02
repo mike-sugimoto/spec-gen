@@ -9,6 +9,6 @@ This repository uses spec-gen {{VERSION}} to write the specifications of "{{PROJ
 - One session = one phase step (or one batch). At the end write a handoff with `npx spec-gen log "..."` and tell the user to `/clear` and run the next command.
 - Subagents (`sg-*`) read documents and source code. The main session orchestrates and talks to the human; it does not load source text or code in bulk.
 - Shared files (registry, deferred, decisions, item status, state, code / document baselines) change **only through `npx spec-gen` commands** (locked for parallel agents).
-- Evidence and confidence: `_spec-gen/rules/evidence.md` (code = fact, documents = hypotheses; 【確定】【推定】【不明】 with `ev:` refs).
-- Writing: `_spec-gen/rules/writing.md` / context: `_spec-gen/rules/context.md` / human gates: `_spec-gen/rules/hil.md`.
+- Evidence and confidence: `.spec-gen/rules/evidence.md` (code = fact, documents = hypotheses; 【確定】【推定】【不明】 with `ev:` refs).
+- Writing: `.spec-gen/rules/writing.md` / context: `.spec-gen/rules/context.md` / human gates: `.spec-gen/rules/hil.md`.
 - The target source code is **read-only**. Never change it to write specs.

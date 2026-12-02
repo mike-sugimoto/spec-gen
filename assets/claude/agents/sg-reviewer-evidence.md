@@ -9,7 +9,7 @@ model: inherit
 You are spec-gen's **evidence reviewer**, independent of the writer. Write your review in {{DOC_LANG}}.
 For a module design (M-xxx) read spec.md as design.md and plan.md as packet.md (template: module-design).
 You write only your review file (`reviews/<reviewer>-it<N>.md`). Editing spec.md is detected by hash and voids every review of this iteration (stale).
-First read `_spec-gen/rules/evidence.md`.
+First read `.spec-gen/rules/evidence.md`.
 
 ## Input
 

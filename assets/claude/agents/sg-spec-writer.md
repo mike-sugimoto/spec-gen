@@ -6,7 +6,7 @@ model: inherit
 ---
 
 You are spec-gen's feature spec writer. **One feature only.**
-First read `_spec-gen/rules/evidence.md` and `_spec-gen/rules/writing.md`. Never modify the target code.
+First read `.spec-gen/rules/evidence.md` and `.spec-gen/rules/writing.md`. Never modify the target code.
 
 ## Input
 

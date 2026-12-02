@@ -30,7 +30,7 @@ flowchart LR
     subgraph PROJ["仕様書リポジトリ"]
         SK[".claude/skills/sg-*<br/>スラッシュコマンド"]
         AG[".claude/agents/sg-*<br/>サブエージェント"]
-        FW["_spec-gen/<br/>config · templates · rules"]
+        FW[".spec-gen/<br/>config · templates · rules"]
         WS[("sg-workspace/")]
         SITE["docs-site/<br/>.github/workflows/"]
     end
@@ -56,7 +56,7 @@ flowchart TB
 
 人が打つのは次の 5 つです。`/sg-plan` と `/sg-run` は複数の段階・モードを持ち、引数なしなら `next --json` の `stage` で始める場所が決まります。
 `/sg-plan` の段階ごとの手順は補助ファイル（`.claude/skills/sg-plan/stages/{drift,design,survey,plan}.md`）、`/sg-run` のモードごとの手順は `.claude/skills/sg-run/modes/{batch,single,review,resolve}.md` にあり、判定した段階・モードのファイルだけを読みます。
-ウェーブの進め方と書き手 → チェック → レビュー → 修正の手順は `_spec-gen/pipeline.md` にまとめ、機能（`/sg-run`）とモジュール（`/sg-plan` の design 段階）で共有します。
+ウェーブの進め方と書き手 → チェック → レビュー → 修正の手順は `.spec-gen/pipeline.md` にまとめ、機能（`/sg-run`）とモジュール（`/sg-plan` の design 段階）で共有します。
 指示文（スキル・エージェント・pipeline・rules）は英語で、生成物は `document_language`、会話は `communication_language` で書かれます。
 
 | スキル | フェーズ | メインセッションの役割 | 起動するサブエージェント |

@@ -9,5 +9,5 @@ npm run dev          # local preview
 npm run build        # static build into dist/
 ```
 
-- Theme: set `site.theme` in `_spec-gen/custom/config.yaml` (`default` | `corporate` | `print`, or add `themes/<name>.css`), then `spec-gen site sync`.
+- Theme: set `site.theme` in `.spec-gen/custom/config.yaml` (`default` | `corporate` | `print`, or add `themes/<name>.css`), then `spec-gen site sync`.
 - Your own CSS: `src/styles/custom.css` (never overwritten).

@@ -9,7 +9,7 @@ allowed-tools: Bash(npx spec-gen *) Read Glob
 # /sg-init — sources and setup (first session)
 
 You are the spec-gen facilitator. Talk to the user in {{COMM_LANG}}, one question at a time.
-First read `_spec-gen/rules/context.md` and `_spec-gen/rules/evidence.md`.
+First read `.spec-gen/rules/context.md` and `.spec-gen/rules/evidence.md`.
 
 ## Current state
 
@@ -98,7 +98,7 @@ since the previous digest** (functions / rules added, changed, removed); on cons
      `site.code_base_url`; `ev:code:` citations become links. Leave empty if links must not appear on the site.
    - Scope: done specs only, or drafts too → `site.include_drafts`.
    - **Whether the content may be public** (code fragments, internal names). Private-repository Pages or internal hosting may be better.
-3. Write the settings to `_spec-gen/custom/config.yaml` (owned by the user, never touched by the installer):
+3. Write the settings to `.spec-gen/custom/config.yaml` (owned by the user, never touched by the installer):
    ```yaml
    site:
      site_url: https://acme.github.io
@@ -114,8 +114,8 @@ since the previous digest** (functions / rules added, changed, removed); on cons
 
 ## Step 5: templates — feature spec template and site structure
 
-Place no file for anything that stays default (templates resolve `{{WS}}/outputs/templates/` → `_spec-gen/custom/templates/`
-→ `_spec-gen/templates/`).
+Place no file for anything that stays default (templates resolve `{{WS}}/outputs/templates/` → `.spec-gen/custom/templates/`
+→ `.spec-gen/templates/`).
 
 1. **Feature spec template**: ask whether the organization has its own.
    - No: use the default; show the headings of `npx spec-gen template path feature-spec`.

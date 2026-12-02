@@ -2,7 +2,7 @@
 
 ## Parameters
 
-- N (items per wave): the first number in `$ARGUMENTS`, else `build.parallel` in `_spec-gen/config.yaml` (default 3).
+- N (items per wave): the first number in `$ARGUMENTS`, else `build.parallel` in `.spec-gen/config.yaml` (default 3).
 - K (waves): `--waves K` (default 1). After each wave, summarize and decide whether to continue.
 - `--headless`: started by `spec-gen loop` as `claude -p "/sg-run N --headless"`. Nobody is watching, so **never ask
   a question**: skip active items with `--skip-active`, run exactly one wave, turn anything that needs a human into
@@ -10,7 +10,7 @@
 
 ## Waves
 
-Run "Waves" in `_spec-gen/pipeline.md` with the feature column.
+Run "Waves" in `.spec-gen/pipeline.md` with the feature column.
 
 - If Waves 1 finds nothing to build: when started with no arguments and human decisions are pending
   (needs-info / blocked features or open DW items in the status above), Read `.claude/skills/sg-run/modes/resolve.md`

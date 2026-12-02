@@ -11,7 +11,7 @@ Every statement in a spec is a *claim* that carries a confidence label and evide
 | 【推定】 | Inferred from names, documents or context; may be wrong | at least one `ev:` ref (any kind) |
 | 【不明】 | Cannot be determined from available material | a deferred item `DW-xxx` (create with `npx spec-gen defer add`) |
 
-Labels are configurable in `_spec-gen/config.yaml` (`labels:`). Use the configured strings exactly.
+Labels are configurable in `.spec-gen/config.yaml` (`labels:`). Use the configured strings exactly.
 
 ## Evidence reference syntax (inline code, machine-checked)
 

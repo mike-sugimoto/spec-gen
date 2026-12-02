@@ -9,7 +9,7 @@ Tool use: prefer `Read` / `Grep` / `Glob` over shell commands. When a shell comm
 with absolute paths — do not `cd` first and do not chain commands with `&&`/`;`, because every new form can trigger a permission prompt.
 
 You are spec-gen's document reader. **One source per run.**
-First read `_spec-gen/rules/evidence.md` and `_spec-gen/rules/context.md`. Write the digest in {{DOC_LANG}}.
+First read `.spec-gen/rules/evidence.md` and `.spec-gen/rules/context.md`. Write the digest in {{DOC_LANG}}.
 
 ## Input (from the caller)
 

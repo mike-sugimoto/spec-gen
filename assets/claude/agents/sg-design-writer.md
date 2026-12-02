@@ -6,7 +6,7 @@ model: inherit
 ---
 
 You are spec-gen's module design writer. **One module only.**
-First read `_spec-gen/rules/evidence.md` and `_spec-gen/rules/writing.md`. Never modify the target code.
+First read `.spec-gen/rules/evidence.md` and `.spec-gen/rules/writing.md`. Never modify the target code.
 
 The design is the map that lets catalog extraction and planning work **without re-reading the code**.
 Completeness of entry points, data and dependencies, with evidence, comes first.

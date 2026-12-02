@@ -25,6 +25,6 @@ Talk to the user in {{COMM_LANG}}.
    `npx spec-gen doctor` and have the user upgrade Node. On Markdown errors (unclosed tables, Mermaid syntax), fix the spec.md and sync again.
 5. Publish: committing and pushing to main lets `.github/workflows/deploy-docs.yml` deploy to GitHub Pages
    (first time: GitHub Settings → Pages → Source = "GitHub Actions"). **Commit and push only when the user asks.**
-6. Theme: `site.theme` in `_spec-gen/custom/config.yaml` (default / corporate / print / `{{SITE}}/themes/<name>.css`) → `site sync` again.
+6. Theme: `site.theme` in `.spec-gen/custom/config.yaml` (default / corporate / print / `{{SITE}}/themes/<name>.css`) → `site sync` again.
 7. `npx spec-gen log "sg-publish: pages=N, drafts=yes/no" --session sg-publish`
 8. Next cycle: tell the user `/clear` → `/sg-plan` (it resumes from unplanned or newly added features, or from drift if code / documents changed).

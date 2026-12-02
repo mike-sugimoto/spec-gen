@@ -1,4 +1,4 @@
-# _spec-gen/ (installed by spec-gen {{VERSION}})
+# .spec-gen/ (installed by spec-gen {{VERSION}})
 
 Framework files. **Overwritten on `npx spec-gen install` (update)** — files you changed are kept and the
 new version is written next to them as `*.sg-new`.
@@ -11,4 +11,4 @@ new version is written next to them as `*.sg-new`.
 - `rules/` — rules every agent reads (evidence, writing, context, HIL)
 - `manifest.json` — hashes of installed files
 
-Template resolution order: `{{WS}}/outputs/templates/` → `_spec-gen/custom/templates/` → `_spec-gen/templates/`.
+Template resolution order: `{{WS}}/outputs/templates/` → `.spec-gen/custom/templates/` → `.spec-gen/templates/`.

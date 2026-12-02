@@ -5,7 +5,7 @@
 //   files   regex on the root-relative path (posix) — which files to look at
 //   pattern regex on file content (global flag added automatically); omit for path-only rules
 //   name    (m, rel) => display name. Default: first capture group, or the path for path-only rules
-// Projects add their own with `inventory.patterns` in _spec-gen/custom/config.yaml
+// Projects add their own with `inventory.patterns` in .spec-gen/custom/config.yaml
 // ({ id, kind, files, pattern, name_group }). False positives are acceptable (they show up as
 // "uncovered" and can be excluded with a reason); missed units are not, so patterns are broad.
 

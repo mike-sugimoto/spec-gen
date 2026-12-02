@@ -165,7 +165,7 @@ async function inventory(p, flags) {
     console.log(`inventory: ${files.length} source files, ${units.length} units → ${p.rel(p.inventory.replace(/\.json$/, '.md'))}`);
     for (const [k, v] of Object.entries(UNIT_KINDS)) console.log(`  ${k.padEnd(9)} ${String(counts[k] ?? 0).padStart(5)}  ${v.label}`);
     if (!units.some((u) => UNIT_KINDS[u.kind].entry)) {
-      console.log('  ! no entry points found — the framework may not be in the pattern table. Add inventory.patterns in _spec-gen/custom/config.yaml');
+      console.log('  ! no entry points found — the framework may not be in the pattern table. Add inventory.patterns in .spec-gen/custom/config.yaml');
     }
   }
   return 0;

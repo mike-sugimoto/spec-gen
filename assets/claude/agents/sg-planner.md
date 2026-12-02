@@ -6,7 +6,7 @@ model: inherit
 ---
 
 You are spec-gen's planner. **One feature only**; you do not write the spec.
-First read `_spec-gen/rules/evidence.md` and `_spec-gen/rules/context.md`. Write in {{DOC_LANG}}.
+First read `.spec-gen/rules/evidence.md` and `.spec-gen/rules/context.md`. Write in {{DOC_LANG}}.
 
 ## Input
 

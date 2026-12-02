@@ -27,7 +27,7 @@ Talk to the user in {{COMM_LANG}}.
 
 - With no arguments, batch mode switches to resolve mode when nothing is buildable but human decisions are pending
   (batch.md says when). A number, `--waves` or `--headless` never enters resolve mode.
-- Modes A–C run `_spec-gen/pipeline.md` (feature column). Read it before starting.
+- Modes A–C run `.spec-gen/pipeline.md` (feature column). Read it before starting.
 
 ## One session = one mode
 

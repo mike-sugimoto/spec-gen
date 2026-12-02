@@ -9,7 +9,7 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
 
 ## Step 1: extract — per-lens extraction (parallel)
 
-1. Lenses: `survey.lenses` in `_spec-gen/config.yaml` (default: functional-spec, user-manual, ui, external-api, code).
+1. Lenses: `survey.lenses` in `.spec-gen/config.yaml` (default: functional-spec, user-manual, ui, external-api, code).
 2. Pick each lens's sources from the registry (user-manual → public-doc / website; functional-spec → design-doc;
    external-api → API specs among design-docs, and code; ui → screen specs among design-docs, and the UI layer of code; code → code).
    - **If the design stage produced module designs**, the code lens reads the designs (`{{WS}}/design/M-xxx-*/design.md`),

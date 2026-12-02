@@ -1,6 +1,6 @@
 # Mode D — resolve human decisions (HIL gate G4)
 
-Read `_spec-gen/rules/hil.md` first. Ask one item at a time, each with a decision package.
+Read `.spec-gen/rules/hil.md` first. Ask one item at a time, each with a decision package.
 DW items from any phase (init / design / survey / plan / run) are in scope.
 
 1. Collect: `npx spec-gen defer list --status open`, `npx spec-gen feature list --status needs-info`,

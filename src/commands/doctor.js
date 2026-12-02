@@ -123,14 +123,14 @@ function selfCheck() {
       if (!agentNames.has(m[1])) problems.push(`skill ${f}: references unknown subagent ${m[1]}`);
     }
   }
-  // every framework file a skill/agent points to (`_spec-gen/pipeline.md`, `_spec-gen/rules/x.md`) must be shipped
+  // every framework file a skill/agent points to (`.spec-gen/pipeline.md`, `.spec-gen/rules/x.md`) must be shipped
   // (config.yaml and custom/ are created by the installer / the user)
   const docs = [...skillDocs.map((f) => ['skills', f]), ...agents.map((f) => ['agents', f])];
   for (const [dir, f] of docs) {
     const text = readText(path.join(ASSETS, 'claude', dir, f));
-    for (const m of text.matchAll(/_spec-gen\/([\w./-]+\.(?:md|ya?ml))/g)) {
+    for (const m of text.matchAll(/\.spec-gen\/([\w./-]+\.(?:md|ya?ml))/g)) {
       if (m[1] === 'config.yaml' || m[1].startsWith('custom/')) continue;
-      if (!exists(path.join(ASSETS, 'framework', m[1]))) problems.push(`${dir}/${f}: references missing _spec-gen/${m[1]}`);
+      if (!exists(path.join(ASSETS, 'framework', m[1]))) problems.push(`${dir}/${f}: references missing .spec-gen/${m[1]}`);
     }
   }
   const spec = parseSections(readText(path.join(ASSETS, 'framework', 'templates', 'feature-spec.md')));

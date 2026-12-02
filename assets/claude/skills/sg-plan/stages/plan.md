@@ -10,7 +10,7 @@ First run `npx spec-gen feature list` to see feature states.
 - `--approve` → **approval mode** (B)
 - `F-xxx` → launch one `sg-planner` subagent for that feature, then go straight to approving it with the user
 - none (stage `plan`) / `--limit N` → **creation mode** (A); stage `approve` → approval mode (B).
-  N defaults to `build.parallel` × 2 in `_spec-gen/config.yaml`.
+  N defaults to `build.parallel` × 2 in `.spec-gen/config.yaml`.
 
 ## A. Creation (parallel)
 

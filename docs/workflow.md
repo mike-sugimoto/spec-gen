@@ -53,6 +53,8 @@ npm install -D github:mike-sugimoto/spec-gen#v0.1.0 && npx spec-gen install
 
 `install` は最後に `doctor` と同じ環境診断（ローカル依存・Node・変換ツール・ソースの所在）を実行し、問題があれば ✖ で示します。診断だけをやり直すときは `npx spec-gen doctor`（何も変更しない）。
 
+**v0.1 からの移行**: フレームワークの置き場所は `_spec-gen/` から `.spec-gen/` に変わりました。v0.1 のプロジェクトでは、他のコマンドが「`npx spec-gen install` を実行してください」と案内して止まります。`install` を 1 回実行すると、フォルダ名を変え（`custom/` の設定やテンプレートもそのまま移動）、変更していないスキル・エージェントを新しい版に更新します。ワークスペース内の文書に `_spec-gen/` と書いてあれば、手で読み替えてください。
+
 `install` は Claude Code の権限も設定します。並列のサブエージェントが権限の確認で止まらないようにするためです。
 
 | 許可 | 書き込み先 | 追加するタイミング |
@@ -73,7 +75,7 @@ npm install -D github:mike-sugimoto/spec-gen#v0.1.0 && npx spec-gen install
 | product | 製品について答える | 製品概要を作成し確認を取る | `sources/product-brief.md` |
 | documents | 外部公開資料 → 既存設計書 → 補足資料の順に、URL・ファイルを渡す（`inbox/<区分>/`。無い／古いも申告） | 登録 →（Web は `source fetch` で原文を保存）→ sg-source-reader を並列起動 → 区分ごとに要約を確認 | `sources/{public-docs,design-docs,supplements}/SRC-xxx.md`, `sources/converted/SRC-xxx/` |
 | code | ソースの場所を教える・対象外を指定 | `code scan`（言語非依存）→ sg-code-mapper | `sources/code/SRC-xxx-scan.md`, `sources/code-map.md` |
-| site | 公開先の URL・base、コードへのリンク、公開範囲を決める。`npm install` を実行 | GitHub Pages + Astro/Starlight の確認 → `site init` | `_spec-gen/custom/config.yaml`, `docs-site/`, `.github/workflows/deploy-docs.yml` |
+| site | 公開先の URL・base、コードへのリンク、公開範囲を決める。`npm install` を実行 | GitHub Pages + Astro/Starlight の確認 → `site init` | `.spec-gen/custom/config.yaml`, `docs-site/`, `.github/workflows/deploy-docs.yml` |
 | templates | 社内テンプレートがあれば渡す。必須章を決める。章立ての変更希望を伝える | 機能仕様書テンプレート（Office 文書は変換して章に `sg:section` マーカーを付ける）とサイトの章立て。既定のままなら何も置かない | （変更したときだけ）`outputs/templates/feature-spec.md`, `outputs/templates/root-structure.yaml` |
 
 product〜code で「原本」（registry に登録され、人が確認したソース一式）ができ、site・templates で公開サイトと仕様書の形を決めます。資料が多いときは documents の途中で区切れます（どこまで読んだかはソースごとの status で registry に残るので、`/sg-init` で続きから再開します）。
@@ -217,7 +219,7 @@ flowchart TB
 再開候補のうち直近に更新された機能は `active` と表示され、別セッションが作業中でないか確認してから再開します。
 レビュー中に spec.md が書き換えられた場合は `review summary` が `stale` を返し、そのレビューでは `done` にできません。
 
-手順はモードごとのファイル（`.claude/skills/sg-run/modes/*.md`）にあり、`/sg-run` は判定したモードのファイルだけを読みます。ウェーブの進め方は `_spec-gen/pipeline.md` にあり、/sg-plan の design 段階と共有しています。
+手順はモードごとのファイル（`.claude/skills/sg-run/modes/*.md`）にあり、`/sg-run` は判定したモードのファイルだけを読みます。ウェーブの進め方は `.spec-gen/pipeline.md` にあり、/sg-plan の design 段階と共有しています。
 
 1 機能ずつ様子を見ながら進めたいときは `/sg-run F-xxx`（各ステップで報告し、修正方針に口を挟める）。
 手で直した仕様書や done の仕様書を見直すときは `/sg-run F-xxx --review [reviewer...]`。

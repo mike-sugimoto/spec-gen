@@ -17,7 +17,7 @@ spec-gen/
 ├── assets/                    インストールされるもの
 │   ├── claude/skills/sg-*/    スラッシュコマンド 5 個（SKILL.md + 補助ファイル。例: sg-plan/stages/*.md、sg-run/modes/*.md）
 │   ├── claude/agents/sg-*.md  サブエージェント 13 個
-│   ├── framework/             → _spec-gen/（pipeline.md, templates, rules, README）
+│   ├── framework/             → .spec-gen/（pipeline.md, templates, rules, README）
 │   ├── workspace/             → sg-workspace/ の初期構成（既存ファイルは上書きしない）
 │   ├── site/                  → docs-site/（spec-gen site init）
 │   ├── github/                → .github/workflows/deploy-docs.yml
@@ -81,7 +81,7 @@ README やドキュメントだけの修正は、版を上げずに `develop` �
 ## 変更の指針
 
 - **決定的にできることは CLI に寄せる**（状態遷移、採番、検証、集計、段階の判定、差分の判定、生成）。スキルは「いつ・誰に・何を」を書く
-- スキルは 500 行未満。長い手順は補助ファイルに分け、SKILL.md から `.claude/skills/<skill>/<file>.md` のパスで参照する。複数のスキルで共有する手順は `assets/framework/`（例: `pipeline.md` → `_spec-gen/pipeline.md`）に置く
+- スキルは 500 行未満。長い手順は補助ファイルに分け、SKILL.md から `.claude/skills/<skill>/<file>.md` のパスで参照する。複数のスキルで共有する手順は `assets/framework/`（例: `pipeline.md` → `.spec-gen/pipeline.md`）に置く
 - 補助ファイルでは `` !`command` `` の自動実行と `$ARGUMENTS` の置換が効かない。「最初に `npx spec-gen ...` を実行する」と明示的に書く
 - サブエージェントの返答は短く、成果物はファイルへ。メインセッションの文脈を守る。1 セッションで扱うのは 1 段階（1 モード）
 - 共有ファイルを更新する新しい操作を作るときは `withLock` を使い、並列テストを追加する

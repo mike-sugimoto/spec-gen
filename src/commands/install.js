@@ -5,6 +5,7 @@ import {
   ASSETS,
   DEFAULT_CONFIG,
   INSTALL_DIR,
+  LEGACY_INSTALL_DIR,
   PKG_ROOT,
   deepMerge,
   defaultState,
@@ -34,6 +35,7 @@ export async function run(_cmd, { flags }) {
   const root = path.resolve(flags.dir ?? process.cwd());
   ensureDir(root);
   const installDir = path.join(root, INSTALL_DIR);
+  migrateLegacyDir(root, installDir);
   const pkg = readJson(path.join(PKG_ROOT, 'package.json'));
   const prevConfig = readYaml(path.join(installDir, 'config.yaml'), {});
   const isUpdate = Object.keys(prevConfig).length > 0;
@@ -130,7 +132,7 @@ export async function run(_cmd, { flags }) {
   writeYaml(
     path.join(installDir, 'config.yaml'),
     config,
-    '# spec-gen configuration (installer-owned). Put overrides in _spec-gen/custom/config.yaml',
+    '# spec-gen configuration (installer-owned). Put overrides in .spec-gen/custom/config.yaml',
   );
   writeJson(manifestPath, newManifest);
   upsertClaudeMd(root, vars);
@@ -215,6 +217,26 @@ async function mergeSettings(root, config) {
     if (rules.length) added.push(...(await updateAllowRules(root, lockDir, { add: rules, local })).added);
   }
   return { added };
+}
+
+/**
+ * v0.1 installed the framework into `_spec-gen/`. Move it to `.spec-gen/` (config, custom overrides, manifest),
+ * and rewrite the manifest keys so the installed skills/agents/framework files still count as unmodified.
+ */
+function migrateLegacyDir(root, installDir) {
+  const legacy = path.join(root, LEGACY_INSTALL_DIR);
+  if (!exists(path.join(legacy, 'config.yaml'))) return;
+  if (exists(installDir)) {
+    throw new SgError(`both ${LEGACY_INSTALL_DIR}/ and ${INSTALL_DIR}/ exist. Merge them by hand (keep ${INSTALL_DIR}/), then re-run install.`);
+  }
+  fs.renameSync(legacy, installDir);
+  const manifestPath = path.join(installDir, 'manifest.json');
+  const m = readJson(manifestPath, null);
+  if (m?.files) {
+    m.files = Object.fromEntries(Object.entries(m.files).map(([k, v]) => [k.startsWith(`${LEGACY_INSTALL_DIR}/`) ? INSTALL_DIR + k.slice(LEGACY_INSTALL_DIR.length) : k, v]));
+    writeJson(manifestPath, m);
+  }
+  console.log(`migrated ${LEGACY_INSTALL_DIR}/ → ${INSTALL_DIR}/`);
 }
 
 function appendGitignore(root, config) {
