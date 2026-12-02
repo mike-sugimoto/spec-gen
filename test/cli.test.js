@@ -578,7 +578,7 @@ test('design phase: inventory → modules gate → packets → module check → 
   assert.equal(sgRaw(root, 'coverage', '--gate', 'catalog').status, 0, sgRaw(root, 'coverage', '--gate', 'catalog').stdout);
 
   // status routes to /sg-plan (design stage) while module designs remain
-  for (const st of ['inventory', 'modules', 'modules_approved']) sg(root, 'state', 'set', `design.${st}`, 'done');
+  for (const st of ['inventory', 'outline', 'modules', 'modules_approved']) sg(root, 'state', 'set', `design.${st}`, 'done');
   for (const ph of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates']) sg(root, 'state', 'set', ph, 'skipped');
   {
     const n = JSON.parse(sg(root, 'next', '--json'));
@@ -600,7 +600,7 @@ test('next routes human-pending work to the /sg-run judgement mode', () => {
   const s = {
     steps: {
       init: done(['product', 'documents', 'code', 'site', 'templates']),
-      design: done(['inventory', 'modules', 'modules_approved']),
+      design: done(['inventory', 'outline', 'modules', 'modules_approved']),
       survey: done(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']),
     },
     modules: {},
@@ -624,11 +624,15 @@ test('/sg-plan stages: next picks design → survey → plan → approve from st
 
   let n = at({ design: { inventory: 'pending' } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'inventory']);
-  n = at({ design: st(['inventory', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0 } });
+  n = at({ design: { inventory: 'done', outline: 'pending' } });
+  assert.deepEqual([n.stage, n.step], ['design', 'outline'], 'document hypothesis comes before the module partition');
+  n = at({ design: { inventory: 'done', outline: 'skipped', modules: 'pending' } });
+  assert.deepEqual([n.stage, n.step], ['design', 'modules']);
+  n = at({ design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0 } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'run'], 'module designs still to write');
-  n = at({ design: st(['inventory', 'modules', 'modules_approved'], 'skipped'), survey: { extract: 'done', merge: 'pending' } });
+  n = at({ design: st(['inventory', 'outline', 'modules', 'modules_approved'], 'skipped'), survey: { extract: 'done', merge: 'pending' } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'survey', 'merge'], 'design skipped → survey');
-  const closed = { design: st(['inventory', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']) };
+  const closed = { design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']) };
   n = at(closed, { features: { identified: 2 } });
   assert.deepEqual([n.command, n.stage], ['/sg-plan', 'plan']);
   n = at(closed, { features: { planned: 1, identified: 2 } });
@@ -663,7 +667,7 @@ function driftProject() {
   sg(root, 'feature', 'status', 'F-001', 'done', '--force');
   sg(root, 'feature', 'status', 'F-002', 'approved', '--force');
   for (const st of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates']) sg(root, 'state', 'set', st, 'skipped');
-  for (const st of ['design.inventory', 'design.modules', 'design.modules_approved', 'survey.extract', 'survey.merge', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']) sg(root, 'state', 'set', st, 'done');
+  for (const st of ['design.inventory', 'design.outline', 'design.modules', 'design.modules_approved', 'survey.extract', 'survey.merge', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']) sg(root, 'state', 'set', st, 'done');
 
   return { root, app, ws, snap, fdir };
 }

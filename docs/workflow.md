@@ -117,6 +117,10 @@ revising に戻った仕様書は `/sg-run` が `drift.md` を書き手に渡し
 
 ```mermaid
 flowchart TB
+    subgraph P0["仮説（外側から）"]
+        direction LR
+        OUT["outline<br/>資料の観点だけ抽出<br/>sg-feature-extractor"]
+    end
     subgraph P1["分割"]
         direction LR
         INV["inventory<br/>コード単位"] --> MOD["modules<br/>sg-module-partitioner"] --> G1{"gate design<br/>全ファイルが<br/>ちょうど 1 モジュール"}
@@ -133,15 +137,29 @@ flowchart TB
         CK -->|OK| RV["evidence /<br/>consistency"] --> DONE([done])
         RV -->|指摘| W
     end
+    P0 -.->|"機能の仮説（語彙・資料での記載）"| P1
+    P0 -.-> P3
     P1 -->|OK| P2 --> P3
 ```
 
 | ステップ | 内容 | 成果物 |
 |---|---|---|
 | inventory | `code inventory` でコード単位を抽出（初回はコードのベースラインも記録）。件数が不自然なら、パターンの追加（`inventory.patterns`）や対象外（`scope.yaml`、理由必須）を人と決める | `sources/code/inventory.{json,md}`, `sources/code/scope.yaml`, `sources/code/snapshot.json` |
+| outline | **資料から機能の仮説を立てる**（functional-spec / user-manual / ui / external-api の観点だけ。コードは読まない）。資料が無ければ `skipped`。drift では変わった資料の観点だけ再実行 | `survey/extracts/<lens>.md` |
 | modules | sg-module-partitioner がモジュールに分割。`coverage --gate design` が通るまで（未所属・重複 0）。drift で戻ったときは未割り当てのファイルだけを足す | `design/modules.yaml` |
 | modules_approved | 人が分け方を承認（G1b）→ `design scaffold`（drift 後は `--refresh` で既存 packet のユニット一覧も更新） | `design/M-xxx-slug/packet.md` |
 | 生成 | `/sg-run` と同じパイプライン（claim → 書き手並列 → check → レビュアー並列 → 修正）をモジュールに適用 | `design/M-xxx-slug/design.md` |
+
+**なぜ outline を設計の前に置くか（分析の流れ）**: コードだけからは「どう作られているか」は分かっても「利用者が何をするか」は分かりません。逆に資料だけの機能一覧は、古い・書かれていない・実装されていないものが混ざります。
+そこで **外側から仮説 → 内側から事実 → 突き合わせ** の順にします。
+
+| 順 | 向き | 何をするか | 役割 |
+|---|---|---|---|
+| 1 | 外側 → 内側 | outline: 資料（機能仕様・マニュアル・画面・外部 API）から機能の仮説を立てる | 業務の語彙を与え、分割と設計の「探すもの」を決める。**仮説は【推定】止まり** |
+| 2 | 内側（事実） | modules / 設計: コードの構造で分割し、入口ユニットを全件書く。「9. 機能の手がかり」に資料での記載を対応づける | コードが事実。網羅は `coverage` で機械的に証明 |
+| 3 | 突き合わせ | survey の merge: 機能を `both` / `docs-only` / `code-only` に分類し、片側だけのものを DW にする | 資料にしかない＝未実装・廃止の疑い、コードにしかない＝隠れ機能・未記載 |
+
+モジュール分割そのものは **コードの構造で決め**、仮説は語彙とチェックの材料に使うだけです（資料に合わせてコードの記述を曲げない）。
 
 小さなコードでは、ユーザーの了承を得てこの段階を `skipped` にできます。
 
@@ -167,6 +185,7 @@ drift で coverage_review から戻ったときは、レビュアーを起動せ
 
 大きなコードは code 観点を領域ごとに分割して並列化します。決まらないものは **必ず DW として記録** し、後で `/sg-run --resolve` でたどれます。
 
+資料の観点（functional-spec / user-manual / ui / external-api）の抽出は design 段階の outline で済んでいるため、ここで起動するのは code / design 観点だけです（outline を飛ばした場合は従来どおりここで起動）。
 機能抽出の code 観点は、詳細設計書の「3. 入口」「9. 機能の手がかり」を出発点にします。コードの入口の網羅は LLM のレビュアーに任せず、
 sg-catalog-integrator が `coverage` の「どの機能にも対応していない入口ユニット」を全件割り当て、`coverage --gate catalog` で機械的に確認します。
 レビュアーは資料側の漏れ（docs-to-catalog）と、粒度・重複・インベントリの拾い漏れ（cross-check）に集中します。

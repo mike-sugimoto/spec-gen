@@ -113,11 +113,12 @@ const STEP_HINT = {
   },
   design: {
     inventory: 'コード単位のインベントリ作成（画面・API・ジョブ・テーブル等）',
+    outline: '資料から機能の仮説を立てる（外側から。資料が無ければ skipped）',
     modules: 'システム構造（モジュール）への分割',
     modules_approved: 'モジュール分割の人による承認',
   },
   survey: {
-    extract: '観点別エージェントで機能を抽出',
+    extract: '観点別エージェントで機能を抽出（資料の観点は outline で済み。コード・設計書の観点を足す）',
     merge: '機能一覧（features.yaml）へ統合',
     coverage_review: '網羅性の複数エージェントレビュー',
     catalog_approved: '機能一覧の人による承認',

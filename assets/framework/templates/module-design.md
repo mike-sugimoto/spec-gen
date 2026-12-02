@@ -69,8 +69,8 @@ Same machine-checked rules as the feature spec:
 
 <!-- 利用者から見て 1 つの目的が完結する処理の候補。/sg-plan の survey 段階の機能抽出が使う -->
 
-| 機能の候補 | 関係する入口 | 確度・根拠 |
-|---|---|---|
+| 機能の候補 | 関係する入口 | 資料での記載（ev:src / なし） | 確度・根拠 |
+|---|---|---|---|
 
 <!-- sg:section id="open-items" required -->
 ## 10. 未解決事項

@@ -21,7 +21,8 @@ You are spec-gen's catalog integrator. Only you write `{{WS}}/survey/features.ya
 3. Fields: `id` (F-001 upward; **never change or reuse an existing ID**), `title`, `slug` (alphanumeric), `category`,
    `priority` (P0–P3), `summary`, `found_in` (lenses), `evidence`, `depends_on`, `modules` (M-xxx), `units` (entry unit
    IDs from the extracts). **Every entry unit must appear in some feature's `units` or `evidence`** (`npx spec-gen coverage --gate catalog` checks it).
-4. Functions only in documents (maybe unimplemented / retired) or only in code (maybe hidden / dead): keep them, say so in
+4. Classify each feature's basis in `merge-notes.md`: `both` / `docs-only` / `code-only` (the module designs' 「資料での記載」 column helps).
+   Functions only in documents (maybe unimplemented / retired) or only in code (maybe hidden / dead): keep them, say so in
    `summary`, and record `npx spec-gen defer add --type gap --feature F-xxx --title "..." --by sg-catalog-integrator`.
 5. Never delete to exclude: set `out_of_scope: true` with a reason in `note`.
 6. Add term variants to `{{WS}}/glossary.md`.

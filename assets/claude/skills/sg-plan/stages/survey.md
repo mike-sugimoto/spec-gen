@@ -9,6 +9,8 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
 
 ## Step 1: extract — per-lens extraction (parallel)
 
+0. **Document lenses are normally done already** (`design.outline` produced `{{WS}}/survey/extracts/<lens>.md`). Do not rerun them: launch only the
+   lenses whose extract file is missing (e.g. outline was skipped, or a new document was added).
 1. Lenses: `survey.lenses` in `.spec-gen/config.yaml` (default: functional-spec, user-manual, ui, external-api, code).
 2. Pick each lens's sources from the registry (user-manual → public-doc / website; functional-spec → design-doc;
    external-api → API specs among design-docs, and code; ui → screen specs among design-docs, and the UI layer of code; code → code).
@@ -28,6 +30,8 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
 1. Launch one `sg-catalog-integrator` subagent to build `{{WS}}/survey/features.yaml` from all extracts
    (format: `npx spec-gen template path features.yaml`; reasons in `{{WS}}/survey/merge-notes.md`).
    It validates with `npx spec-gen doctor` and assigns uncovered entry units itself.
+   Tell it to **classify every feature by basis** in `merge-notes.md`: `both` (document and code agree), `docs-only` (documented, not found in code), `code-only`
+   (in code, undocumented). Each docs-only / code-only feature gets a DW (it checks the hypothesis against the facts).
 2. If `doctor` still reports catalog errors, have the integrator fix them → `npx spec-gen state set survey.merge done`
 
 ## Step 3: coverage_review — coverage review (parallel + mechanical)
@@ -52,7 +56,7 @@ Keep existing feature IDs; new features get new IDs. In Step 4 show only added /
 
 ## Step 4: catalog_approved — human approval (G2)
 
-1. Summarize `{{WS}}/survey/features.yaml`: counts by category and priority, feature names (with IDs) per category,
+1. Summarize `{{WS}}/survey/features.yaml`: counts by category and priority, **counts by basis (both / docs-only / code-only) and the docs-only / code-only features by name**, feature names (with IDs) per category,
    `npx spec-gen defer list --status open`, the entry-point coverage of `npx spec-gen coverage`, and remaining entry points
    (with exclusion proposals).
 2. Ask for additions, removals, merges, splits, priority changes. features.yaml may be edited directly (never renumber IDs;

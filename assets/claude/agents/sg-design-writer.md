@@ -31,7 +31,10 @@ Completeness of entry points, data and dependencies, with evidence, comes first.
    【不明】 = DW number from `npx spec-gen defer add --type question --title "..." --by sg-design-writer`).
 5. 「6. 主要な処理フロー」: 2–5 representative flows in Mermaid, without colors or styles (`style` / `classDef` / `fill:`).
 6. 「9. 機能の手がかり」: candidate user-facing functions (one complete purpose each) with their entry points — the starting
-   point of the feature catalog.
+   point of the feature catalog. If `{{WS}}/survey/extracts/*.md` exist (functions documented in the documents), grep them for this module's
+   functions and fill the 「資料での記載」 column (`ev:src:` of the matching row, or 「なし」 for code-only). For a documented function that
+   this module should realize but you cannot find, write one row with 【不明】+DW (`defer add --type gap`). **The code is the fact:** never reword a
+   code statement to fit a document; write 「資料と異なる」 and give both evidences.
 7. Run `npx spec-gen check <ID>` and **fix until 0 errors** (it also lists undescribed units).
 
 ## When fixing

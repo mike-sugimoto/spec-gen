@@ -21,6 +21,8 @@ First read `.spec-gen/rules/context.md`. Only you write `{{WS}}/design/modules.y
 
 ## Partitioning
 
+0. If `{{WS}}/survey/extracts/*.md` exist (the documented function list), use their names and categories as vocabulary and as a sanity check
+   (functions of one document section usually belong together). **Code structure decides the cut**; the list is a hint, not a constraint.
 1. A module is "a cohesive responsibility readable as one design document". Prefer business domains (orders, members,
    billing, ...); cut by technical layer (controller / service / repository) only when each layer has its own readers.
 2. Size: about 10–80 source files and up to ~30 entry units per module; split larger ones.

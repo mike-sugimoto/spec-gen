@@ -6,7 +6,7 @@
 phase: survey            # init → design → survey → build → publish（ステップが全部閉じると自動で進む）
 steps:
   init:    { product: done, documents: done, code: done, site: done, templates: done }
-  design:  { inventory: done, modules: done, modules_approved: done }
+  design:  { inventory: done, outline: done, modules: done, modules_approved: done }
   survey:  { extract: done, merge: in-progress, coverage_review: pending, catalog_approved: pending }
 history:
   - { at: 2026-12-01T10:00:00Z, set: init.product, to: done }

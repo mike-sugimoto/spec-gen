@@ -24,6 +24,7 @@ First read `.spec-gen/rules/evidence.md`. Write in {{DOC_LANG}}.
 - user-manual: what users can do, from manual / website / FAQ digests
 - ui: screen-spec digests; without them, Grep the UI layer in code-map (screen definitions, templates, routing)
 - external-api: API spec digests (OpenAPI etc.); without them, the public endpoint definitions in code
+- When run from the **design stage (outline)**: the document lenses only, from digests. Do not open code; rows carry `ev:src:` only. This list is a hypothesis for the module partition and designs.
 - code / code-<area> / design-<M-xxx…>: **start from the module designs (`{{WS}}/design/M-xxx-*/design.md`) if they exist**.
   Each row of 「3. 入口」 and 「9. 機能の手がかり」 is a candidate; reuse the design's `ev:code:` as evidence (do not re-read code).
   Open the code around a definition only when the design alone cannot name the function.

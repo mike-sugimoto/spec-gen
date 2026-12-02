@@ -135,7 +135,7 @@ export function loadProject(start) {
 
 export const PHASES = {
   init: ['product', 'documents', 'code', 'site', 'templates'],
-  design: ['inventory', 'modules', 'modules_approved'],
+  design: ['inventory', 'outline', 'modules', 'modules_approved'],
   survey: ['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved'],
   build: [],
   publish: [],
