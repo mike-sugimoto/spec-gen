@@ -17,6 +17,20 @@ and **the state decides where to start**; the user just types `/sg-plan` each ti
 
 !`npx spec-gen next --json`
 
+!`npx spec-gen status --plan`
+
+## Confirm before starting (always)
+
+Your first reply is only this, with no stage work before it (no stage file, state change or subagent):
+
+1. The table from `status --plan` above, as is (translate the cells if {{COMM_LANG}} is not Japanese). Add no rows,
+   columns or summaries.
+2. One line asking whether to start at the ◀ item, e.g. 「◀ の「分割の承認」から始めてよいですか？」.
+   If `$ARGUMENTS` picks something else than ◀, name that target in the question instead.
+
+Then end your turn and wait. Ask in plain text so the table stays visible. Continue only after the user agrees;
+if they ask for another stage or step, follow that.
+
 ## Pick the stage
 
 Use `$ARGUMENTS` if given, else `stage` from `next --json` above. Read **only** that stage's file.
@@ -30,7 +44,6 @@ Use `$ARGUMENTS` if given, else `stage` from `next --json` above. Read **only** 
 
 - Any other `stage` (`init` / `build` / `publish`): nothing to plan. Show the `next` command and reason, and stop
   (e.g. "Approved features exist. `/clear` → `/sg-run` builds them").
-- Before starting, state the position in one line, e.g. 「いま: 詳細設計 › モジュール分割の承認（人の承認が必要です）」.
 
 ## One session = one stage
 

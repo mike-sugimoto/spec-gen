@@ -21,7 +21,8 @@ export async function run(cmd, { flags }) {
     console.log(JSON.stringify({ ...s, next: recommend(s) }, null, 2));
     return 0;
   }
-  printStatus(s, flags.brief);
+  if (flags.plan) console.log(planTable(s));
+  else printStatus(s, flags.brief);
   return 0;
 }
 
@@ -126,6 +127,49 @@ const STEP_HINT = {
     pages_approved: 'ページ一覧・外部仕様の人による承認',
   },
 };
+
+const STEP_LABEL = {
+  design: { inventory: 'インベントリ', outline: '機能の仮説', modules: 'モジュール分割', modules_approved: '分割の承認' },
+  survey: { extract: '機能の抽出', merge: '統合', coverage_review: '網羅性レビュー', catalog_approved: '機能一覧の承認', pages: 'ページ整理', pages_approved: 'ページの承認' },
+};
+
+/**
+ * What planning (/sg-plan) still has to do and where it would start, as a minimal Markdown table.
+ * /sg-plan shows it and waits for the human before starting.
+ */
+export function planTable(s) {
+  const n = recommend(s);
+  const here = n.stage === 'approve' ? 'plan' : n.stage;
+  const rows = [];
+  const add = (stage, name, items, current) => {
+    if (items.length) rows.push(`| ${name} | ${items.join(' → ')} | ${here === stage ? `◀ ${current ?? items[0]}` : ''} |`);
+  };
+  if (here === 'drift') add('drift', '変更の反映', ['影響範囲の確認']);
+  const m = s.modules ?? {};
+  for (const [phase, name] of [['design', '詳細設計'], ['survey', '機能一覧']]) {
+    const steps = s.steps[phase] ?? {};
+    // the recommended step is listed even when it is marked done (e.g. no feature folders yet)
+    const keys = PHASES[phase].filter((k) => !['done', 'skipped'].includes(steps[k]) || (here === phase && n.step === k));
+    const items = keys.map((k) => STEP_LABEL[phase][k]);
+    let current = STEP_LABEL[phase][n.step];
+    if (phase === 'design' && designPending(s)) {
+      const writing = `設計書の作成（残り ${m.approved + m.drafting + m.reviewing + m.revising} 件）`;
+      items.push(writing);
+      if (n.step === 'run') current = writing;
+    } else if (phase === 'design' && keys.includes('modules_approved')) items.push('設計書の作成');
+    add(phase, name, items, current);
+  }
+  const f = s.features;
+  const plans = [];
+  if (!s.scaffolded) plans.push('プラン作成', 'プランの承認');
+  else {
+    if (f.identified) plans.push(`プラン作成（${f.identified} 件）`);
+    if (f.planned) plans.push(`プランの承認（${f.planned} 件）`);
+  }
+  add('plan', 'プラン', plans, plans.find((x) => x.startsWith(n.stage === 'approve' ? 'プランの承認' : 'プラン作成')));
+  if (!rows.length) return '計画の残り作業はありません。';
+  return ['| 段階 | 残りの対応 | 次に取り組む |', '|---|---|---|', ...rows].join('\n');
+}
 
 /**
  * The next human command. `stage` tells a multi-stage skill where to start:

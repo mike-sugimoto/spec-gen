@@ -20,7 +20,7 @@ import { diffSnapshots } from '../src/lib/snapshot.js';
 import { parseUnifiedDiff, shiftLine, touchesRange } from '../src/lib/git.js';
 import { globToRegExp } from '../src/lib/glob.js';
 import { langOf, ignoreDir } from '../src/commands/code.js';
-import { recommend } from '../src/commands/status.js';
+import { planTable, recommend } from '../src/commands/status.js';
 import { DEFAULT_CONFIG } from '../src/lib/project.js';
 import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
 import { hamming, pairImages, similarity, verdict } from '../src/lib/pages.js';
@@ -1109,4 +1109,22 @@ test('bash guard: prompt-prone shell is sent back inside sg-* subagents only; in
   const local = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.local.json'), 'utf8')).permissions;
   assert.deepEqual(local.additionalDirectories, [outside]);
   assert.ok(local.deny.some((r) => r.startsWith('Edit(//')));
+});
+
+test('planTable lists remaining planning work and marks where /sg-plan starts', () => {
+  const done = { product: 'done', documents: 'done', code: 'done', site: 'done', templates: 'done' };
+  const design = { inventory: 'done', outline: 'skipped', modules: 'done', modules_approved: 'pending' };
+  const features = Object.fromEntries(FEATURE_STATUSES.map((k) => [k, 0]));
+  const base = { steps: { init: done, design, survey: {} }, features, modules: { total: 0, ...features }, scaffolded: 0, stuck: [], deferredOpen: 0, drift: null };
+
+  const rows = planTable(base).split('\n');
+  assert.equal(rows.length, 5);
+  assert.match(rows[2], /^\| 詳細設計 \| 分割の承認 → 設計書の作成 \| ◀ 分割の承認 \|$/);
+  assert.match(rows[3], /^\| 機能一覧 \| 機能の抽出 → .* \|  \|$/);
+
+  const all = (phase) => Object.fromEntries(Object.keys(phase).map((k) => [k, 'done']));
+  const survey = all({ extract: 1, merge: 1, coverage_review: 1, catalog_approved: 1, pages: 1, pages_approved: 1 });
+  const planned = { ...base, steps: { init: done, design: all(design), survey }, scaffolded: 3, features: { ...features, identified: 1, planned: 2 } };
+  assert.match(planTable(planned), /\| プラン \| プラン作成（1 件） → プランの承認（2 件） \| ◀ プランの承認（2 件） \|/);
+  assert.equal(planTable({ ...planned, features: { ...features, done: 3 } }), '計画の残り作業はありません。');
 });

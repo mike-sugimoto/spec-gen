@@ -39,6 +39,7 @@ Setup
 
 Session state (used by /sg-* skills)
   status [--brief] [--json]                Phase / step / feature overview (--brief: without the step table)
+  status --plan                            Remaining planning work and where /sg-plan starts (Markdown table)
   next [--json]                            Recommend the next slash command
   paths [--json]                           Resolved directories
   state set <phase>.<step> <status>        Mark an init/design/survey step (pending|in-progress|done|skipped)
