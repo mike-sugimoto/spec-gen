@@ -202,16 +202,16 @@ npx spec-gen loop --parallel 3 --max-cost 20    # 1 ウェーブ 3 機能ずつ�
 ├── CLAUDE.md                     spec-gen のルール（マーカー間だけを管理）
 ├── .gitignore                    ロック・マシン固有の設定・サイトのビルド成果物などを追記
 ├── .claude/
-│   ├── settings.json             サブエージェントが確認で止まらないための許可（spec-gen・workspace への書き込み・変換ツール・Web サイトのドメイン）
+│   ├── settings.json             サブエージェントが確認で止まらないための許可と、確認が出るシェルの書き方を差し戻すフック
 │   ├── settings.local.json       リポジトリ外のコード・資料の Read 許可（マシン固有。git 管理外）
 │   ├── skills/sg-*/SKILL.md      /sg-init など 5 個のスラッシュコマンド（/sg-plan は段階ごとの手順ファイルを持つ）
-│   └── agents/sg-*.md            13 個のサブエージェント
+│   └── agents/sg-*.md            16 個のサブエージェント
 ├── .spec-gen/                    フレームワーク（更新で上書き。変更したファイルは *.sg-new で保護）
 │   ├── config.yaml / custom/     設定と、あなたの上書き
 │   ├── manifest.json             インストールしたファイルのハッシュ（更新時の変更保護・不要になったファイルの削除に使う）
 │   ├── pipeline.md               生成パイプライン（/sg-run と /sg-plan の design 段階が共有）
 │   ├── templates/                既定テンプレート
-│   └── rules/                    根拠・文書・コンテキスト・HIL のルール
+│   └── rules/                    根拠・文書・コンテキスト・シェル・HIL のルール
 ├── sg-workspace/                 プロジェクトの記憶（状態・原本・詳細設計・機能一覧・仕様書・レビュー・決定事項・コードのベースライン）
 ├── docs-site/                    Astro + Starlight（/sg-init の site ステップで作成）
 └── .github/workflows/deploy-docs.yml   GitHub Pages へのデプロイ（同上）

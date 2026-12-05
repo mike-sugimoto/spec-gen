@@ -11,4 +11,5 @@ This repository uses spec-gen {{VERSION}} to write the specifications of "{{PROJ
 - Shared files (registry, deferred, decisions, item status, state, code / document baselines) change **only through `npx spec-gen` commands** (locked for parallel agents).
 - Evidence and confidence: `.spec-gen/rules/evidence.md` (code = fact, documents = hypotheses; 【確定】【推定】【不明】 with `ev:` refs).
 - Writing: `.spec-gen/rules/writing.md` / context: `.spec-gen/rules/context.md` / human gates: `.spec-gen/rules/hil.md`.
+- Shell: read and write with the file tools; no loops, variables, file redirects or scripts (`.spec-gen/rules/shell.md`).
 - The target source code is **read-only**. Never change it to write specs.

@@ -12,6 +12,7 @@ import { parseSections, checkCodeRef } from '../src/commands/check.js';
 import { TRANSITIONS, FEATURE_STATUSES } from '../src/lib/features.js';
 import { satisfiesMin } from '../src/lib/env.js';
 import { ruleForSource } from '../src/lib/settings.js';
+import { inspectCommand } from '../src/lib/bash-guard.js';
 import { portableLocation } from '../src/commands/source.js';
 import { htmlToMarkdown, parseRobots } from '../src/lib/html.js';
 import { exclusionFor, scanRoot, unitsCoveredByText } from '../src/lib/inventory.js';
@@ -156,7 +157,8 @@ test('satisfiesMin compares >= ranges', () => {
 test('ruleForSource: URL → WebFetch domain, outside repo → absolute Read, inside → none', () => {
   const root = path.resolve('/work/spec');
   assert.deepEqual(ruleForSource(root, 'https://docs.example.com/manual/', 'url'), { rule: 'WebFetch(domain:docs.example.com)', local: false });
-  assert.deepEqual(ruleForSource(root, '../product-src', 'dir'), { rule: 'Read(//work/product-src/**)', local: true });
+  assert.deepEqual(ruleForSource(root, '../product-src', 'dir'), { rule: 'Read(//work/product-src/**)', local: true, directory: path.resolve('/work/product-src'), deny: 'Edit(//work/product-src/**)' });
+  assert.equal(ruleForSource(root, '..', 'dir').directory, undefined, 'a parent of the project is never edit-denied');
   assert.deepEqual(ruleForSource(root, '/data/spec.pdf', 'file'), { rule: 'Read(//data/spec.pdf)', local: true });
   assert.equal(ruleForSource(root, 'sg-workspace/inbox/a.pdf', 'file'), null);
 });
@@ -1071,4 +1073,40 @@ test('pages: pages.yaml → scaffold → check (surface-specific sections, scree
   assert.match(fs.readFileSync(path.join(docs, 'pages', 'index.md'), 'utf8'), /Cancel screen/);
   const site = JSON.parse(fs.readFileSync(path.join(root, 'docs-site', 'sg-site.json'), 'utf8'));
   assert.equal(site.sidebar.findIndex((x) => x.label === '画面・インターフェース') < site.sidebar.findIndex((x) => x.label === '機能仕様'), true);
+});
+
+test('bash guard: prompt-prone shell is sent back inside sg-* subagents only; install registers the hook once', () => {
+  for (const ok of [
+    'npx spec-gen check F-001 2>&1 | head -30',
+    'grep -rnE "a|b$" /repo/src 2>/dev/null',
+    "npx spec-gen defer add --type question --title 'a > b for $x; sed' --by sg-planner",
+    'ls /repo\ncat /repo/a.txt # for $x',
+    'find /repo -name "*.ts"',
+  ]) assert.equal(inspectCommand(ok), null, ok);
+  for (const bad of [
+    'for f in a b; do cat $f; done', 'cat "$f"', 'ls $(pwd)', 'echo `pwd`', 'cd /r && sed -n 1,5p a', 'ls | xargs cat', 'cat > a.md <<EOF\nx\nEOF',
+    'echo x >> a', 'ls &> out', 'ls > /dev/nullx', 'python3 -c "1"', 'FOO=1 node x.js', '/usr/bin/awk 1 a', 'find . -delete', '(for f in *; do ls; done)',
+  ]) assert.match(inspectCommand(bad) ?? '', /spec-gen: not run/, bad);
+
+  const hook = (input) => spawnSync(process.execPath, [BIN, 'hook', 'bash'], { input, encoding: 'utf8' });
+  const call = (agent_type) => JSON.stringify({ agent_type, tool_input: { command: 'sed -n 1p a' } });
+  assert.equal(JSON.parse(hook(call('sg-planner')).stdout).hookSpecificOutput.permissionDecision, 'deny');
+  for (const input of [call(undefined), call('general-purpose'), 'not json']) {
+    const r = hook(input);
+    assert.deepEqual([r.status, r.stdout], [0, ''], input);
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-guard-'));
+  fs.mkdirSync(path.join(root, '.claude'));
+  const file = path.join(root, '.claude', 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: 'mine' }] }] } }));
+  sg(root, 'install', '--yes', '--dir', root);
+  sg(root, 'install', '--yes', '--dir', root);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).hooks.PreToolUse.map((h) => h.matcher), ['Edit', 'Bash']);
+
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-src-'));
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', outside);
+  const local = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.local.json'), 'utf8')).permissions;
+  assert.deepEqual(local.additionalDirectories, [outside]);
+  assert.ok(local.deny.some((r) => r.startsWith('Edit(//')));
 });

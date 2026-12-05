@@ -59,7 +59,10 @@ npm install -D github:mike-sugimoto/spec-gen#v0.3.0 && npx spec-gen install
 |---|---|---|
 | `Bash(npx spec-gen *)`、`Edit(/sg-workspace/**)`、`Bash(markitdown *)`、`Bash(pandoc *)` | `.claude/settings.json` | `install` |
 | `WebFetch(domain:<host>)` | `.claude/settings.json` | `source add --type website` |
-| `Read(//<リポジトリ外の絶対パス>/**)` | `.claude/settings.local.json`（git 管理外） | `source add`（リポジトリ外のコード・資料） |
+| `Read(//<リポジトリ外の絶対パス>/**)`（フォルダは `additionalDirectories` と `Edit` の deny も） | `.claude/settings.local.json`（git 管理外） | `source add`（リポジトリ外のコード・資料） |
+| PreToolUse フック `spec-gen hook bash`（許可ではなく差し戻し） | `.claude/settings.json` | `install` |
+
+フックは `sg-*` のサブエージェントが、確認で止まるシェルの書き方（ループ・変数・`sed`・ファイルへのリダイレクトなど）をしたときに、実行せず代わりの方法を伝えます。詳しくは [customization.md の権限の節](customization.md)。
 
 別のマシンでは `npx spec-gen install` を再実行すると、registry に登録済みのソースの許可が作り直されます。
 対象コードの置き場所がマシンごとに違う場合は、`npx spec-gen doctor` が見つからないソースを示すので、`npx spec-gen source locate SRC-xxx <path>` で場所を登録します（`sources/locations.local.yaml`、git 管理外）。

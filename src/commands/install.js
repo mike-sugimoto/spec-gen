@@ -23,7 +23,7 @@ import {
 } from '../lib/fsutil.js';
 import { loadProject, loadRegistry, SgError } from '../lib/project.js';
 import { sourcePath } from './source.js';
-import { baseRules, ruleForSource, updateAllowRules } from '../lib/settings.js';
+import { applySourceRules, baseRules, ruleForSource, setBashGuard, updateAllowRules } from '../lib/settings.js';
 import { doctor } from './doctor.js';
 
 const BLOCK_START = '<!-- spec-gen:start -->';
@@ -206,14 +206,10 @@ async function mergeSettings(root, config) {
   const shared = await updateAllowRules(root, lockDir, { add: baseRules(config) });
   // re-apply per-source rules (sources registered before this version, or on a new machine)
   const p = loadProject(root);
-  const added = [...shared.added];
-  for (const local of [false, true]) {
-    const rules = loadRegistry(p)
-      .sources.map((s) => ruleForSource(root, sourcePath(p, s) ?? s.location, s.kind))
-      .filter((r) => r && r.local === local)
-      .map((r) => r.rule);
-    if (rules.length) added.push(...(await updateAllowRules(root, lockDir, { add: rules, local })).added);
-  }
+  const guard = await setBashGuard(root, lockDir, config.permissions.bash_guard !== false);
+  const rules = loadRegistry(p).sources.map((s) => ruleForSource(root, sourcePath(p, s) ?? s.location, s.kind));
+  const added = [...shared.added, ...(await applySourceRules(root, lockDir, rules))];
+  if (guard.changed) added.push('PreToolUse hook (spec-gen hook bash)');
   return { added };
 }
 

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { loadProject, loadRegistry, nextId, SgError } from '../lib/project.js';
 import { exists, readYaml, sha256File, today, withLock, writeYaml } from '../lib/fsutil.js';
 import { docTarget, hashDoc, loadDocsBaseline, recordDocs } from '../lib/docbase.js';
-import { ruleForSource, updateAllowRules } from '../lib/settings.js';
+import { applySourceRules, ruleForSource } from '../lib/settings.js';
 
 export const SOURCE_TYPES = ['product-brief', 'website', 'public-doc', 'design-doc', 'code', 'supplement'];
 export const SOURCE_STATUSES = ['registered', 'digested', 'confirmed', 'excluded'];
@@ -62,8 +62,9 @@ async function recordDocBaseline(p, id, { onlyIfMissing = false } = {}) {
 async function allowSource(p, entry) {
   const r = ruleForSource(p.root, sourcePath(p, entry) ?? entry.location, entry.kind);
   if (!r) return;
-  const { file, added } = await updateAllowRules(p.root, p.locks, { add: [r.rule], local: r.local });
-  if (added.length) console.log(`  allowed for subagents: ${r.rule}  (${p.rel(file)})`);
+  const added = await applySourceRules(p.root, p.locks, [r]);
+  const file = r.local ? 'settings.local.json' : 'settings.json';
+  if (added.length) console.log(`  allowed for subagents: ${r.rule}  (.claude/${file})`);
 }
 
 function add(p, flags) {

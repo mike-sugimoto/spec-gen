@@ -128,6 +128,33 @@ pipeline は `reviewers` の名前から `sg-reviewer-<name>` を起動し、`re
 
 `install` は Claude Code の権限を設定します。`permissions.level`（または `install --permissions`）が `standard`（既定）なら、`ls` `find` `grep` `wc` `cat` `git log` `git diff` などの**読み取り専用**コマンドも許可します（コード解析のたびに承認を求められないため）。書き込み・削除・実行系は許可しません。`minimal` は spec-gen 関連だけです。
 
+許可ルールだけでは、ループ・シェル変数・`sed`・ヒアドキュメントなどを含むコマンドで確認が出ます。そこで追加のインストールなしで次の 3 つを行います。
+
+| 仕組み | 内容 |
+|---|---|
+| エージェントの指示（`.spec-gen/rules/shell.md`） | 読むのは Read、作るのは Write、直すのは Edit。シェルは `npx spec-gen`・変換ツール・単純な読み取りコマンドだけ。対象コードは実行しない |
+| 差し戻しフック（`.claude/settings.json` の PreToolUse → `spec-gen hook bash`） | **`sg-*` のサブエージェントに限り**、確認が出そうな書き方を実行せず、代わりの方法を伝えて差し戻す。**差し戻すだけで、何も許可しない**（判定の漏れは通常の確認になる）。メインの会話には作用しない |
+| リポジトリ外のソース | `source add` で、フォルダを `additionalDirectories`（読み取りで確認が出ない）と `Edit` の deny（書き換え禁止）にも登録する（`.claude/settings.local.json`） |
+
+フックを使わない場合は `.spec-gen/custom/config.yaml` に `permissions: { bash_guard: false }` を書いて `npx spec-gen install` を再実行します。フックはローカル依存（`node_modules/spec-gen`）を呼びます。
+`rm`・`npm install`・新しい Web サイトへのアクセスなどは、引き続き確認が出ます。
+
+### それでも確認が多い場合: サンドボックス（任意）
+
+Claude Code のサンドボックス（OS レベルの隔離）を使うと、隔離内の Bash を確認なしで実行できます。Linux / WSL2 では `bubblewrap` と `socat` のインストールが必要なため、spec-gen は自動では設定しません。
+`.claude/settings.local.json` の例です（`<対象コード>` は置き換えます）。詳しくは [Claude Code のサンドボックスの説明](https://code.claude.com/docs/en/sandboxing)。
+
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "failIfUnavailable": true,
+    "filesystem": { "denyWrite": ["./<対象コード>"], "denyRead": ["~/.ssh", "~/.aws"] }
+  }
+}
+```
+
 ## モデル
 
 サブエージェントは既定で `model: inherit`。レビュアーだけ別モデルにすると、書き手と異なる視点が得られます

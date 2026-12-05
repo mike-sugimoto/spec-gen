@@ -24,6 +24,7 @@ const COMMANDS = {
   site: () => import('./commands/site.js'),
   doctor: () => import('./commands/doctor.js'),
   'self-check': () => import('./commands/doctor.js'),
+  hook: () => import('./commands/hook.js'),
 };
 
 export const HELP = `spec-gen — spec generator from code and existing documents
@@ -114,6 +115,10 @@ Quality gates
                                            --plan checks plan.md (refs resolve, reading list size)
   review summary <F-ID|M-ID> [--json]      Aggregate reviewer verdicts (stale if spec.md changed during review)
   review plans [--json]                    Approval sheet for planned features (plan check + plan review)
+
+Claude Code hook
+  hook bash                                PreToolUse hook (registered by install): sends back sg-* subagent shell
+                                           commands that would stall on a permission prompt; never approves
 
 Templates & site
   template list | path <name>              Resolve templates (workspace > custom > default)

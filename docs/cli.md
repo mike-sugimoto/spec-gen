@@ -18,6 +18,7 @@ flowchart LR
 
 | コマンド | 用途 |
 |---|---|
+| `npx spec-gen hook bash` | Claude Code の PreToolUse フック（`install` が登録。人は打たない）。`sg-*` サブエージェントの確認が出るシェルコマンドを差し戻す。何も許可しない |
 | `npx spec-gen install [--yes] [--permissions standard\|minimal]` | スキル・エージェント・テンプレート・ルールを展開する。再実行で最新版に更新（変更したファイルは `*.sg-new` で保護）。`standard`（既定）は `ls` `find` `grep` `git log` などの読み取り専用コマンドも許可して承認の確認を減らし、`minimal` は spec-gen 関連だけ許可する |
 | `npx spec-gen doctor` | 環境の診断（Node・ローカル依存・変換ツール・ソースの所在）。何も変更しない |
 | `npx spec-gen loop [--parallel N] …` | `/sg-run` を無人で繰り返す（端末で実行。[workflow.md](workflow.md#無人で回すspec-gen-loop)） |

@@ -15,7 +15,7 @@ export const DEFAULT_CONFIG = {
   paths: { workspace: 'sg-workspace', site: 'docs-site' },
   // Claude Code permissions written by install: 'standard' also allows read-only shell commands
   // (ls, find, grep, ...) so that code analysis is not stopped by prompts; 'minimal' allows only spec-gen itself.
-  permissions: { level: 'standard' },
+  permissions: { level: 'standard', bash_guard: true },
   site: {
     site_url: '',
     base: '/',
