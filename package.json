@@ -1,6 +1,6 @@
 {
   "name": "spec-gen",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Spec generator from code and existing documents — a BMAD-style, session-based framework for Claude Code that turns any codebase (plus manuals and design docs) into evidence-backed functional specifications.",
   "type": "module",
   "bin": {
