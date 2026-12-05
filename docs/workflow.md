@@ -47,7 +47,7 @@ sequenceDiagram
 ## 0. インストール
 
 ```bash
-npm install -D github:mike-sugimoto/spec-gen#v0.3.0 && npx spec-gen install
+npm install -D github:mike-sugimoto/spec-gen#v0.3.1 && npx spec-gen install
 # spec-gen を開発中なら: npm install -D /path/to/spec-gen && npx spec-gen install
 ```
 

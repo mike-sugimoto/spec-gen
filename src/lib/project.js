@@ -8,7 +8,7 @@ export const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 export const ASSETS = path.join(PKG_ROOT, 'assets');
 
 export const DEFAULT_CONFIG = {
-  version: '0.3.0',
+  version: '0.3.1',
   project: { name: 'My Product' },
   communication_language: '日本語',
   document_language: '日本語',
