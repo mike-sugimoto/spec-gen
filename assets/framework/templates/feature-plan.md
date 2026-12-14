@@ -7,8 +7,9 @@
 > カテゴリ: {{feature.category}}
 > 概要（機能一覧より）: {{feature.summary}}
 
-<!-- The sg-planner subagent fills the sections below. A human approves the plan
-     (`spec-gen feature status {{feature.id}} approved`) before any spec is written. -->
+<!-- The sg-planner subagent fills the sections below. The plan is approved
+     (`spec-gen feature status {{feature.id}} approved`) before any spec is written: by a human, or automatically
+     when `plan.approval: auto` / headless and the plan is clean (check ok, plan review pass, within the reading budget). -->
 
 ## 1. スコープ
 

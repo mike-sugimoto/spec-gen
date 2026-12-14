@@ -7,7 +7,9 @@ First run `npx spec-gen design list` to see module states.
 
 Start from the step in the arguments (`/sg-plan design <step>`), else the first unfinished step (all four done → "5. Build").
 At each step start: `npx spec-gen state set design.<step> in-progress`.
-To skip this stage (e.g. small code), get the user's consent, set all four steps `skipped`, and point to `/clear` → `/sg-plan` (survey).
+To skip the module designs (e.g. small code), get the user's consent, still run Step 1 (inventory: it records the code
+baseline for drift and the entry units for the coverage gates; the CLI refuses to skip it), set `outline`, `modules`
+and `modules_approved` `skipped`, and point to `/clear` → `/sg-plan` (survey).
 
 ## Step 1: inventory — code units
 

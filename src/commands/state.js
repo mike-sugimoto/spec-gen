@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { loadProject, loadState, PHASES, PHASE_ORDER, STEP_STATUSES, SgError } from '../lib/project.js';
+import { loadProject, loadRegistry, loadState, PHASES, PHASE_ORDER, STEP_STATUSES, SgError } from '../lib/project.js';
 import { ensureDir, nowIso, withLock, writeYaml } from '../lib/fsutil.js';
 import path from 'node:path';
 
@@ -19,6 +19,13 @@ export async function run(cmd, { positionals, flags }) {
         throw new SgError(`unknown step ${a}. Steps: ${Object.entries(PHASES).flatMap(([ph, l]) => l.map((s) => `${ph}.${s}`)).join(', ')}`);
       }
       if (!STEP_STATUSES.includes(b)) throw new SgError(`status must be one of ${STEP_STATUSES.join('|')}`);
+      // the inventory records the code baseline (drift) and the entry units (coverage gates): never skip it while code exists
+      if (`${phase}.${step}` === 'design.inventory' && b === 'skipped' && !flags.force &&
+          loadRegistry(p).sources.some((s) => s.type === 'code' && s.status !== 'excluded')) {
+        throw new SgError('design.inventory cannot be skipped while a code source is registered: it records the code baseline ' +
+          '(drift detection) and the entry units (coverage gates). Run `spec-gen code inventory`; to skip a small codebase, ' +
+          'skip only outline / modules / modules_approved. (--force overrides)');
+      }
       state.steps[phase][step] = b;
       // the catalog was reviewed again after a drift: its note has served its purpose
       if (`${phase}.${step}` === 'survey.catalog_approved' && b === 'done') fs.rmSync(path.join(p.ws, 'survey', 'drift.md'), { force: true });

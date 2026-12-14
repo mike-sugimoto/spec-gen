@@ -71,6 +71,9 @@ export async function run(cmd, { positionals, flags }) {
   }
 }
 
+/** Where a catalog feature was found: documents and code agree, documents only, or code only. */
+export const BASES = ['both', 'docs-only', 'code-only'];
+
 export function validateCatalog(catalog) {
   const errors = [];
   const ids = new Set();
@@ -81,6 +84,7 @@ export function validateCatalog(catalog) {
     ids.add(f.id);
     if (!f.title) errors.push(`${where} (${f.id}): title is required`);
     if (f.priority && !/^P[0-3]$/.test(f.priority)) errors.push(`${f.id}: priority must be P0..P3`);
+    if (f.basis !== undefined && !BASES.includes(f.basis)) errors.push(`${f.id}: basis must be one of ${BASES.join(' | ')}`);
   }
   for (const f of catalog.features) {
     for (const d of f.depends_on ?? []) if (!ids.has(d)) errors.push(`${f.id}: depends_on unknown feature ${d}`);

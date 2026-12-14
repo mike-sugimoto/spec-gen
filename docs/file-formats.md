@@ -75,8 +75,12 @@ features:
     depends_on: [F-010]
     modules: [M-003]        # 関係するモジュール（詳細設計書）
     units: [U-5e205693]     # この機能が扱う入口ユニット（evidence の ev:code がユニットの行を含めば省略可）
-    out_of_scope: false     # true なら scaffold しない
+    basis: both             # both（資料とコードが一致）| docs-only（資料のみ＝未実装・廃止の疑い）| code-only（コードのみ＝隠れ機能・資料の書き漏れ）
+    out_of_scope: false     # true なら scaffold しない（削除せずこれで外す）
+    note: ""                # out_of_scope の理由など
 ```
+
+`basis` は sg-catalog-integrator が付け、`docs-only` / `code-only` の機能には DW を記録します。理由は `survey/merge-notes.md` に書きます。値は `doctor` / `feature scaffold` が検証します（省略可）。
 
 ## sources/code/inventory.json（コード単位のインベントリ）
 

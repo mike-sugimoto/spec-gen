@@ -21,6 +21,7 @@ import { parseUnifiedDiff, shiftLine, touchesRange } from '../src/lib/git.js';
 import { globToRegExp } from '../src/lib/glob.js';
 import { langOf, ignoreDir } from '../src/commands/code.js';
 import { planTable, recommend } from '../src/commands/status.js';
+import { validateCatalog } from '../src/commands/feature.js';
 import { DEFAULT_CONFIG } from '../src/lib/project.js';
 import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
 import { hamming, pairImages, similarity, verdict } from '../src/lib/pages.js';
@@ -127,6 +128,24 @@ test('end-to-end: install → sources → catalog → spec check → reviews →
   assert.ok(fs.existsSync(page));
   const site = JSON.parse(fs.readFileSync(path.join(root, 'docs-site', 'sg-site.json'), 'utf8'));
   assert.ok(JSON.stringify(site.sidebar).includes('features/f-001-cancel'));
+});
+
+test('catalog basis is validated; inventory cannot be skipped while code is registered', () => {
+  assert.deepEqual(validateCatalog({ features: [{ id: 'F-001', title: 'A', basis: 'both' }, { id: 'F-002', title: 'B' }] }), []);
+  assert.match(validateCatalog({ features: [{ id: 'F-001', title: 'A', basis: 'docs' }] })[0], /basis must be one of/);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-skip-'));
+  fs.mkdirSync(path.join(root, 'app'));
+  fs.writeFileSync(path.join(root, 'app', 'a.py'), 'x = 1\n');
+  sg(root, 'install', '--yes', '--name', 'T');
+  // without code, skipping is allowed
+  sg(root, 'state', 'set', 'design.inventory', 'skipped');
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app');
+  const r = sgRaw(root, 'state', 'set', 'design.inventory', 'skipped');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr + r.stdout, /cannot be skipped/);
+  sg(root, 'state', 'set', 'design.outline', 'skipped');
+  sg(root, 'state', 'set', 'design.inventory', 'skipped', '--force');
 });
 
 test('parallel defer add never loses an item (file locking)', async () => {

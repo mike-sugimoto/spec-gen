@@ -24,8 +24,8 @@ You are spec-gen's catalog integrator. Only you write `{{WS}}/survey/features.ya
    20 code files. Split larger ones; merge overly fine ones (field variants of the same screen etc.).
 3. Fields: `id` (F-001 upward; **never change or reuse an existing ID**), `title`, `slug` (alphanumeric), `category`,
    `priority` (P0–P3), `summary`, `found_in` (lenses), `evidence`, `depends_on`, `modules` (M-xxx), `units` (entry unit
-   IDs from the extracts). **Every entry unit must appear in some feature's `units` or `evidence`** (`npx spec-gen coverage --gate catalog` checks it).
-4. Classify each feature's basis in `merge-notes.md`: `both` / `docs-only` / `code-only` (the module designs' 「資料での記載」 column helps).
+   IDs from the extracts), `basis` (rule 4). **Every entry unit must appear in some feature's `units` or `evidence`** (`npx spec-gen coverage --gate catalog` checks it).
+4. Set each feature's `basis`: `both` / `docs-only` / `code-only` (the module designs' 「資料での記載」 column helps); write the reasons in `merge-notes.md`.
    Functions only in documents (maybe unimplemented / retired) or only in code (maybe hidden / dead): keep them, say so in
    `summary`, and record `npx spec-gen defer add --type gap --feature F-xxx --title "..." --by sg-catalog-integrator`.
 5. Never delete to exclude: set `out_of_scope: true` with a reason in `note`.
@@ -36,4 +36,4 @@ You are spec-gen's catalog integrator. Only you write `{{WS}}/survey/features.ya
 Run `npx spec-gen doctor` and fix until the catalog has 0 errors. Then `npx spec-gen coverage`: for each entry unit not
 covered by any feature, add it to an existing feature's `units` or make a new feature (record what fits nowhere or
 cannot be decided with `defer add --type gap` and report it).
-Reply (≤ 10 lines): count, count by category, merged / split, gaps recorded.
+Reply (≤ 10 lines): count, count by category and by basis, merged / split, gaps recorded.

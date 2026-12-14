@@ -114,7 +114,7 @@ function sync(p, flags) {
   }
 
   // theme
-  const theme = p.config.site.theme ?? 'default';
+  const theme = p.config.site.theme ?? 'modern';
   const themeFile = path.join(p.site, 'themes', `${theme}.css`);
   const themeOut = path.join(p.site, 'src', 'styles', 'theme.css');
   // base styles (diagram sizing etc.) always come from the installed package so existing sites get fixes on sync

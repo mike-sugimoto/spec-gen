@@ -1,6 +1,6 @@
 ---
 name: sg-plan
-description: spec-gen の計画フェーズ（システム全体の構造）。状態から段階を判定して進める — コード・資料が前回から変わっていれば影響範囲だけ見直しに戻す（drift）→ 詳細設計（インベントリ → モジュール分割 → モジュール別の詳細設計書）→ 機能一覧（観点別抽出 → 統合 → 網羅性レビュー）。機能ごとのプランは /sg-run が作る。/sg-init の後と、/sg-publish の後の次のサイクルで使う。
+description: spec-gen の計画フェーズ（システム全体の構造）。状態から段階を判定して進める — コード・資料が前回から変わっていれば影響範囲だけ見直しに戻す（drift）→ 詳細設計（インベントリ → モジュール分割 → モジュール別の詳細設計書）→ 機能一覧（観点別抽出 → 統合 → 網羅性レビュー → ページ整理・画面キャプチャ）。機能ごとのプランは /sg-run が作る。/sg-init の後と、/sg-publish の後の次のサイクルで使う。
 disable-model-invocation: true
 argument-hint: "[drift | design [inventory|outline|modules|modules_approved|run [N]] | survey [extract|merge|coverage_review|catalog_approved|pages|pages_approved]]"
 allowed-tools: Bash(npx spec-gen *) Read Glob
@@ -52,5 +52,6 @@ Use `$ARGUMENTS` if given, else `stage` from `next --json` above. Read **only** 
 - Steps inside a stage may continue in one session (follow the stage file's break points). Never enter the next stage
   in the same session.
 - At the end of the stage: `npx spec-gen log "..." --session sg-plan`, then tell the user "`/clear` → `/sg-plan` for the
-  next stage (<name>)" — or "`/clear` → `/sg-run`" once the catalog is approved (it plans each feature itself).
+  next stage (<name>)" — or "`/clear` → `/sg-run`" once the survey is finished (catalog and pages approved, or pages
+  skipped; it plans each feature itself).
 - If the conversation grows long mid-stage, stop at a step / wave boundary with a log line; `/clear` → `/sg-plan` resumes.

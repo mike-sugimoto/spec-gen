@@ -12,3 +12,8 @@ features:
       - ev:src:SRC-002#features
       - ev:code:src/user/RegisterController.java#L20-L80
     depends_on: []
+    modules: [M-003]               # 関係するモジュール（詳細設計書）。設計段階を飛ばしたときは省略
+    units: [U-5e205693]            # この機能が扱う入口ユニット（evidence の ev:code がユニットの行を含めば省略可）
+    basis: both                    # both（資料にもコードにもある）| docs-only（資料のみ）| code-only（コードのみ）
+    out_of_scope: false            # true なら scaffold しない（削除せずこれで外す。理由は note）
+    note: ""

@@ -21,7 +21,7 @@ allowed-tools: Bash(npx spec-gen *) Read
 | phase | command | what | human |
 |---|---|---|---|
 | sources & setup | `/sg-init` | product brief → existing documents (public / design / supplements) → source code → GitHub Pages + Astro/Starlight → templates and site structure | confirms understanding, fixes settings |
-| planning | `/sg-plan` | picks the stage from the state: code / documents changed since last time → reopen only the affected work (drift) → module designs (inventory → document-based hypothesis → partition → parallel designs + review) → feature catalog (per-lens extraction → merge → coverage review). `/clear` → `/sg-plan` between stages | approves partition, catalog |
+| planning | `/sg-plan` | picks the stage from the state: code / documents changed since last time → reopen only the affected work (drift) → module designs (inventory → document-based hypothesis → partition → parallel designs + review) → feature catalog (per-lens extraction → merge → coverage review) → pages (screens / external interfaces, captures). `/clear` → `/sg-plan` between stages | approves partition, catalog, pages |
 | plan + build | `/sg-run` / `/sg-run F-xxx` | per feature: plan (when missing) → plan review → approval → writer → check → reviewers → revision loop (parallel / one feature). Enters the resolve mode when nothing is buildable | approves plans (or automatic with `plan.approval: auto`), decides when needed |
 | plan only | `/sg-run --plan [N]` | create, review and approve plans without building (approve many at once) | approves plans |
 | resolve | `/sg-run --resolve` | decide open items, conflicts, blocked features (DW from any phase) | decides |

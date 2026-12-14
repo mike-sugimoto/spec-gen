@@ -110,6 +110,12 @@ function selfCheck() {
     const { data } = parseFrontmatter(readText(path.join(ASSETS, 'claude', 'agents', f)));
     if (!data.name || !data.description) problems.push(`agent ${f}: name/description missing`);
     if (data.name !== path.basename(f, '.md')) problems.push(`agent ${f}: name "${data.name}" != file name`);
+    // an agent that cannot use Edit must not be told to change files with it
+    const has = (v, t) => String(v ?? '').split(/[\s,]+/).includes(t);
+    const canEdit = has(data.tools, 'Edit') && !has(data.disallowedTools, 'Edit');
+    if (!canEdit && /change them with `Edit`/.test(readText(path.join(ASSETS, 'claude', 'agents', f)))) {
+      problems.push(`agent ${f}: has no Edit tool but its instructions say to change files with Edit`);
+    }
     agentNames.add(data.name);
   }
   // supporting files of a skill (e.g. sg-plan/stages/*.md) are read on demand: check them like SKILL.md

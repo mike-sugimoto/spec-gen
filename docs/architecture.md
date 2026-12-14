@@ -12,7 +12,7 @@ spec-gen は「BMAD-METHOD の運び方（セッションを区切り、成果�
 | 3 | 外側は決定的、中だけ LLM | 状態遷移・採番・次にやることの判定・根拠チェック・網羅性の集計・コードの差分の判定・サイト生成は CLI。LLM は読解と文章化 |
 | 4 | メインは指揮、読むのはサブエージェント | 原文・コードはサブエージェントが読み、ファイルに書き、短い要約だけ返す |
 | 5 | 書いた本人に採点させない | 書き手とは別コンテキストの 3 レビュアー＋機械チェック |
-| 6 | HIL は設計された点だけ | G0〜G5（G1a コード変更の反映・G1b モジュール分割の承認を含む）のゲートと、条件付きエスカレーション（`rules/hil.md`） |
+| 6 | HIL は設計された点だけ | G0〜G5（G1a コード変更の反映・G1b モジュール分割の承認・G2b ページの承認を含む）のゲートと、条件付きエスカレーション（`rules/hil.md`） |
 | 7 | 入力に依存しない | 言語非依存のコードスキャン、資料は変換してダイジェスト化、テンプレートは差し替え可能 |
 | 8 | 人が覚えるコマンドは少なく | `/sg-init` → `/sg-plan` → `/sg-run` → `/sg-publish` のサイクル。1 つのコマンドが複数の段階・モードを持ち、どこから始めるかは CLI が決める |
 | 10 | 外側から仮説、内側から事実、最後に突き合わせ | 資料から機能の仮説を立て（design.outline）、コードの構造と入口ユニットで事実を固め（modules / 設計書）、機能一覧で `both` / `docs-only` / `code-only` に分けて食い違いを DW にする。仮説は【推定】止まり（原則 1） |
@@ -63,7 +63,7 @@ flowchart TB
 | スキル | フェーズ | メインセッションの役割 | 起動するサブエージェント |
 |---|---|---|---|
 | `/sg-init` | 原本・セットアップ（product → documents → code → site → templates） | 対話・理解の確認・設定の記録（サイト・テンプレート） | sg-source-reader（並列。テンプレート変換にも使う）, sg-code-mapper |
-| `/sg-plan` | 計画（drift → design → survey） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ design: sg-module-partitioner, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列）, sg-page-mapper, sg-page-writer（ページごとに並列）, sg-page-reviewer ／ plan: sg-planner（機能ごとに並列）, sg-plan-reviewer（並列） |
+| `/sg-plan` | 計画（drift → design → survey） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ design: sg-module-partitioner, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列）, sg-page-mapper, sg-page-writer（ページごとに並列）, sg-page-reviewer |
 | `/sg-run` | プラン・生成・判断（一括 / `F-xxx` / `--plan` / `--review` / `--resolve`。`--headless` は `spec-gen loop` 用） | ウェーブ単位のオーケストレーション。プランが無い機能は先にプラン作成・承認（`plan.approval` が `auto` か無人ならクリーンなプランは自動承認）（`F-xxx` で 1 機能ずつ、`--review` で再レビュー）。生成対象がないとき／`--resolve` で判断材料の提示・記録。端末の `spec-gen loop` が無人で繰り返し起動できる | sg-planner / sg-plan-reviewer（並列）, sg-spec-writer（N 並列）, sg-reviewer-*（N×3 並列） |
 | `/sg-publish` | 公開（終わったら次のサイクルは `/sg-plan`） | 同期・ビルド確認 | — |
 | `/sg-help` | — | 現在地の説明 | — |
