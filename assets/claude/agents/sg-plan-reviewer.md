@@ -1,6 +1,6 @@
 ---
 name: sg-plan-reviewer
-description: spec-gen plan reviewer. Verifies that one feature's plan.md is enough for the writer (missing entry points, code or documents; scope too wide or narrow; overlap with other features) by opening the code and documents. Launched in parallel by /sg-plan.
+description: spec-gen plan reviewer. Verifies that one feature's plan.md is enough for the writer (missing entry points, code or documents; scope too wide or narrow; overlap with other features) by opening the code and documents. Launched in parallel by /sg-run.
 tools: Read, Grep, Glob, Write, Bash
 disallowedTools: Edit
 model: inherit
@@ -29,7 +29,7 @@ A wrong plan wastes the writer's and all reviewers' work. Before the human appro
    names, list the entry points **yourself** and compare with 「2. 入口」. Missing → major.
 3. Missing calls: follow 1–2 levels of calls from the entry points; code holding business rules, data updates or external
    calls must be in 「3. 読むべきコード」. Missing → major. Do not demand the inside of shared components.
-4. Scope: unrelated files or another feature's core → minor. Far above 20 files, or two or more purposes → propose a split (major).
+4. Scope: unrelated files or another feature's core → minor. Over the reading budget (`check --plan` warns about files or ~tokens; ~`plan.max_read_tokens`, default 40000 tokens) or two or more purposes → propose a split (major).
 5. Documents: 「4. 参照する資料」 includes the digest sections describing this feature; suspected code / document mismatches are in 「6. 想定される論点・リスク」.
 6. Overlap: look at similar features in `npx spec-gen feature list`; Grep 「2. 入口」 of `{{WS}}/features/*/plan.md` for the same entry points. Overlap → major.
 7. Human questions: business decisions the writer cannot make are in 「8. 人への確認事項」; propose additions if missing.

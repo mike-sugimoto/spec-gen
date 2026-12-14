@@ -27,4 +27,4 @@ Talk to the user in {{COMM_LANG}}.
    (first time: GitHub Settings → Pages → Source = "GitHub Actions"). **Commit and push only when the user asks.**
 6. Theme: `site.theme` in `.spec-gen/custom/config.yaml` (default / corporate / print / `{{SITE}}/themes/<name>.css`) → `site sync` again.
 7. `npx spec-gen log "sg-publish: pages=N, drafts=yes/no" --session sg-publish`
-8. Next cycle: tell the user `/clear` → `/sg-plan` (it resumes from unplanned or newly added features, or from drift if code / documents changed).
+8. Next cycle: tell the user the command from `npx spec-gen next`: `/clear` → `/sg-plan` if code / documents changed (drift) or the catalog changed, else `/sg-run` (it plans and builds unplanned or newly added features).

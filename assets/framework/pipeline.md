@@ -1,4 +1,4 @@
-# spec-gen build pipeline (shared by /sg-run and /sg-plan design stage)
+# spec-gen build pipeline (shared by /sg-run and /sg-plan design stage; per-feature plans are made before it, see /sg-run modes/plan.md)
 
 One pipeline builds both feature specs (F-xxx) and module design documents (M-xxx).
 Read the column for the kind of item you are building:

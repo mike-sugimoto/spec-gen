@@ -10,12 +10,18 @@
 
 ## Waves
 
-Run "Waves" in `.spec-gen/pipeline.md` with the feature column.
+Each wave starts with **Stage 0 — plans**, then runs "Waves" in `.spec-gen/pipeline.md` with the feature column.
 
-- If Waves 1 finds nothing to build: when started with no arguments and human decisions are pending
+- **Stage 0**: count features that are `identified` (no plan) and `planned` (waiting for approval) in the status above.
+  If any exist, Read `.claude/skills/sg-run/modes/plan.md` and run it with L = N − the approved features that can be
+  built now (`npx spec-gen feature ready --for build --json`). Plan just in time: a wave never plans far ahead of what it builds.
+  Nothing to plan or approve → skip. Stage 0 may approve nothing (manual mode, the user declines): continue with what is approved.
+
+- If Stage 0 and Waves 1 find nothing to do: when started with no arguments and human decisions are pending
   (needs-info / blocked features or open DW items in the status above), Read `.claude/skills/sg-run/modes/resolve.md`
   and continue there. Otherwise show `npx spec-gen next` and stop.
 - Report table per wave: | ID | feature | result | iteration | 確定/推定/不明 | open DW |
+- Add a line with the Stage 0 result: planned / approved / waiting for a human.
 - Log: `npx spec-gen log "sg-run wave: done=.. blocked=.. needs-info=.." --session sg-run`
 
 ## Continue or stop

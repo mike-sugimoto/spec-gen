@@ -37,8 +37,10 @@ inventory:
     - { id: acme-screen, kind: screen, files: "\\.xml$", pattern: "<screen\\s+id=\"([^\"]+)\"", name_group: 1 }
   disable: [react-router]     # 誤検出の多い組み込みパターンを止める（id は inventory.md の「パターン」列）
 plan:
-  review: true                # 人が承認する前に sg-plan-reviewer でプランをレビューする
+  review: true                # 承認の前に sg-plan-reviewer でプランをレビューする
+  approval: manual            # manual: /sg-run で人が承認 / auto: 機械チェック 0 エラー・プランレビュー pass のプランは自動承認（無人実行は常に auto）
   max_read_files: 20          # 「読むべきコード」がこれを超えたら check --plan が分割を勧める
+  max_read_tokens: 40000      # 読むコードの推定トークン（行範囲はその行だけ数える。±30%。0 で無効）。超えると分割を提案し、自動承認の対象外
 sources:
   fetch_max_pages: 30         # source fetch で保存する Web ページ数の上限
 survey:
@@ -114,7 +116,7 @@ pipeline は `reviewers` の名前から `sg-reviewer-<name>` を起動し、`re
 ## スキルの手順を変える
 
 `.claude/skills/sg-*/` を直接編集できます（更新時は `*.sg-new` で保護されます）。`/sg-plan` は段階ごとの手順を補助ファイル
-`.claude/skills/sg-plan/stages/{drift,design,survey,plan}.md` に持っているので、たとえば機能一覧の作り方だけを変えたいときは `stages/survey.md` だけを編集します。`/sg-run` も同様に `.claude/skills/sg-run/modes/{batch,single,review,resolve}.md` に分かれています。
+`.claude/skills/sg-plan/stages/{drift,design,survey}.md` に持っているので、たとえば機能一覧の作り方だけを変えたいときは `stages/survey.md` だけを編集します。`/sg-run` も同様に `.claude/skills/sg-run/modes/{batch,single,plan,review,resolve}.md` に分かれています。
 共通の生成パイプライン（ウェーブの進め方と、書き手 → 機械チェック → レビュー → 修正）は `.spec-gen/pipeline.md` です。
 指示文は英語ですが、生成物と会話の言語は `document_language` / `communication_language` で決まります。
 

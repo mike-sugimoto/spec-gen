@@ -56,15 +56,15 @@ flowchart TB
 ### 2.1 スキル（スラッシュコマンド）
 
 人が打つのは次の 5 つです。`/sg-plan` と `/sg-run` は複数の段階・モードを持ち、引数なしなら `next --json` の `stage` で始める場所が決まります。
-`/sg-plan` の段階ごとの手順は補助ファイル（`.claude/skills/sg-plan/stages/{drift,design,survey,plan}.md`）、`/sg-run` のモードごとの手順は `.claude/skills/sg-run/modes/{batch,single,review,resolve}.md` にあり、判定した段階・モードのファイルだけを読みます。
+`/sg-plan` の段階ごとの手順は補助ファイル（`.claude/skills/sg-plan/stages/{drift,design,survey}.md`）、`/sg-run` のモードごとの手順は `.claude/skills/sg-run/modes/{batch,single,plan,review,resolve}.md` にあり、判定した段階・モードのファイルだけを読みます。
 ウェーブの進め方と書き手 → チェック → レビュー → 修正の手順は `.spec-gen/pipeline.md` にまとめ、機能（`/sg-run`）とモジュール（`/sg-plan` の design 段階）で共有します。
 指示文（スキル・エージェント・pipeline・rules）は英語で、生成物は `document_language`、会話は `communication_language` で書かれます。
 
 | スキル | フェーズ | メインセッションの役割 | 起動するサブエージェント |
 |---|---|---|---|
 | `/sg-init` | 原本・セットアップ（product → documents → code → site → templates） | 対話・理解の確認・設定の記録（サイト・テンプレート） | sg-source-reader（並列。テンプレート変換にも使う）, sg-code-mapper |
-| `/sg-plan` | 計画（drift → design → survey → plan / approve） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ design: sg-module-partitioner, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列）, sg-page-mapper, sg-page-writer（ページごとに並列）, sg-page-reviewer ／ plan: sg-planner（機能ごとに並列）, sg-plan-reviewer（並列） |
-| `/sg-run` | 生成・判断（一括 / `F-xxx` / `--review` / `--resolve`。`--headless` は `spec-gen loop` 用） | ウェーブ単位のオーケストレーション（`F-xxx` で 1 機能ずつ、`--review` で再レビュー）。生成対象がないとき／`--resolve` で判断材料の提示・記録。端末の `spec-gen loop` が無人で繰り返し起動できる | sg-spec-writer（N 並列）, sg-reviewer-*（N×3 並列） |
+| `/sg-plan` | 計画（drift → design → survey） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ design: sg-module-partitioner, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列）, sg-page-mapper, sg-page-writer（ページごとに並列）, sg-page-reviewer ／ plan: sg-planner（機能ごとに並列）, sg-plan-reviewer（並列） |
+| `/sg-run` | プラン・生成・判断（一括 / `F-xxx` / `--plan` / `--review` / `--resolve`。`--headless` は `spec-gen loop` 用） | ウェーブ単位のオーケストレーション。プランが無い機能は先にプラン作成・承認（`plan.approval` が `auto` か無人ならクリーンなプランは自動承認）（`F-xxx` で 1 機能ずつ、`--review` で再レビュー）。生成対象がないとき／`--resolve` で判断材料の提示・記録。端末の `spec-gen loop` が無人で繰り返し起動できる | sg-planner / sg-plan-reviewer（並列）, sg-spec-writer（N 並列）, sg-reviewer-*（N×3 並列） |
 | `/sg-publish` | 公開（終わったら次のサイクルは `/sg-plan`） | 同期・ビルド確認 | — |
 | `/sg-help` | — | 現在地の説明 | — |
 
@@ -98,7 +98,7 @@ CLI は `mkdir` ベースのロックで直列化するので、並列実行し�
 stateDiagram-v2
     [*] --> identified: feature scaffold
     identified --> planned: sg-planner（check --plan → sg-plan-reviewer）
-    planned --> approved: 人（G3）
+    planned --> approved: 人（G3）／plan.approval: auto なら自動
     approved --> drafting: feature claim（ロック内で選定）
     drafting --> reviewing: check OK（iteration+1）
     reviewing --> done: 全レビュアー pass かつ spec.md 不変

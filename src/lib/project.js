@@ -49,8 +49,10 @@ export const DEFAULT_CONFIG = {
     disable: [], // ids of built-in patterns to turn off
   },
   plan: {
-    review: true, // run sg-plan-reviewer on each plan before human approval
+    review: true, // run sg-plan-reviewer on each plan before approval
+    approval: 'manual', // manual: a human approves plans in /sg-run; auto: clean plans (check ok, review pass) are approved automatically. Headless runs are always auto
     max_read_files: 20,
+    max_read_tokens: 40000, // estimated tokens of the code a plan's reading list points at (0 = no limit); over it, split the feature
   },
   sources: {
     fetch_max_pages: 30,

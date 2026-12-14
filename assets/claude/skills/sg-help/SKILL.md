@@ -21,12 +21,13 @@ allowed-tools: Bash(npx spec-gen *) Read
 | phase | command | what | human |
 |---|---|---|---|
 | sources & setup | `/sg-init` | product brief → existing documents (public / design / supplements) → source code → GitHub Pages + Astro/Starlight → templates and site structure | confirms understanding, fixes settings |
-| planning | `/sg-plan` | picks the stage from the state: code / documents changed since last time → reopen only the affected work (drift) → module designs (inventory → document-based hypothesis → partition → parallel designs + review) → feature catalog (per-lens extraction → merge → coverage review) → per-feature plans + review. `/clear` → `/sg-plan` between stages | approves partition, catalog, plans |
-| build | `/sg-run` / `/sg-run F-xxx` | writer → check → reviewers → revision loop (parallel / one feature). Enters the resolve mode when nothing is buildable | only when a decision is needed |
+| planning | `/sg-plan` | picks the stage from the state: code / documents changed since last time → reopen only the affected work (drift) → module designs (inventory → document-based hypothesis → partition → parallel designs + review) → feature catalog (per-lens extraction → merge → coverage review). `/clear` → `/sg-plan` between stages | approves partition, catalog |
+| plan + build | `/sg-run` / `/sg-run F-xxx` | per feature: plan (when missing) → plan review → approval → writer → check → reviewers → revision loop (parallel / one feature). Enters the resolve mode when nothing is buildable | approves plans (or automatic with `plan.approval: auto`), decides when needed |
+| plan only | `/sg-run --plan [N]` | create, review and approve plans without building (approve many at once) | approves plans |
 | resolve | `/sg-run --resolve` | decide open items, conflicts, blocked features (DW from any phase) | decides |
 | publish | `/sg-publish` | sync to the site, build, GitHub Pages | publication scope |
 | re-review | `/sg-run F-xxx --review` | review a hand-edited spec again | — |
 | unattended | `npx spec-gen loop` (terminal, not inside Claude Code) | repeats `/sg-run` headless while features are buildable | — |
 
-Cycle: `/sg-init` → `/sg-plan` → `/sg-run` → `/sg-publish` → `/sg-plan` → … (`/clear` after each).
+Cycle: `/sg-init` → `/sg-plan` → `/sg-run` → `/sg-publish` → `/sg-plan` (or `/sg-run` when nothing changed) → … (`/clear` after each).
 Whenever the context gets heavy: `/clear` → `/sg-help` resumes (all state is in `{{WS}}/`).

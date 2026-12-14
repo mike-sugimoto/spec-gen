@@ -107,11 +107,11 @@ Claude Code の中で、上から順に使います。各コマンドが終わ�
 | 順 | コマンド | すること | 人の関与（HIL） |
 |---|---|---|---|
 | 1 | `/sg-init` | 製品概要 → 既存資料（外部公開資料・既存設計書・補足資料）→ ソースコードを、理解を確認しながら「原本」にする。続けて公開サイト（GitHub Pages + Astro/Starlight）とテンプレートをセットアップ | 理解の確認、サイト・テンプレートの確定 |
-| 2 | `/sg-plan` | 状態から段階を判定して進める。段階ごとに `/clear` → `/sg-plan`。<br/>**drift**: 2 回目以降、コード・資料が変わっていれば影響するものだけを戻す<br/>**design**: コード単位のインベントリ → モジュール分割 → モジュール別の詳細設計書（並列生成・レビュー）<br/>**survey**: 機能一覧の洗い出し（観点別の並列抽出）と網羅性レビュー<br/>**plan**: 機能ごとのプランを並列作成・レビュー → まとめて承認 | 変更の反映の了承、モジュール分割・機能一覧・プランの承認 |
-| 3 | `/sg-run` | 承認済みの機能仕様書を並列生成（書き手 → 機械チェック → 3 レビュアー → 修正）。ウェーブごとに `/clear` → `/sg-run` | — |
+| 2 | `/sg-plan` | 状態から段階を判定して進める。段階ごとに `/clear` → `/sg-plan`。<br/>**drift**: 2 回目以降、コード・資料が変わっていれば影響するものだけを戻す<br/>**design**: コード単位のインベントリ → モジュール分割 → モジュール別の詳細設計書（並列生成・レビュー）<br/>**survey**: 機能一覧の洗い出し（観点別の並列抽出）と網羅性レビュー | 変更の反映の了承、モジュール分割・機能一覧の承認 |
+| 3 | `/sg-run` | 機能ごとに **プラン作成 → プランレビュー → 承認** → 仕様書を並列生成（書き手 → 機械チェック → 3 レビュアー → 修正）。プランが無い機能は自動でプランから始まる。`plan.approval: auto`（と無人実行）ならクリーンなプランは自動承認。ウェーブごとに `/clear` → `/sg-run` | プランの承認（`manual` のとき） |
 | 4 | `/sg-run --resolve` | 判断待ち（未解決事項・資料とコードの矛盾・ブロック）を 1 件ずつ解消。生成できる機能がなくなると `/sg-run` が自動でこのモードに入る | 判断する |
 | 5 | `/sg-publish` | 仕様書をサイトへ同期し、ビルドを確認して GitHub Pages へ公開 | 公開範囲 |
-| ↺ | `/sg-plan` | 次のサイクル。コード・資料の変更があれば drift から、なければ追加・未計画の機能から再開 | — |
+| ↺ | `/sg-plan` | 次のサイクル。コード・資料の変更があれば drift から。なければ `/sg-run` が追加・未計画の機能のプラン作成から再開 | — |
 
 必要なときだけ使うもの:
 
@@ -132,11 +132,11 @@ flowchart TB
     end
     subgraph C2["② /sg-plan"]
         direction LR
-        PLAN["計画（段階は自動で判定）<br/>drift → design<br/>→ survey → plan<br/>段階ごとに /clear"] -.- H1{{"HIL<br/>変更の反映の了承<br/>モジュール分割の承認<br/>機能一覧の承認<br/>プランの承認"}}
+        PLAN["計画（段階は自動で判定）<br/>drift → design<br/>→ survey<br/>段階ごとに /clear"] -.- H1{{"HIL<br/>変更の反映の了承<br/>モジュール分割の承認<br/>機能一覧の承認"}}
     end
     subgraph C3["③ /sg-run"]
         direction LR
-        RUN["仕様書の生成<br/>ウェーブごとに /clear"] -->|"生成できる<br/>機能がなくなったら"| RES["判断モード<br/>--resolve"] -.- H2{{"HIL<br/>矛盾・不明点<br/>の判断"}}
+        RUN["プラン作成・承認 → 仕様書の生成<br/>ウェーブごとに /clear"] -->|"生成できる<br/>機能がなくなったら"| RES["判断モード<br/>--resolve"] -.- H2{{"HIL<br/>プランの承認<br/>矛盾・不明点の判断"}}
     end
     subgraph C4["④ /sg-publish"]
         direction LR
@@ -161,17 +161,13 @@ flowchart TB
         direction LR
         EX["観点別抽出<br/>並列"] --> MG[機能一覧へ統合] --> CR["網羅性レビュー<br/>並列＋機械チェック"] --> AP{{人が承認}}
     end
-    subgraph SP["② /sg-plan plan"]
-        direction LR
-        PL["機能ごとのプラン<br/>並列"] --> PR["プランレビュー<br/>並列"] --> PA{{人が承認}}
-    end
     subgraph SR["③ /sg-run"]
         direction LR
-        W["書き手<br/>並列"] --> CK[機械チェック] --> RV["3 レビュアー<br/>並列"] --> DONE([done])
+        PL["機能ごとのプラン<br/>並列"] --> PR["プランレビュー<br/>並列"] --> PA{{"承認<br/>manual: 人 / auto: 自動"}} --> W["書き手<br/>並列"] --> CK[機械チェック] --> RV["3 レビュアー<br/>並列"] --> DONE([done])
         RV -->|指摘| W
         RV -.->|判断が必要| RES{{"人が判断<br/>--resolve"}}
     end
-    S1 --> SD --> SV --> SP --> SR
+    S1 --> SD --> SV --> SR
 ```
 
 ### 無人で回す（`npx spec-gen loop`）
@@ -192,7 +188,7 @@ npx spec-gen loop --parallel 3 --max-cost 20    # 1 ウェーブ 3 機能ずつ�
    - 上限（`--max-runs` 回数・`--max-minutes` 時間・`--max-cost` 費用）に達した、1 回が `--run-timeout` を超えた、1 回で何も進まなかった
 3. 止まったら Claude Code で `/sg-help` を打つと、次の一手（判断待ちの解消など）が分かります。各回の結果は `sg-workspace/sessions/loop.jsonl` にあります。
 
-承認待ちのプランや判断待ちがあっても、生成できる機能があるあいだは止まりません。loop が動いている間に、Claude Code で `/sg-plan --approve` や
+未計画の機能は無人のセッションがプランも作り、クリーンなもの（機械チェック 0 エラー・プランレビュー pass）は自動承認します。人の目が要るプランや判断待ちがあっても、生成できる機能があるあいだは止まりません。loop が動いている間に、Claude Code で `/sg-run`（プランの承認）や
 `/sg-run --resolve` を並行して進められます（同じ機能を取り合わないよう CLI がロックします）。オプションの詳細は [docs/workflow.md](docs/workflow.md#無人で回すspec-gen-loop) を参照してください。
 
 ## 何がインストールされるか
@@ -204,7 +200,7 @@ npx spec-gen loop --parallel 3 --max-cost 20    # 1 ウェーブ 3 機能ずつ�
 ├── .claude/
 │   ├── settings.json             サブエージェントが確認で止まらないための許可と、確認が出るシェルの書き方を差し戻すフック
 │   ├── settings.local.json       リポジトリ外のコード・資料の Read 許可（マシン固有。git 管理外）
-│   ├── skills/sg-*/SKILL.md      /sg-init など 5 個のスラッシュコマンド（/sg-plan は段階ごとの手順ファイルを持つ）
+│   ├── skills/sg-*/SKILL.md      /sg-init など 5 個のスラッシュコマンド（/sg-plan・/sg-run は段階・モードごとの手順ファイルを持つ）
 │   └── agents/sg-*.md            16 個のサブエージェント
 ├── .spec-gen/                    フレームワーク（更新で上書き。変更したファイルは *.sg-new で保護）
 │   ├── config.yaml / custom/     設定と、あなたの上書き

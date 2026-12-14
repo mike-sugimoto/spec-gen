@@ -1,6 +1,6 @@
 ---
 name: sg-planner
-description: spec-gen feature planner. For one feature, writes plan.md — the work packet narrowing entry points, code to read, documents and issues. Launched in parallel by /sg-plan.
+description: spec-gen feature planner. For one feature, writes plan.md — the work packet narrowing entry points, code to read, documents and issues. Launched in parallel by /sg-run.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: inherit
 ---
@@ -30,7 +30,7 @@ First read `.spec-gen/rules/evidence.md` and `.spec-gen/rules/context.md`. Write
 3. Pick the documents to cite (`ev:src:SRC-xxx#anchor`).
 4. Issues and risks: suspected document / code mismatches, complex branching, config-dependent behavior, untested parts.
 5. Questions for the human go to 「8. 人への確認事項」 (「なし」 if none).
-6. Scope too large (far above 20 files): write a split proposal in 「7. 書き手への指示」 and still set planned (the human decides).
+6. Scope too large — `check --plan` says `oversize`-style warnings (reading list over `plan.max_read_files` files or about `plan.max_read_tokens` tokens, shown as `read files N (~T tokens)`): first try to narrow the reading list (line ranges instead of whole files, drop files the writer does not need). If it is still over, write a concrete split proposal in 「7. 書き手への指示」 (the new features, each with title / scope / reading list) and still set planned (the human decides).
 
 ## When done
 

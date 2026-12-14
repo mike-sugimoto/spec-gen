@@ -15,8 +15,9 @@ import { run as stateRun } from './state.js';
 //   - stop when work that must come first is pending (init / drift / design / survey in `next`):
 //     building on stale code, documents or catalog would only be redone later;
 //   - otherwise continue while a feature can be built: approved with its dependencies met, or in progress
-//     and not touched by another session within build.lease_minutes. Plans waiting for approval, features
-//     without a plan and judgement work do not stop the loop — they wait for the human alongside it.
+//     and not touched by another session within build.lease_minutes, or without a plan yet (a headless run makes
+//     the plan and approves it automatically when the check and the plan review are clean). Plans that need a
+//     human look and judgement work do not stop the loop — they wait for the human alongside it.
 // It also stops on the limits (runs / minutes / cost), on a failed or timed-out run, and when a run
 // changed nothing (a permission prompt or an error stopped it). One record per run goes to sessions/loop.jsonl.
 export async function run(_cmd, { flags }) {
@@ -57,7 +58,7 @@ export async function run(_cmd, { flags }) {
         break;
       }
       const w = buildWork(p);
-      if (!w.claimable && !w.resumable) {
+      if (!w.claimable && !w.plannable && !w.resumable) {
         stop = `nothing left to build headless${w.active ? ` (${w.active} feature(s) in progress in another session)` : ''} — next: ${next}`;
         break;
       }
@@ -75,7 +76,7 @@ export async function run(_cmd, { flags }) {
       }
       if (flags.dryRun) {
         console.log(`would run: ${opt.claude} ${args.map(quote).join(' ')}   (cwd ${p.root})`);
-        console.log(`  because ${w.claimable} approved feature(s) can be built and ${w.resumable} in progress can be resumed (next: ${next})`);
+        console.log(`  because ${w.claimable} approved feature(s) can be built, ${w.plannable} need a plan and ${w.resumable} in progress can be resumed (next: ${next})`);
         console.log(`  limits: runs ${opt.maxRuns}, minutes ${opt.maxMinutes}, cost ${opt.maxCost ? `$${opt.maxCost}` : 'none'}, per run ${opt.runTimeout} min`);
         stop = 'dry run';
         break;
@@ -166,7 +167,7 @@ const FIRST = ['init', 'drift', 'design', 'survey'];
 /** What a headless /sg-run can take: approved with dependencies met, and in-progress features nobody else is on. */
 function buildWork(p) {
   const resume = readyFeatures(p, 'resume');
-  return { claimable: readyFeatures(p, 'build').length, resumable: resume.filter((f) => !f.active).length, active: resume.filter((f) => f.active).length };
+  return { claimable: readyFeatures(p, 'build').length, plannable: readyFeatures(p, 'plan').length, resumable: resume.filter((f) => !f.active).length, active: resume.filter((f) => f.active).length };
 }
 
 /** Status + iteration of every feature: a run made progress when any of these changed. */

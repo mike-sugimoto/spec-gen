@@ -5,7 +5,7 @@
 - [x] インストーラー（スキル・エージェント・テンプレート・ルール・workspace、更新時の変更保護、不要になったスキルの削除、古い state.yaml の読み替え）
 - [x] CLI: status / next / paths / state / log / source（add・set・list・show・locate・fetch）/ code scan・inventory / design / coverage / drift / loop / feature / defer / decision / check / review / template / site / doctor
 - [x] スキル 5 個（init / plan / run / publish / help）。人が回すのは init → plan → run → publish → plan のサイクルだけで、始める場所は `next --json` の `stage` が決める
-      （サイト・テンプレートのセットアップは init のステップ、drift・詳細設計・機能一覧・プランは plan の段階、判断は run の判断モード）
+      （サイト・テンプレートのセットアップは init のステップ、drift・詳細設計・機能一覧は plan の段階、機能ごとのプランと生成・判断は run のモード）
 - [x] サブエージェント 13 個（資料読み取り・コード地図・モジュール分割・詳細設計の書き手・機能抽出・統合・網羅レビュー・プラン・プランレビュー・書き手・3 レビュアー）
 - [x] コード単位のインベントリと網羅性ゲート（`coverage --gate design|catalog`、`check M-xxx`）。scope.yaml の除外は、`kinds` を付けた行はユニットだけ、`paths` だけの行はファイルごと
 - [x] **drift 検出**: ベースライン（ファイルごとのハッシュ）といまのコードを比べ、影響するモジュール・機能・ステップだけを戻す（`spec-gen drift [apply|accept]`、/sg-plan の drift 段階）。

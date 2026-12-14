@@ -134,12 +134,13 @@ const STEP_LABEL = {
 };
 
 /**
- * What planning (/sg-plan) still has to do and where it would start, as a minimal Markdown table.
+ * What /sg-plan (drift, design, survey) still has to do and where it would start, as a minimal Markdown table.
+ * Per-feature plans are not here: /sg-run makes and approves them.
  * /sg-plan shows it and waits for the human before starting.
  */
 export function planTable(s) {
   const n = recommend(s);
-  const here = n.stage === 'approve' ? 'plan' : n.stage;
+  const here = n.stage;
   const rows = [];
   const add = (stage, name, items, current) => {
     if (items.length) rows.push(`| ${name} | ${items.join(' → ')} | ${here === stage ? `◀ ${current ?? items[0]}` : ''} |`);
@@ -159,21 +160,13 @@ export function planTable(s) {
     } else if (phase === 'design' && keys.includes('modules_approved')) items.push('設計書の作成');
     add(phase, name, items, current);
   }
-  const f = s.features;
-  const plans = [];
-  if (!s.scaffolded) plans.push('プラン作成', 'プランの承認');
-  else {
-    if (f.identified) plans.push(`プラン作成（${f.identified} 件）`);
-    if (f.planned) plans.push(`プランの承認（${f.planned} 件）`);
-  }
-  add('plan', 'プラン', plans, plans.find((x) => x.startsWith(n.stage === 'approve' ? 'プランの承認' : 'プラン作成')));
-  if (!rows.length) return '計画の残り作業はありません。';
+  if (!rows.length) return '/sg-plan の残り作業はありません。';
   return ['| 段階 | 残りの対応 | 次に取り組む |', '|---|---|---|', ...rows].join('\n');
 }
 
 /**
  * The next human command. `stage` tells a multi-stage skill where to start:
- * /sg-plan covers design → survey → plan/approve, /sg-run covers build and judgement.
+ * /sg-plan covers drift → design → survey; /sg-run covers per-feature plans, build and judgement.
  */
 export function recommend(s) {
   for (const phase of ['init', 'design', 'survey']) {
@@ -209,9 +202,11 @@ export function recommend(s) {
   }
   const f = s.features;
   if (s.stuck.length) return { command: '/sg-run', args: s.stuck[0], reason: `途中で止まっている機能があります: ${s.stuck.join(', ')}`, phase: 'build', stage: 'build' };
-  if (f.planned) return { command: '/sg-plan', args: '--approve', reason: `${f.planned} 件のプランが承認待ちです`, phase: 'build', stage: 'approve' };
-  if (f.approved) return { command: '/sg-run', reason: `${f.approved} 件が生成可能（approved）です。並列で生成します`, phase: 'build', stage: 'build' };
-  if (f.identified) return { command: '/sg-plan', reason: `${f.identified} 件の機能がプラン未作成です`, phase: 'build', stage: 'plan' };
+  if (f.approved) return { command: '/sg-run', reason: `${f.approved} 件が生成可能（approved）です。並列で生成します${f.identified ? `（プラン未作成 ${f.identified} 件も続けて作成します）` : ''}`, phase: 'build', stage: 'build' };
+  if (f.planned || f.identified) {
+    const what = [f.identified && `プラン未作成 ${f.identified} 件`, f.planned && `承認待ちのプラン ${f.planned} 件`].filter(Boolean).join('、');
+    return { command: '/sg-run', reason: `${what}。プランの作成・承認から始め、続けて生成します`, phase: 'build', stage: 'build' };
+  }
   if (f['needs-info'] || f.blocked || s.deferredOpen) {
     return { command: '/sg-run', args: '--resolve', reason: `人の判断待ち: needs-info ${f['needs-info']}, blocked ${f.blocked}, deferred(open) ${s.deferredOpen}`, phase: 'build', stage: 'build' };
   }

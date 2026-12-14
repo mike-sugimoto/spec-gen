@@ -618,7 +618,7 @@ test('next routes human-pending work to the /sg-run judgement mode', () => {
   assert.equal(recommend({ ...s, features: { ...s.features, approved: 1 } }).args, undefined);
 });
 
-test('/sg-plan stages: next picks design → survey → plan → approve from state', () => {
+test('next picks drift / design / survey for /sg-plan, and plan → approve → build for /sg-run', () => {
   const st = (keys, v = 'done') => Object.fromEntries(keys.map((k) => [k, v]));
   const init = st(['product', 'documents', 'code', 'site', 'templates']);
   const base = { modules: {}, scaffolded: 1, stuck: [], deferredOpen: 0, features: {} };
@@ -636,9 +636,9 @@ test('/sg-plan stages: next picks design → survey → plan → approve from st
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'survey', 'merge'], 'design skipped → survey');
   const closed = { design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']) };
   n = at(closed, { features: { identified: 2 } });
-  assert.deepEqual([n.command, n.stage], ['/sg-plan', 'plan']);
+  assert.deepEqual([n.command, n.args, n.stage], ['/sg-run', undefined, 'build'], 'a feature without a plan starts with planning inside /sg-run');
   n = at(closed, { features: { planned: 1, identified: 2 } });
-  assert.deepEqual([n.command, n.args, n.stage], ['/sg-plan', '--approve', 'approve']);
+  assert.deepEqual([n.command, n.args, n.stage], ['/sg-run', undefined, 'build']);
   n = at(closed, { features: { done: 3 } });
   assert.equal(n.stage, 'publish');
 });
@@ -939,17 +939,17 @@ console.log(JSON.stringify({ type: 'result', is_error: false, total_cost_usd: 0.
   assert.equal(stuck.status, 1);
   assert.match(JSON.parse(stuck.stdout).stop, /changed nothing/);
 
-  // F-002 is approved; F-003's plan waits for approval (next says /sg-plan --approve) — that must not stop the loop.
+  // F-002 is approved; F-003's plan waits for approval (next says /sg-run) — that must not stop the loop.
   // One run builds F-002; then nothing is buildable → stop, pointing at the approval
   sg(root, 'feature', 'status', 'F-003', 'planned', '--force');
-  assert.equal(JSON.parse(sg(root, 'next', '--json')).stage, 'approve');
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).stage, 'build');
   const r = loop();
   assert.equal(r.status, 0, r.stderr);
   const sum = JSON.parse(r.stdout);
   assert.match(r.stderr, /\[loop\] run 1: \/sg-run 3 --headless/);
   assert.equal(sum.runs, 1);
   assert.equal(sum.cost_usd, 0.5);
-  assert.match(sum.stop, /nothing left to build headless — next: \/sg-plan --approve/);
+  assert.match(sum.stop, /nothing left to build headless — next: \/sg-run \(/);
   assert.equal(JSON.parse(sg(root, 'feature', 'show', 'F-002')).status, 'done');
   const recs = fs.readFileSync(path.join(root, 'sg-workspace', 'sessions', 'loop.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(recs.length, 2, 'the no-progress run and the real one');
@@ -1118,13 +1118,39 @@ test('planTable lists remaining planning work and marks where /sg-plan starts', 
   const base = { steps: { init: done, design, survey: {} }, features, modules: { total: 0, ...features }, scaffolded: 0, stuck: [], deferredOpen: 0, drift: null };
 
   const rows = planTable(base).split('\n');
-  assert.equal(rows.length, 5);
+  assert.equal(rows.length, 4);
   assert.match(rows[2], /^\| 詳細設計 \| 分割の承認 → 設計書の作成 \| ◀ 分割の承認 \|$/);
   assert.match(rows[3], /^\| 機能一覧 \| 機能の抽出 → .* \|  \|$/);
 
+  // per-feature plans belong to /sg-run: nothing left for /sg-plan once the catalog is approved
   const all = (phase) => Object.fromEntries(Object.keys(phase).map((k) => [k, 'done']));
   const survey = all({ extract: 1, merge: 1, coverage_review: 1, catalog_approved: 1, pages: 1, pages_approved: 1 });
   const planned = { ...base, steps: { init: done, design: all(design), survey }, scaffolded: 3, features: { ...features, identified: 1, planned: 2 } };
-  assert.match(planTable(planned), /\| プラン \| プラン作成（1 件） → プランの承認（2 件） \| ◀ プランの承認（2 件） \|/);
-  assert.equal(planTable({ ...planned, features: { ...features, done: 3 } }), '計画の残り作業はありません。');
+  assert.equal(planTable(planned), '/sg-plan の残り作業はありません。');
+});
+
+test('plan approval: review plans --approve-clean approves only clean plans; config plan.approval defaults to manual', () => {
+  const root = buildFixture(2);
+  for (const id of ['F-001', 'F-002']) sg(root, 'feature', 'status', id, 'planned');
+  const out = JSON.parse(sg(root, 'review', 'plans', '--approve-clean', '--json'));
+  assert.deepEqual(out.approved, [], 'empty plans and no plan review → left for a human');
+  assert.deepEqual(out.left.map((l) => l.id), ['F-001', 'F-002']);
+});
+
+test('check --plan estimates the reading list in tokens; over budget is OVERSIZE and never auto-approved', () => {
+  const root = buildFixture(1);
+  sg(root, 'feature', 'status', 'F-001', 'planned');
+  const dir = path.join(root, 'sg-workspace', 'features', fs.readdirSync(path.join(root, 'sg-workspace', 'features')).find((d) => d.startsWith('F-001')));
+  const plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8');
+  const filled = plan.replace('- `ev:code:...`', '- `ev:code:cancel.py#L1-L2`\n- `ev:code:cancel.py`');
+  fs.writeFileSync(path.join(dir, 'plan.md'), filled);
+  const r = JSON.parse(sgRaw(root, 'check', 'F-001', '--plan', '--json').stdout);
+  assert.ok(r.stats.read_tokens > 0, 'tokens are estimated from the files');
+  const cfg = path.join(root, '.spec-gen', 'custom', 'config.yaml');
+  fs.writeFileSync(cfg, `${fs.existsSync(cfg) ? fs.readFileSync(cfg, 'utf8') : ''}\nplan:\n  max_read_tokens: 5\n`);
+  const over = JSON.parse(sgRaw(root, 'check', 'F-001', '--plan', '--json').stdout);
+  assert.ok(over.warnings.some((w) => /tokens/.test(w)), 'warns and proposes a split');
+  const rows = JSON.parse(sg(root, 'review', 'plans', '--json'));
+  assert.equal(rows[0].oversize, true);
+  assert.deepEqual(JSON.parse(sg(root, 'review', 'plans', '--approve-clean', '--json')).approved, []);
 });

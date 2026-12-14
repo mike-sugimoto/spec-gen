@@ -29,7 +29,7 @@ flowchart LR
 
 ```bash
 npx spec-gen status | next [--json] | paths   # next --json の stage で /sg-plan・/sg-run が段階・モードを決める
-npx spec-gen status --plan                    # 計画の残りの対応と次に取り組む場所の表（/sg-plan が開始前に表示）
+npx spec-gen status --plan                    # 計画の残りの対応と次に取り組む場所の表（/sg-plan が開始前に表示。drift・design・survey の分）
 npx spec-gen state set init.product done      # init / design / survey のステップの状態
 npx spec-gen log "引き継ぎ" --session sg-run   # セッションの終わりの引き継ぎ
 
@@ -49,7 +49,7 @@ npx spec-gen feature scaffold | list | ready --for plan | claim --limit 3 | stat
 npx spec-gen check F-012                      # 章・確度ラベル・根拠参照（ファイル・行範囲・ID）の検査
 npx spec-gen check F-012 --plan               # プランの検査（参照の実在・読む量）
 npx spec-gen review summary F-012             # レビュアーの判定の集計（approved / changes-requested / incomplete / stale）
-npx spec-gen review plans                     # プラン承認用の一覧
+npx spec-gen review plans [--approve-clean]    # プラン承認用の一覧（--approve-clean: 機械チェック ok・プランレビュー pass のものを承認）
 
 npx spec-gen defer add --type conflict --title "取消可能時間: 資料48h/コード24h" --feature F-012
 npx spec-gen decision add --title "..." --decision "..." --refs DW-004,F-012

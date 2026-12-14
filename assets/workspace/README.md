@@ -33,7 +33,7 @@ Everything spec-gen knows lives here as files, so any session can be cleared and
 │   ├── coverage/               coverage reviews + code-units.{md,json} (spec-gen coverage)
 │   ├── features.yaml           機能一覧 — SSOT for features
 │   └── deferred.yaml           deferred work / open questions (DW-001 …)  (spec-gen defer ...)
-├── features/F-001-slug/        one folder per feature (/sg-plan, /sg-run)
+├── features/F-001-slug/        one folder per feature (plans and specs: /sg-run)
 │   ├── plan.md                 plan + status (frontmatter)
 │   ├── plan-review.md          plan review
 │   ├── spec.md                 the functional spec

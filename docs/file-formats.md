@@ -32,9 +32,8 @@ history:
 | `design` | `/sg-plan` | design のステップが残っている、または詳細設計書が未完了のモジュールがある（`step: run`） |
 | `survey` | `/sg-plan` | survey のステップが残っている、または機能フォルダが無い |
 | `build` | `/sg-run F-xxx` | 途中（drafting / reviewing / revising）の機能がある |
-| `approve` | `/sg-plan --approve` | 承認待ちのプランがある |
-| `build` | `/sg-run` | approved の機能がある |
-| `plan` | `/sg-plan` | プラン未作成の機能がある |
+| `build` | `/sg-run` | approved の機能がある（プラン未作成の機能も続けて作る） |
+| `build` | `/sg-run` | 承認待ち（planned）またはプラン未作成（identified）の機能がある（プラン作成・承認から始める） |
 | `build` | `/sg-run --resolve` | 人の判断待ち（needs-info / blocked / open の DW）がある |
 | `publish` | `/sg-publish` | すべて done |
 
@@ -258,7 +257,8 @@ history:
 
 ## features/F-xxx-slug/plan-review.md（プランレビュー）
 
-sg-plan-reviewer が書く。`npx spec-gen review plans` が集計して承認用の表を作る。
+`check --plan` は読むコードの推定トークン（`read_tokens`）も出し、`plan.max_read_files` / `plan.max_read_tokens` を超えると分割を勧める。
+sg-plan-reviewer が書く。`npx spec-gen review plans` が集計して承認用の表を作り、`--approve-clean` は機械チェック ok・`verdict: pass` のものだけを承認する（`plan.approval: auto`・無人実行）。
 
 ```yaml
 ---

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { findFeature, featureDirs, ITEM_KINDS, loadDeferred, loadItems, loadProject, loadRegistry, resolveTemplate, SgError } from '../lib/project.js';
 import { exclusionFor, loadInventory, loadScope, modulesFor, unitsCoveredByText } from '../lib/inventory.js';
 import { exists, readText, writeJson } from '../lib/fsutil.js';
+import { estimateTokens } from '../lib/tokens.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import { codeRoots } from './source.js';
 import { decisionIds } from './defer.js';
@@ -197,7 +198,7 @@ function planSections(body) {
 export function checkPlan(p, f) {
   const errors = [];
   const warnings = [];
-  const stats = { refs: { code: 0, src: 0, run: 0, decision: 0 }, dw: 0, entry_points: 0, read_files: 0 };
+  const stats = { refs: { code: 0, src: 0, run: 0, decision: 0 }, dw: 0, entry_points: 0, read_files: 0, read_tokens: 0 };
   if (!exists(f.plan)) return { feature: f.id, kind: 'plan', ok: false, errors: [`plan.md not found: ${p.rel(f.plan)}`], warnings, stats };
   const raw = readText(f.plan);
   const { body } = parseFrontmatter(raw);
@@ -212,7 +213,37 @@ export function checkPlan(p, f) {
   if (!stats.entry_points) warnings.push('section 2 (入口) has no `ev:code:` reference');
   const max = p.config.plan?.max_read_files ?? 20;
   if (files.size > max) warnings.push(`reading list has ${files.size} files (> ${max}) — consider splitting the feature`);
+  // what the writer must read, in tokens (a line range counts only its lines): the split guide besides the file count
+  stats.read_tokens = readingTokens(codeRoots(p), refsOf(sec['3'], 'code'));
+  const maxTokens = p.config.plan?.max_read_tokens ?? 40000;
+  if (maxTokens && stats.read_tokens > maxTokens) {
+    warnings.push(`reading list is about ${stats.read_tokens} tokens (> ${maxTokens}) — propose a split into smaller features`);
+  }
   return { feature: f.id, kind: 'plan', ok: errors.length === 0, checked_at: new Date().toISOString(), errors, warnings, stats };
+}
+
+/** Estimated tokens of the code a plan's reading list points at (ranges count their lines only; shared ranges once). */
+export function readingTokens(roots, refs) {
+  const seen = new Set();
+  let total = 0;
+  for (const ref of refs) {
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    let [file, frag] = ref.split('#');
+    let cands = roots;
+    const m = file.match(/^(SRC-\d+)\/(.*)$/);
+    if (m) {
+      cands = roots.filter((r) => r.id === m[1]);
+      file = m[2];
+    }
+    const hit = cands.map((r) => path.join(r.abs, file)).find((f) => exists(f) && fs.statSync(f).isFile());
+    if (!hit) continue;
+    let text = readText(hit);
+    const lm = frag?.match(/^L(\d+)(?:-L?(\d+))?$/);
+    if (lm) text = text.split('\n').slice(Number(lm[1]) - 1, Number(lm[2] ?? lm[1])).join('\n');
+    total += estimateTokens(text);
+  }
+  return total;
 }
 
 /** Resolve every `ev:` reference and DW id in a text (spec or plan). */
@@ -298,7 +329,7 @@ export function checkCodeRef(ref, roots, cache = new Map()) {
 
 function print(r) {
   if (r.kind === 'plan') {
-    console.log(`${r.feature} plan: ${r.ok ? 'PASS' : 'FAIL'}  entry points ${r.stats.entry_points}  read files ${r.stats.read_files}  refs code:${r.stats.refs.code} src:${r.stats.refs.src}`);
+    console.log(`${r.feature} plan: ${r.ok ? 'PASS' : 'FAIL'}  entry points ${r.stats.entry_points}  read files ${r.stats.read_files} (~${r.stats.read_tokens} tokens)  refs code:${r.stats.refs.code} src:${r.stats.refs.src}`);
     for (const e of r.errors) console.log(`  ✖ ${e}`);
     for (const w of r.warnings.slice(0, 20)) console.log(`  ⚠ ${w}`);
     return;

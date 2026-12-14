@@ -39,7 +39,7 @@ Setup
 
 Session state (used by /sg-* skills)
   status [--brief] [--json]                Phase / step / feature overview (--brief: without the step table)
-  status --plan                            Remaining planning work and where /sg-plan starts (Markdown table)
+  status --plan                            Remaining design / survey work and where /sg-plan starts (Markdown table)
   next [--json]                            Recommend the next slash command
   paths [--json]                           Resolved directories
   state set <phase>.<step> <status>        Mark an init/design/survey step (pending|in-progress|done|skipped)
@@ -116,6 +116,7 @@ Quality gates
                                            --plan checks plan.md (refs resolve, reading list size)
   review summary <F-ID|M-ID> [--json]      Aggregate reviewer verdicts (stale if spec.md changed during review)
   review plans [--json]                    Approval sheet for planned features (plan check + plan review)
+  review plans --approve-clean [--json]    Approve planned features whose check is ok and plan review passed
 
 Claude Code hook
   hook bash                                PreToolUse hook (registered by install): sends back sg-* subagent shell
