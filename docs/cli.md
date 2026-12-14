@@ -28,7 +28,7 @@ flowchart LR
 ## スキル・サブエージェントが使うコマンド
 
 ```bash
-npx spec-gen status | next [--json] | paths   # next --json の stage で /sg-plan・/sg-run が段階・モードを決める
+npx spec-gen status | next [--json] | paths   # next --json の stage で /sg-plan・/sg-run が段階・モードを決める（also: /sg-run と並行できるページ層）
 npx spec-gen status --plan                    # 計画の残りの対応と次に取り組む場所の表（/sg-plan が開始前に表示。drift・design・survey の分）
 npx spec-gen state set init.product done      # init / design / survey のステップの状態
 npx spec-gen log "引き継ぎ" --session sg-run   # セッションの終わりの引き継ぎ

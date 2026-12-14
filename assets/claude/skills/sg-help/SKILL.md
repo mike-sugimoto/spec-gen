@@ -13,7 +13,8 @@ allowed-tools: Bash(npx spec-gen *) Read
 ## Do
 
 1. Summarize the state above in {{COMM_LANG}} in ≤ 5 lines (phase, finished steps, feature counts by status, open items).
-2. Recommend exactly one command — the one under "next" — with its reason.
+2. Recommend exactly one command — the one under "next" — with its reason. If an "also" line is shown, add it in one line
+   as work that can run beside it (pages, in another session).
 3. If the user asked something else, answer from the map below; `npx spec-gen help` lists every CLI command.
 
 ## Map
@@ -21,7 +22,7 @@ allowed-tools: Bash(npx spec-gen *) Read
 | phase | command | what | human |
 |---|---|---|---|
 | sources & setup | `/sg-init` | product brief → existing documents (public / design / supplements) → source code → GitHub Pages + Astro/Starlight → templates and site structure | confirms understanding, fixes settings |
-| planning | `/sg-plan` | picks the stage from the state: code / documents changed since last time → reopen only the affected work (drift) → module designs (inventory → document-based hypothesis → partition → parallel designs + review) → feature catalog (per-lens extraction → merge → coverage review) → pages (screens / external interfaces, captures). `/clear` → `/sg-plan` between stages | approves partition, catalog, pages |
+| planning | `/sg-plan` | picks the stage from the state: code / documents changed since last time → reopen only the affected work (drift) → module designs (inventory → document-based hypothesis → partition → parallel designs + review) → feature catalog (per-lens extraction → merge → coverage review) → pages (screens / external interfaces, captures; beside `/sg-run`, never blocking it). `/clear` → `/sg-plan` between stages | approves partition, catalog, pages |
 | plan + build | `/sg-run` / `/sg-run F-xxx` | per feature: plan (when missing) → plan review → approval → writer → check → reviewers → revision loop (parallel / one feature). Enters the resolve mode when nothing is buildable | approves plans (or automatic with `plan.approval: auto`), decides when needed |
 | plan only | `/sg-run --plan [N]` | create, review and approve plans without building (approve many at once) | approves plans |
 | resolve | `/sg-run --resolve` | decide open items, conflicts, blocked features (DW from any phase) | decides |

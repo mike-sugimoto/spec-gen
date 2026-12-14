@@ -16,7 +16,8 @@ Talk to the user in {{COMM_LANG}}.
 
 ## Steps
 
-1. Confirm the scope: done specs only (default) or drafts too (`--include-drafts` in `$ARGUMENTS`).
+1. Confirm the scope: done specs only (default) or drafts too (`--include-drafts` in `$ARGUMENTS`). If pages are not
+   approved yet (`also` / `next` points to `/sg-plan survey pages…`), say the page list is incomplete; publishing may go ahead.
    Open DW items do not block publishing; tell the user they appear in the appendix 「未解決事項」.
 2. Check all specs: `npx spec-gen check --all`. List features with errors and ask whether to exclude or fix them.
 3. Sync: `npx spec-gen site sync [--include-drafts]`

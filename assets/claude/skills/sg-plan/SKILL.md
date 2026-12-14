@@ -35,15 +35,18 @@ if they ask for another stage or step, follow that.
 
 ## Pick the stage
 
-Use `$ARGUMENTS` if given, else `stage` from `next --json` above. Read **only** that stage's file.
+Use `$ARGUMENTS` if given, else `stage` from `next --json` above; when that is `build`, use `also` from `next --json`
+(pages left beside the build: `stage: survey`, `step: pages | pages_approved`). Read **only** that stage's file.
 
 | argument | `stage` | what | file |
 |---|---|---|---|
 | `drift` | `drift` | code / documents changed since the baseline → the human confirms the impact → reopen only the affected modules, features, documents and steps | `.claude/skills/sg-plan/stages/drift.md` |
 | `design [step \| run N]` | `design` | inventory → document-based feature hypothesis (outline) → module partition → human approval → module design documents (parallel build + review) | `.claude/skills/sg-plan/stages/design.md` |
-| `survey [step]` | `survey` | per-lens extraction → merge → coverage review → human approval (G2) → pages (screens / interfaces, captures) → approval (G2b) | `.claude/skills/sg-plan/stages/survey.md` |
+| `survey [step]` | `survey` | per-lens extraction → merge → coverage review → human approval (G2); then, beside `/sg-run`, pages (screens / interfaces, captures) → approval (G2b) | `.claude/skills/sg-plan/stages/survey.md` |
 
-- Any other `stage` (`init` / `build` / `publish`): nothing to plan here. Show the `next` command and reason, and stop
+- Pages (`survey pages` / `pages_approved`) never block `/sg-run`: once the catalog is approved they may run while
+  features are planned and built (another session or `spec-gen loop`).
+- Any other `stage` (`init` / `build` without `also` / `publish`): nothing to plan here. Show the `next` command and reason, and stop
   (e.g. "Features without plans exist. `/clear` → `/sg-run` plans, approves and builds them").
 - `F-xxx`, `--approve` and `--limit N` (the old plan stage) now belong to `/sg-run`: say `/sg-run F-xxx` / `/sg-run --plan`, and stop.
 
@@ -52,6 +55,7 @@ Use `$ARGUMENTS` if given, else `stage` from `next --json` above. Read **only** 
 - Steps inside a stage may continue in one session (follow the stage file's break points). Never enter the next stage
   in the same session.
 - At the end of the stage: `npx spec-gen log "..." --session sg-plan`, then tell the user "`/clear` → `/sg-plan` for the
-  next stage (<name>)" — or "`/clear` → `/sg-run`" once the survey is finished (catalog and pages approved, or pages
-  skipped; it plans each feature itself).
+  next stage (<name>)" — or "`/clear` → `/sg-run`" once the catalog is approved (it plans each feature itself). If pages
+  are still open, add that `/sg-plan` continues them beside `/sg-run` (or `npx spec-gen state set survey.pages skipped`
+  and `survey.pages_approved skipped` to go without them).
 - If the conversation grows long mid-stage, stop at a step / wave boundary with a log line; `/clear` → `/sg-plan` resumes.

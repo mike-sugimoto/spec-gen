@@ -1,4 +1,4 @@
-import { loadProject, loadState, loadCatalog, loadDeferred, loadRegistry, PHASES } from '../lib/project.js';
+import { isSideStep, loadProject, loadState, loadCatalog, loadDeferred, loadRegistry, PHASES } from '../lib/project.js';
 import { allFeatures, FEATURE_STATUSES } from '../lib/features.js';
 import { exists } from '../lib/fsutil.js';
 import { codeRoots, sourcePath } from './source.js';
@@ -139,7 +139,7 @@ const STEP_LABEL = {
  * /sg-plan shows it and waits for the human before starting.
  */
 export function planTable(s) {
-  const n = recommend(s);
+  const n = planTarget(s) ?? {};
   const here = n.stage;
   const rows = [];
   const add = (stage, name, items, current) => {
@@ -169,6 +169,41 @@ export function planTable(s) {
  * /sg-plan covers drift → design → survey; /sg-run covers per-feature plans, build and judgement.
  */
 export function recommend(s) {
+  const n = route(s);
+  // pages run beside the build: point to them next to /sg-run instead of blocking it
+  if (n.stage === 'build') {
+    const side = sidePending(s, true);
+    if (side) n.also = side;
+  }
+  return n;
+}
+
+/** Where /sg-plan works: the recommended planning stage, else pages beside the build, else nothing. */
+export function planTarget(s) {
+  const n = recommend(s);
+  if (['drift', 'design', 'survey'].includes(n.stage)) return n;
+  return n.also ?? null;
+}
+
+/** The first open side step (survey pages), once the catalog is approved; null when none. */
+function sidePending(s, besideBuild) {
+  const steps = s.steps.survey ?? {};
+  if (!['done', 'skipped'].includes(steps.catalog_approved)) return null;
+  const step = PHASES.survey.find((k) => isSideStep('survey', k) && !['done', 'skipped'].includes(steps[k]));
+  if (!step) return null;
+  return {
+    command: '/sg-plan',
+    args: `survey ${step}`,
+    reason: besideBuild
+      ? `ページ層（${STEP_LABEL.survey[step]}）が残っています。機能仕様の生成と並行して進められます（使わないなら skipped）`
+      : `生成できる機能はありません。残っているページ層（${STEP_LABEL.survey[step]}）を進めます（使わないなら skipped）`,
+    phase: 'survey',
+    stage: 'survey',
+    step,
+  };
+}
+
+function route(s) {
   for (const phase of ['init', 'design', 'survey']) {
     // once init is done, code that moved since the last analysis comes first: reopen only what it affects
     if (phase === 'design' && (s.drift?.changed || s.drift?.docs_changed)) {
@@ -186,7 +221,8 @@ export function recommend(s) {
       return { command: '/sg-plan', reason: `詳細設計書が未完了のモジュールがあります（approved ${m.approved}, 作業中 ${m.drafting + m.reviewing + m.revising}）`, phase: 'design', stage: 'design', step: 'run' };
     }
     const steps = s.steps[phase] ?? {};
-    const pending = PHASES[phase].find((k) => !['done', 'skipped'].includes(steps[k]));
+    // side steps (pages) never block what comes after them
+    const pending = PHASES[phase].find((k) => !isSideStep(phase, k) && !['done', 'skipped'].includes(steps[k]));
     if (pending) {
       return {
         command: phase === 'init' ? '/sg-init' : '/sg-plan',
@@ -207,6 +243,9 @@ export function recommend(s) {
     const what = [f.identified && `プラン未作成 ${f.identified} 件`, f.planned && `承認待ちのプラン ${f.planned} 件`].filter(Boolean).join('、');
     return { command: '/sg-run', reason: `${what}。プランの作成・承認から始め、続けて生成します`, phase: 'build', stage: 'build' };
   }
+  // nothing to build: the pages left beside the build come before decisions and publishing
+  const side = sidePending(s, false);
+  if (side) return side;
   if (f['needs-info'] || f.blocked || s.deferredOpen) {
     return { command: '/sg-run', args: '--resolve', reason: `人の判断待ち: needs-info ${f['needs-info']}, blocked ${f.blocked}, deferred(open) ${s.deferredOpen}`, phase: 'build', stage: 'build' };
   }
@@ -240,5 +279,6 @@ function printStatus(s, brief) {
   }
   const n = recommend(s);
   lines.push(`  next     ${n.command}${n.args ? ` ${n.args}` : ''} — ${n.reason}`);
+  if (n.also) lines.push(`  also     ${n.also.command} ${n.also.args} — ${n.also.reason}`);
   console.log(lines.join('\n'));
 }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { loadProject, SgError } from '../lib/project.js';
+import { isSideStep, loadProject, SgError } from '../lib/project.js';
 import { ensureDir, exists, nowIso } from '../lib/fsutil.js';
 import { allFeatures, readyFeatures } from '../lib/features.js';
 import { recommend, summarize } from './status.js';
@@ -13,7 +13,8 @@ import { run as stateRun } from './state.js';
 // Headless runner: launch `claude -p "/sg-run N --headless" --output-format json` in a fresh session,
 // again and again, while there is something to build. Before every run:
 //   - stop when work that must come first is pending (init / drift / design / survey in `next`):
-//     building on stale code, documents or catalog would only be redone later;
+//     building on stale code, documents or catalog would only be redone later (pages are not such work: they run
+//     beside the build once the catalog is approved);
 //   - otherwise continue while a feature can be built: approved with its dependencies met, or in progress
 //     and not touched by another session within build.lease_minutes, or without a plan yet (a headless run makes
 //     the plan and approves it automatically when the check and the plan review are clean). Plans that need a
@@ -53,7 +54,8 @@ export async function run(_cmd, { flags }) {
     for (;;) {
       const n = recommend(summarize(p));
       const next = `${n.command}${n.args ? ` ${n.args}` : ''} (${n.reason})`;
-      if (FIRST.includes(n.stage)) {
+      // pages (a side step) never stop the loop by themselves; it stops below when nothing is left to build
+      if (FIRST.includes(n.stage) && !isSideStep(n.phase, n.step)) {
         stop = `human work comes first — next: ${next}`;
         break;
       }

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { loadProject, loadRegistry, loadState, PHASES, PHASE_ORDER, STEP_STATUSES, SgError } from '../lib/project.js';
+import { isSideStep, loadProject, loadRegistry, loadState, PHASES, PHASE_ORDER, STEP_STATUSES, SgError } from '../lib/project.js';
 import { ensureDir, nowIso, withLock, writeYaml } from '../lib/fsutil.js';
 import path from 'node:path';
 
@@ -31,8 +31,9 @@ export async function run(cmd, { positionals, flags }) {
       if (`${phase}.${step}` === 'survey.catalog_approved' && b === 'done') fs.rmSync(path.join(p.ws, 'survey', 'drift.md'), { force: true });
       state.history.push({ at: nowIso(), set: `${phase}.${step}`, to: b, ...(flags.note ? { note: flags.note } : {}) });
       // auto-advance: when every step of the current phase is closed, move to the next phase
+      // (side steps such as survey pages run beside the build and do not hold the phase)
       const cur = state.phase;
-      const closed = (ph) => PHASES[ph].every((s) => ['done', 'skipped'].includes(state.steps[ph]?.[s]));
+      const closed = (ph) => PHASES[ph].every((s) => isSideStep(ph, s) || ['done', 'skipped'].includes(state.steps[ph]?.[s]));
       if (PHASES[cur]?.length && closed(cur)) {
         state.phase = PHASE_ORDER[PHASE_ORDER.indexOf(cur) + 1] ?? cur;
         state.history.push({ at: nowIso(), phase: state.phase });

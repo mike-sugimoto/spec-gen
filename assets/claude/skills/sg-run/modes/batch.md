@@ -20,6 +20,8 @@ Each wave starts with **Stage 0 — plans**, then runs "Waves" in `.spec-gen/pip
 - If Stage 0 and Waves 1 find nothing to do: when started with no arguments and human decisions are pending
   (needs-info / blocked features or open DW items in the status above), Read `.claude/skills/sg-run/modes/resolve.md`
   and continue there. Otherwise show `npx spec-gen next` and stop.
+- At the end, if `npx spec-gen next --json` has `also` (pages left), mention it in one line: `/sg-plan` continues them
+  in another session. Headless: do not mention it.
 - Report table per wave: | ID | feature | result | iteration | 確定/推定/不明 | open DW |
 - Add a line with the Stage 0 result: planned / approved / waiting for a human.
 - Log: `npx spec-gen log "sg-run wave: done=.. blocked=.. needs-info=.." --session sg-run`

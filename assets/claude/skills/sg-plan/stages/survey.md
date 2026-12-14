@@ -64,12 +64,21 @@ Keep existing feature IDs; new features get new IDs. In Step 4 show only added /
 3. Add accepted exclusions to scope.yaml and confirm `npx spec-gen coverage --gate catalog` passes
    (to proceed without passing, confirm the rest is recorded as DW and get the user's consent).
 4. On approval: `npx spec-gen feature scaffold` (feature folders and plan.md) → `npx spec-gen state set survey.catalog_approved done`
+5. **Break point.** From here `/sg-run` can plan and build features. Pages (Steps 5–6) run **beside** it and never block it.
+   Ask whether to continue with pages now in this session, or stop here (`/clear` → `/sg-run`; pages later with `/sg-plan`,
+   possibly in a second session while `/sg-run` or `spec-gen loop` builds).
 
 ## Step 5: pages — screens / external interfaces above the features
 
 The specification starts from **pages** (one main screen, or one API / command group when there is no UI); each page links to the
 features behind it and shows screenshots. Break point: this step may continue into Step 6 in the same session.
-`npx spec-gen state set survey.pages in-progress`
+Pages need only the approved catalog, not the feature specs: they run beside `/sg-run` (features may be in any status).
+
+0. **Decide how** (ask before any work; skip the question when `$ARGUMENTS` named this step and the answer is already known):
+   - Use the page layer? No → `npx spec-gen state set survey.pages skipped` and `npx spec-gen state set survey.pages_approved skipped`; stop.
+   - Screen pages: is a **test environment** available (URL, how to start it, login)? If not: screenshots placed by hand,
+     or without screenshots (`capture.require_screenshots: false`, said at approval). Products without UI need no environment.
+   Then `npx spec-gen state set survey.pages in-progress`.
 
 1. **Map**: launch `sg-page-mapper` → `{{WS}}/survey/pages.yaml` (+ `pages-notes.md`). Loop `npx spec-gen page check` (fix with the mapper;
    at most 2 rounds, then record the rest as DW or exclusion proposals). Then `npx spec-gen page scaffold`.
@@ -98,5 +107,6 @@ features behind it and shows screenshots. Break point: this step may continue in
 
 ## Done
 
-`npx spec-gen log "sg-plan survey done: features=N, deferred(open)=M" --session sg-plan`, then tell the user:
+`npx spec-gen log "sg-plan survey done: features=N, pages=P|open|skipped, deferred(open)=M" --session sg-plan`, then tell the user:
 `/clear` → `/sg-run` creates per-feature plans (in parallel, reviewed, then approved) and builds the specs.
+If pages are still open: `/sg-plan` continues them, beside `/sg-run` (`npx spec-gen next` shows them under `also`).

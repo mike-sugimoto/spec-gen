@@ -143,6 +143,12 @@ export const PHASES = {
   publish: [],
 };
 export const PHASE_ORDER = Object.keys(PHASES);
+/**
+ * Steps that run beside the feature build instead of before it: once the catalog is approved, pages (screens /
+ * external interfaces, captures) need a test environment and must never hold up /sg-run or `spec-gen loop`.
+ */
+export const SIDE_STEPS = { survey: ['pages', 'pages_approved'] };
+export const isSideStep = (phase, step) => SIDE_STEPS[phase]?.includes(step) ?? false;
 export const STEP_STATUSES = ['pending', 'in-progress', 'done', 'skipped'];
 
 export function defaultState() {

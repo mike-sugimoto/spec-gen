@@ -1146,6 +1146,46 @@ test('planTable lists remaining planning work and marks where /sg-plan starts', 
   const survey = all({ extract: 1, merge: 1, coverage_review: 1, catalog_approved: 1, pages: 1, pages_approved: 1 });
   const planned = { ...base, steps: { init: done, design: all(design), survey }, scaffolded: 3, features: { ...features, identified: 1, planned: 2 } };
   assert.equal(planTable(planned), '/sg-plan の残り作業はありません。');
+
+  // pages left beside the build: /sg-plan starts there, marked with ◀
+  const besideBuild = { ...planned, steps: { ...planned.steps, survey: { ...survey, pages: 'pending', pages_approved: 'pending' } } };
+  assert.match(planTable(besideBuild), /\| 機能一覧 \| ページ整理 → ページの承認 \| ◀ ページ整理 \|/);
+});
+
+test('pages never block /sg-run or the loop: next shows them as also, and as the main step once nothing is buildable', () => {
+  const st = (keys, v = 'done') => Object.fromEntries(keys.map((k) => [k, v]));
+  const steps = {
+    init: st(['product', 'documents', 'code', 'site', 'templates']),
+    design: st(['inventory', 'outline', 'modules', 'modules_approved']),
+    survey: { ...st(['extract', 'merge', 'coverage_review', 'catalog_approved']), pages: 'pending', pages_approved: 'pending' },
+  };
+  const base = { steps, modules: {}, scaffolded: 2, stuck: [], deferredOpen: 1, features: { identified: 2 } };
+
+  let n = recommend(base);
+  assert.deepEqual([n.command, n.stage], ['/sg-run', 'build'], 'unplanned features are built while pages are open');
+  assert.deepEqual([n.also.command, n.also.args, n.also.step], ['/sg-plan', 'survey pages', 'pages']);
+
+  n = recommend({ ...base, features: { done: 2 } });
+  assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'survey', 'pages'], 'nothing to build: pages before --resolve and publish');
+  n = recommend({ ...base, steps: { ...steps, survey: { ...steps.survey, pages: 'done' } }, features: { approved: 1 } });
+  assert.equal(n.also.step, 'pages_approved');
+
+  // the catalog itself still blocks: pages are only beside the build once it is approved
+  n = recommend({ ...base, steps: { ...steps, survey: { ...steps.survey, catalog_approved: 'pending' } } });
+  assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'survey', 'catalog_approved']);
+  assert.equal(n.also, undefined);
+
+  // skipped pages: no also, straight to /sg-run
+  n = recommend({ ...base, steps: { ...steps, survey: { ...steps.survey, pages: 'skipped', pages_approved: 'skipped' } } });
+  assert.equal(n.also, undefined);
+
+  // approving the catalog advances the phase to build even though pages are open
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-side-'));
+  sg(root, 'install', '--yes', '--name', 'T');
+  for (const [ph, keys] of Object.entries({ init: Object.keys(steps.init), design: Object.keys(steps.design), survey: ['extract', 'merge', 'coverage_review', 'catalog_approved'] })) {
+    for (const k of keys) sg(root, 'state', 'set', `${ph}.${k}`, ph === 'design' ? 'skipped' : 'done', ...(ph === 'design' ? ['--force'] : []));
+  }
+  assert.equal(JSON.parse(sg(root, 'state', 'get')).phase, 'build');
 });
 
 test('plan approval: review plans --approve-clean approves only clean plans; config plan.approval defaults to manual', () => {
