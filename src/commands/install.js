@@ -37,7 +37,9 @@ export async function run(_cmd, { flags }) {
   const pkg = readJson(path.join(PKG_ROOT, 'package.json'));
   const prevConfig = readYaml(path.join(installDir, 'config.yaml'), {});
   const isUpdate = Object.keys(prevConfig).length > 0;
-  let config = deepMerge(DEFAULT_CONFIG, prevConfig);
+  // config.yaml is installer-owned: keep only what the install interview chose, so a new version's defaults reach
+  // existing workspaces (an older version wrote every default there). Overrides live in .spec-gen/custom/config.yaml.
+  let config = deepMerge(DEFAULT_CONFIG, interviewAnswers(prevConfig));
   config.version = pkg.version;
 
   if (!flags.yes && process.stdin.isTTY) {
@@ -168,6 +170,21 @@ function render(file, vars) {
   const raw = fs.readFileSync(file);
   if (!TEXT_EXT.test(file)) return raw.toString('utf8');
   return raw.toString('utf8').replace(/\{\{(WS|SITE|DOC_LANG|COMM_LANG|PROJECT|VERSION)\}\}/g, (_, k) => vars[k]);
+}
+
+/** The values the install interview sets (and paths / permissions given as flags), taken from a previous config.yaml. */
+export function interviewAnswers(prev) {
+  const out = {};
+  const keep = (keys) => {
+    let v = prev;
+    for (const k of keys) v = v?.[k];
+    if (v === undefined) return;
+    let o = out;
+    for (const k of keys.slice(0, -1)) o = o[k] ??= {};
+    o[keys.at(-1)] = v;
+  };
+  for (const k of [['project', 'name'], ['communication_language'], ['document_language'], ['paths', 'workspace'], ['paths', 'site'], ['permissions', 'level'], ['build', 'parallel']]) keep(k);
+  return out;
 }
 
 async function interview(config, isUpdate) {

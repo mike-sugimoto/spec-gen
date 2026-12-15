@@ -9,7 +9,7 @@
 
 <!-- The sg-planner subagent fills the sections below. The plan is approved
      (`spec-gen feature status {{feature.id}} approved`) before any spec is written: by a human, or automatically
-     when `plan.approval: auto` / headless and the plan is clean (check ok, plan review pass, within the reading budget). -->
+     when the plan is clean (check ok, plan review pass or not needed, within the reading budget) and `plan.approval` is auto (default). -->
 
 ## 1. スコープ
 

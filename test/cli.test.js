@@ -1280,12 +1280,28 @@ test('pages never block /sg-run or the loop: next shows them as also, and as the
   assert.equal(JSON.parse(sg(root, 'state', 'get')).phase, 'build');
 });
 
-test('plan approval: review plans --approve-clean approves only clean plans; config plan.approval defaults to manual', () => {
-  const root = buildFixture(2);
-  for (const id of ['F-001', 'F-002']) sg(root, 'feature', 'status', id, 'planned');
+test('plan approval: auto by default; small clean plans need no plan review; the rest wait for a human', () => {
+  assert.equal(DEFAULT_CONFIG.plan.approval, 'auto');
+  assert.equal(DEFAULT_CONFIG.plan.review, 'auto');
+  const root = buildFixture(3);
+  for (const id of ['F-001', 'F-002', 'F-003']) sg(root, 'feature', 'status', id, 'planned');
+  const plan = (id) => path.join(root, 'sg-workspace', 'features', fs.readdirSync(path.join(root, 'sg-workspace', 'features')).find((d) => d.startsWith(id)), 'plan.md');
+  const fill = (id, extra = '') =>
+    fs.writeFileSync(plan(id), fs.readFileSync(plan(id), 'utf8').replace('- `ev:code:...`', '- `ev:code:cancel.py#L1-L4` 本体').replace('- `ev:src:SRC-xxx#...`', '- なし') + extra);
+  fill('F-001'); // small: one file, no module → no review needed
+  fill('F-002', '\n関連: M-001, M-002\n'); // two modules → needs a plan review
+  // F-003 stays a template (check fails)
+  const rows = JSON.parse(sg(root, 'review', 'plans', '--json'));
+  assert.deepEqual(rows.map((r) => [r.id, r.review_needed]), [['F-001', false], ['F-002', true], ['F-003', true]]);
   const out = JSON.parse(sg(root, 'review', 'plans', '--approve-clean', '--json'));
-  assert.deepEqual(out.approved, [], 'empty plans and no plan review → left for a human');
-  assert.deepEqual(out.left.map((l) => l.id), ['F-001', 'F-002']);
+  assert.deepEqual(out.approved, ['F-001']);
+  assert.deepEqual(out.left.map((l) => l.id), ['F-002', 'F-003'], 'plan review missing / check errors → a human');
+  assert.match(sg(root, 'review', 'plans', '--sheet'), /\| F-002 F2 \|[\s\S]*なし（未実施）/);
+
+  // plan.review: true reviews every plan
+  fs.writeFileSync(path.join(root, '.spec-gen', 'custom', 'config.yaml'), 'plan:\n  review: true\n');
+  sg(root, 'feature', 'status', 'F-001', 'planned');
+  assert.equal(JSON.parse(sg(root, 'review', 'plans', '--json')).find((r) => r.id === 'F-001').review_needed, true);
 });
 
 test('check --plan estimates the reading list in tokens; over budget is OVERSIZE and never auto-approved', () => {
@@ -1355,4 +1371,21 @@ test('catalog: large extracts are merged in shards; document rows follow their e
   assert.match(JSON.parse(sg(root, 'catalog', 'plan', '--json')).reason, /incrementally/);
   sg(root, 'feature', 'scaffold');
   assert.match(sgRaw(root, 'catalog', 'merge').stderr, /already scaffolded/);
+});
+
+test('install update: config.yaml keeps only the interview answers, so new defaults reach old workspaces', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-upd-'));
+  sg(root, 'install', '--yes', '--dir', root, '--name', 'Old');
+  const cfg = path.join(root, '.spec-gen', 'config.yaml');
+  // An older version wrote every default here, including the old manual approval.
+  fs.writeFileSync(cfg, 'project:\n  name: Old\ncommunication_language: en\ndocument_language: en\npaths:\n  workspace: ws2\n  site: site\npermissions:\n  level: minimal\nbuild:\n  parallel: 2\nplan:\n  approval: manual\n');
+  sg(root, 'install', '--yes', '--dir', root);
+  const text = fs.readFileSync(cfg, 'utf8');
+  assert.match(text, /approval: auto/);
+  assert.doesNotMatch(text, /approval: manual/);
+  assert.match(text, /name: Old/);
+  assert.match(text, /workspace: ws2/);
+  assert.match(text, /level: minimal/);
+  assert.match(text, /parallel: 2/);
+  assert.match(text, /communication_language: en/);
 });

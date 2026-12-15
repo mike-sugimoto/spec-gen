@@ -49,8 +49,12 @@ export const DEFAULT_CONFIG = {
     disable: [], // ids of built-in patterns to turn off
   },
   plan: {
-    review: true, // run sg-plan-reviewer on each plan before approval
-    approval: 'manual', // manual: a human approves plans in /sg-run; auto: clean plans (check ok, review pass) are approved automatically. Headless runs are always auto
+    // sg-plan-reviewer before approval: auto = skip it for small clean plans (check ok, at most one module, reading
+    // list within half the budget, not reopened by drift); true = every plan; false = never
+    review: 'auto',
+    // auto: clean plans (check ok, within budget, plan review pass or not needed) are approved automatically and only
+    // the rest (concerns, OVERSIZE) go to a human; manual: a human approves every plan. Headless runs are always auto
+    approval: 'auto',
     max_read_files: 20,
     max_read_tokens: 40000, // estimated tokens of the code a plan's reading list points at (0 = no limit); over it, split the feature
   },

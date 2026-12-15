@@ -64,7 +64,7 @@ flowchart TB
 |---|---|---|---|
 | `/sg-init` | 原本・セットアップ（product → documents → code → site → templates） | 対話・理解の確認・設定の記録（サイト・テンプレート） | sg-source-reader（並列。テンプレート変換にも使う）, sg-code-mapper |
 | `/sg-plan` | 計画（drift → design → survey） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ design: sg-module-partitioner, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列）, sg-page-mapper, sg-page-writer（ページごとに並列）, sg-page-reviewer |
-| `/sg-run` | プラン・生成・判断（一括 / `F-xxx` / `--plan` / `--review` / `--resolve`。`--headless` は `spec-gen loop` 用） | ウェーブ単位のオーケストレーション。プランが無い機能は先にプラン作成・承認（`plan.approval` が `auto` か無人ならクリーンなプランは自動承認）（`F-xxx` で 1 機能ずつ、`--review` で再レビュー）。生成対象がないとき／`--resolve` で判断材料の提示・記録。端末の `spec-gen loop` が無人で繰り返し起動できる | sg-planner / sg-plan-reviewer（並列）, sg-spec-writer（N 並列）, sg-reviewer-*（N×3 並列） |
+| `/sg-run` | プラン・生成・判断（一括 / `F-xxx` / `--plan` / `--review` / `--resolve`。`--headless` は `spec-gen loop` 用） | ウェーブ単位のオーケストレーション。プランが無い機能は先にプラン作成・承認（既定の `plan.approval: auto` と無人ではクリーンなプランを自動承認し、残りだけ人が承認）（`F-xxx` で 1 機能ずつ、`--review` で再レビュー）。生成対象がないとき／`--resolve` で判断材料の提示・記録。端末の `spec-gen loop` が無人で繰り返し起動できる | sg-planner / sg-plan-reviewer（並列）, sg-spec-writer（N 並列）, sg-reviewer-*（N×3 並列） |
 | `/sg-publish` | 公開（終わったら次のサイクルは `/sg-plan`） | 同期・ビルド確認 | — |
 | `/sg-help` | — | 現在地の説明 | — |
 
@@ -98,7 +98,7 @@ CLI は `mkdir` ベースのロックで直列化するので、並列実行し�
 stateDiagram-v2
     [*] --> identified: feature scaffold
     identified --> planned: sg-planner（check --plan → sg-plan-reviewer）
-    planned --> approved: 人（G3）／plan.approval: auto なら自動
+    planned --> approved: クリーンなら自動（auto）／人（G3）
     approved --> drafting: feature claim（ロック内で選定）
     drafting --> reviewing: check OK（iteration+1）
     reviewing --> done: 全レビュアー pass かつ spec.md 不変

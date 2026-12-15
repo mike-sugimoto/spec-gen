@@ -5,9 +5,8 @@ one context window. This file is read by batch mode (as Stage 0 of a wave), by s
 
 First run `npx spec-gen feature list` to see feature states.
 
-**Approval mode** (decide once):
-- **auto** when started with `--headless` or when `plan.approval` is `auto` in `.spec-gen/config.yaml`;
-- **manual** otherwise (default): a human approves in step B.
+**Approval mode** (decide once): **auto** (default `plan.approval`, and always with `--headless`): clean plans are
+approved by the CLI and a human sees only the rest; **manual** (`plan.approval: manual`): a human approves every plan.
 
 The caller gives the target: a feature ID, or a limit L (batch: `N − features already approved and buildable`;
 `--plan [N]`: N, default `build.parallel` × 2). L ≤ 0 → skip A and go to B for plans already waiting.
@@ -21,9 +20,10 @@ The caller gives the target: a feature ID, or a limit L (batch: `N − features 
    - `{{WS}}/sources/code-map.md` and the related digest paths
 3. Each planner fills plan.md, gets `npx spec-gen check <ID> --plan` to 0 errors, sets `planned`, and returns ≤ 5 lines
    (or sets `needs-info` and records the reason with `defer add`).
-4. **Plan review (parallel)**: if `plan.review` is true (default), launch one `sg-plan-reviewer` subagent per planned
-   feature **in a single message** (separate context; never pass the planner's summary). Give: feature ID, plan.md path,
-   output `features/<ID>-*/plan-review.md`.
+4. **Plan review (parallel)**: `npx spec-gen review plans --json`; launch one `sg-plan-reviewer` subagent per planned
+   feature with `review_needed: true` and `review: missing` **in a single message** (separate context; never pass the
+   planner's summary). Give: feature ID, plan.md path, output `features/<ID>-*/plan-review.md`. Small clean plans
+   (check ok, at most one module, half the reading budget, not reopened by drift) need none (`plan.review: auto`).
 5. `npx spec-gen review plans`. For `review: concerns`: `feature status <ID> identified`, relaunch `sg-planner` with the
    plan-review.md path, then review again. **One round only**; what remains is decided in B.
 
@@ -34,9 +34,10 @@ check, files to read, entry points and the review verdict.
 
 ### auto
 
-`npx spec-gen review plans --approve-clean` approves the clean ones (check ok, reading list within budget, plan review pass) and lists the rest (an `oversize` plan is never approved automatically).
-Leave the rest `planned` (a human decides in manual approval, in `/sg-run` without `--headless`); show them in the report.
-Headless: never ask; do not mention them more than once in the report.
+`npx spec-gen review plans --approve-clean` approves the clean ones (check ok, reading list within budget, plan review
+pass or not needed) and lists the rest (`concerns`, `OVERSIZE`, check errors are never approved automatically).
+- **Headless**: leave the rest `planned`; never ask; mention them once in the report.
+- **Interactive**: if any are left, run "manual" below for them only (the sheet now lists just those). Nothing left → go on.
 
 ### manual
 
@@ -44,7 +45,7 @@ Headless: never ask; do not mention them more than once in the report.
    per feature — scope / entry points and reading size / issues and risks / questions for the human / major review
    findings, with flags `コード変更` and `OVERSIZE` — at most 10 rows (one session's worth; the rest waits for the next
    `/sg-run`). Do not read plan.md, code or digests to build it; open one plan only when the user asks about it.
-   - Features with `check` errors or `review: missing` are not candidates; redo A for them first.
+   - Features with `check` errors, or a review that is needed but missing, are not candidates; redo A for them first.
    - **Returned from approved to planned by drift** (folder has `drift.md`; the sheet shows 「コード変更」). If
      `npx spec-gen check <ID> --plan` fails (removed files, ranges out of bounds), set `identified` and have `sg-planner`
      fix it with `drift.md` (A).

@@ -16,7 +16,7 @@
 ## 設定
 
 `.spec-gen/custom/config.yaml` に書いたキーが `.spec-gen/config.yaml` を上書きします。
-`.spec-gen/config.yaml` はインストーラーが持つファイルで、install の対話の回答（製品名・言語・フォルダ名・並列数）が入ります。変えるときは install を再実行するか、custom 側に書きます。
+`.spec-gen/config.yaml` はインストーラーが持つファイルで、install の対話の回答（製品名・言語・フォルダ名・権限レベル・並列数）だけが入ります。それ以外のキーは更新のたびに捨てられ、新しい版の既定値が効きます（旧版が書いた `plan.approval: manual` なども消えます）。既定と違う値を使い続けたいときは custom 側に書きます。
 
 ```yaml
 project:
@@ -37,8 +37,8 @@ inventory:
     - { id: acme-screen, kind: screen, files: "\\.xml$", pattern: "<screen\\s+id=\"([^\"]+)\"", name_group: 1 }
   disable: [react-router]     # 誤検出の多い組み込みパターンを止める（id は inventory.md の「パターン」列）
 plan:
-  review: true                # 承認の前に sg-plan-reviewer でプランをレビューする
-  approval: manual            # manual: /sg-run で人が承認 / auto: 機械チェック 0 エラー・プランレビュー pass のプランは自動承認（無人実行は常に auto）
+  review: auto                # 承認前の sg-plan-reviewer。auto: 小さくクリーンなプラン（1 モジュール以下・読む量が目安の半分以下）は省く / true: 全件 / false: 無し
+  approval: auto              # auto: 機械チェック 0 エラー・プランレビュー pass（または不要）のプランは自動承認し、残りだけ人が見る / manual: すべて人が承認（無人実行は常に auto）
   max_read_files: 20          # 「読むべきコード」がこれを超えたら check --plan が分割を勧める
   max_read_tokens: 40000      # 読むコードの推定トークン（行範囲はその行だけ数える。±30%。0 で無効）。超えると分割を提案し、自動承認の対象外
 sources:

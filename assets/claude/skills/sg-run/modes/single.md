@@ -3,7 +3,7 @@
 1. `npx spec-gen feature show <ID>`; pick the start from the pipeline's Resume table.
    - drafting / reviewing / revising and `npx spec-gen feature ready --for resume` says `active: true` → ask whether another session is working on it
    - identified / planned → Read `.claude/skills/sg-run/modes/plan.md` and run it for this feature (create the plan if
-     missing, review it, approve it — in manual mode show the plan summary and ask), then continue below. Not approved → stop.
+     missing, review it, approve it — when it is not approved automatically, show its sheet row and ask), then continue below. Not approved → stop.
    - done → "Re-review it?" If yes: Read `.claude/skills/sg-run/modes/review.md`
    - blocked / needs-info → explain, ask "Decide it now?" If yes: Read `.claude/skills/sg-run/modes/resolve.md` (target: this feature)
 2. Run pipeline Steps 1–4. **Report each step in 2–3 lines.** On `changes-requested`, show the summary of findings

@@ -58,6 +58,8 @@ export function summarizeReviews(p, f) {
  * check and the plan reviewer's verdict (features/F-xxx/plan-review.md frontmatter).
  */
 function planRows(p, status = 'planned') {
+  const maxFiles = p.config.plan?.max_read_files ?? 20;
+  const maxTokens = p.config.plan?.max_read_tokens ?? 40000;
   return allFeatures(p)
     .filter((f) => f.status === status)
     .map((feat) => {
@@ -65,13 +67,20 @@ function planRows(p, status = 'planned') {
       const c = checkPlan(p, f);
       const file = path.join(f.dir, 'plan-review.md');
       const r = fs.existsSync(file) ? parseFrontmatter(readText(file)).data : null;
+      const oversize = c.stats.read_files > maxFiles || (!!maxTokens && c.stats.read_tokens > maxTokens);
+      // small and clean: one module at most, half the reading budget, not reopened by drift — no plan review needed
+      const modules = new Set([...(feat.modules ?? []), ...(readText(f.plan).match(/\bM-\d{3,}\b/g) ?? [])]);
+      const small = c.ok && modules.size <= 1 && c.stats.read_files <= maxFiles / 2 &&
+        (!maxTokens || c.stats.read_tokens <= maxTokens / 2) && !fs.existsSync(path.join(f.dir, 'drift.md'));
+      const mode = p.config.plan?.review ?? 'auto';
       return {
         id: feat.id,
         title: feat.title,
         check: c.ok ? 'ok' : `${c.errors.length} error(s)`,
         read_files: c.stats.read_files,
         read_tokens: c.stats.read_tokens,
-        oversize: c.stats.read_files > (p.config.plan?.max_read_files ?? 20) || (!!(p.config.plan?.max_read_tokens ?? 40000) && c.stats.read_tokens > (p.config.plan?.max_read_tokens ?? 40000)),
+        oversize,
+        review_needed: mode === true || (mode === 'auto' && !small),
         entry_points: c.stats.entry_points,
         review: r ? (r.verdict ?? 'unknown') : 'missing',
         findings: r?.findings ?? {},
@@ -102,17 +111,17 @@ function plans(p, flags) {
  * plan.review is off). The rest stay `planned` for a human.
  */
 async function approveClean(p, flags) {
-  const needReview = p.config.plan?.review !== false;
   const approved = [];
   const left = [];
   for (const r of planRows(p)) {
-    const clean = r.check === 'ok' && !r.oversize && (r.review === 'pass' || (!needReview && r.review === 'missing'));
+    const clean = r.check === 'ok' && !r.oversize && (r.review === 'pass' || (!r.review_needed && r.review === 'missing'));
     if (!clean) {
       left.push({ id: r.id, title: r.title, check: r.check, review: r.review, oversize: r.oversize });
       continue;
     }
     const f = findFeature(p, r.id);
-    await withLock(path.join(p.locks, 'claim'), () => setFeatureStatus(p, f, 'approved', { note: 'approved automatically (check ok, plan review pass)' }));
+    const why = r.review === 'pass' ? 'plan review pass' : 'small plan, no review needed';
+    await withLock(path.join(p.locks, 'claim'), () => setFeatureStatus(p, f, 'approved', { note: `approved automatically (check ok, ${why})` }));
     approved.push(r.id);
   }
   if (flags.json) console.log(JSON.stringify({ approved, left }, null, 2));
@@ -124,7 +133,8 @@ async function approveClean(p, flags) {
 }
 
 /**
- * Human approval sheet (plan.approval: manual): one Markdown row per planned feature, made from plan.md sections
+ * Human approval sheet (plans a human must look at: all of them with plan.approval: manual, the rest after
+ * `--approve-clean` with auto): one Markdown row per planned feature, made from plan.md sections
  * 1 (scope), 6 (issues), 8 (questions) and the critical / major findings of plan-review.md — so the orchestrator
  * shows it as is instead of reading every plan. At most `--limit` rows (default 10: one session's worth).
  */
@@ -144,7 +154,7 @@ function sheet(p, flags) {
       r.oversize && 'OVERSIZE（分割を提案）',
       fs.existsSync(path.join(f.dir, 'drift.md')) && 'コード変更',
     ].filter(Boolean);
-    const review = r.review === 'missing' ? 'なし' : `${r.review}（critical ${r.findings.critical ?? 0} / major ${r.findings.major ?? 0}）`;
+    const review = r.review !== 'missing' ? `${r.review}（critical ${r.findings.critical ?? 0} / major ${r.findings.major ?? 0}）` : r.review_needed ? 'なし（未実施）' : '不要（小さいプラン）';
     out.push(
       `| ${i + 1} | ${cell([`${r.id} ${r.title}`])} | ${cell(flagsCol.length ? flagsCol : ['ok'])} | ${cell(items(sec['1']))} | ` +
         `${cell([`入口 ${r.entry_points}`, `${r.read_files} ファイル（${fmtTokens(r.read_tokens)} トークン）`])} | ` +

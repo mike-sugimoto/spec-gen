@@ -64,6 +64,7 @@ export function allFeatures(p, kind = 'feature') {
       r.category = c.category;
       r.priority = c.priority ?? r.priority;
       r.depends_on = c.depends_on ?? r.depends_on;
+      r.modules = c.modules ?? [];
     }
     return r;
   });

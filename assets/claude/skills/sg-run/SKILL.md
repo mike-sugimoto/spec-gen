@@ -29,7 +29,8 @@ Talk to the user in {{COMM_LANG}}.
 - With no arguments, batch mode switches to resolve mode when nothing is buildable but human decisions are pending
   (batch.md says when). A number, `--waves` or `--headless` never enters resolve mode.
 - A feature without a plan (`identified`) or with a plan waiting for approval (`planned`) is handled inside modes A and B:
-  they Read `modes/plan.md` first (Stage 0), then build. Plans are approved by a human unless `plan.approval: auto` or `--headless`.
+  they Read `modes/plan.md` first (Stage 0), then build. Clean plans are approved automatically (`plan.approval: auto`, the default, and always headless); a human approves the
+  rest — or every plan with `plan.approval: manual`.
 - Modes A–C run `.spec-gen/pipeline.md` (feature column). Read it before starting.
 
 ## One session = one mode

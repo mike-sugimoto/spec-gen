@@ -276,7 +276,7 @@ history:
 ## features/F-xxx-slug/plan-review.md（プランレビュー）
 
 `check --plan` は読むコードの推定トークン（`read_tokens`）も出し、`plan.max_read_files` / `plan.max_read_tokens` を超えると分割を勧める。
-sg-plan-reviewer が書く。`npx spec-gen review plans` が集計して承認用の表を作り、`--approve-clean` は機械チェック ok・`verdict: pass` のものだけを承認する（`plan.approval: auto`・無人実行）。
+sg-plan-reviewer が書く。`npx spec-gen review plans` が集計して承認用の表を作り、`--approve-clean` は機械チェック ok・読む量が目安以内で、`verdict: pass`（またはレビュー不要の小さいプラン）のものだけを承認する（既定の `plan.approval: auto`・無人実行）。
 
 ```yaml
 ---
