@@ -715,12 +715,18 @@ test('next picks drift / design / survey for /sg-plan, and plan → approve → 
 
   let n = at({ design: { inventory: 'pending' } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'inventory']);
+  assert.equal(n.resume, false, 'a new step waits for the human');
+  n = at({ design: { inventory: 'in-progress' } });
+  assert.equal(n.resume, true, 'a step started in an earlier session continues without asking');
   n = at({ design: { inventory: 'done', outline: 'pending' } });
   assert.deepEqual([n.stage, n.step], ['design', 'outline'], 'document hypothesis comes before the module partition');
   n = at({ design: { inventory: 'done', outline: 'skipped', modules: 'pending' } });
   assert.deepEqual([n.stage, n.step], ['design', 'modules']);
   n = at({ design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0 } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'run'], 'module designs still to write');
+  assert.equal(n.resume, false, 'the first wave waits for the human');
+  n = at({ design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0, done: 2 } });
+  assert.equal(n.resume, true, 'later waves continue');
   n = at({ design: st(['inventory', 'outline', 'modules', 'modules_approved'], 'skipped'), survey: { extract: 'done', merge: 'pending' } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'survey', 'merge'], 'design skipped → survey');
   const closed = { design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']) };

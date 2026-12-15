@@ -200,6 +200,7 @@ function sidePending(s, besideBuild) {
     phase: 'survey',
     stage: 'survey',
     step,
+    resume: steps[step] === 'in-progress',
   };
 }
 
@@ -218,7 +219,8 @@ function route(s) {
     }
     if (phase === 'survey' && designPending(s)) {
       const m = s.modules;
-      return { command: '/sg-plan', reason: `詳細設計書が未完了のモジュールがあります（approved ${m.approved}, 作業中 ${m.drafting + m.reviewing + m.revising}）`, phase: 'design', stage: 'design', step: 'run' };
+      const started = (m.done ?? 0) + m.drafting + m.reviewing + m.revising + (m.blocked ?? 0) + (m['needs-info'] ?? 0) > 0;
+      return { command: '/sg-plan', reason: `詳細設計書が未完了のモジュールがあります（approved ${m.approved}, 作業中 ${m.drafting + m.reviewing + m.revising}）`, phase: 'design', stage: 'design', step: 'run', resume: started };
     }
     const steps = s.steps[phase] ?? {};
     // side steps (pages) never block what comes after them
@@ -230,6 +232,7 @@ function route(s) {
         phase,
         stage: phase,
         step: pending,
+        resume: steps[pending] === 'in-progress', // the step was started in an earlier session
       };
     }
   }

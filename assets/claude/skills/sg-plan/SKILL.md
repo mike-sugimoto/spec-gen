@@ -19,19 +19,19 @@ and **the state decides where to start**; the user just types `/sg-plan` each ti
 
 !`npx spec-gen status --plan`
 
-## Confirm before starting (always)
+## Confirm before starting
 
-Your first reply is only this, with no stage work before it (no stage file, state change or subagent):
+Your first reply starts with the table from `status --plan` above, as is (translate the cells if {{COMM_LANG}} is not
+Japanese; add no rows, columns or summaries). Then:
 
-1. The table from `status --plan` above, as is (translate the cells if {{COMM_LANG}} is not Japanese). Add no rows,
-   columns or summaries.
-2. One line asking whether to start at the ◀ item, e.g. 「◀ の「分割の承認」から始めてよいですか？」.
-   If `$ARGUMENTS` picks something else than ◀, name that target in the question instead.
+- **Go on without waiting** when `$ARGUMENTS` names a stage or step (the user chose it), or when `next --json` (or its
+  `also`, see below) has `resume: true` (the step was started in an earlier session: this continues it). Add one line,
+  e.g. 「◀ の「設計書の作成」を続けます。」, and start.
+- **Otherwise** (a new stage or step): one line asking whether to start at the ◀ item, e.g.
+  「◀ の「分割の承認」から始めてよいですか？」. End your turn and wait; ask in plain text so the table stays visible.
+  Continue only after the user agrees; if they ask for another stage or step, follow that.
 
-If the table says there is no remaining work, skip this confirmation and go to the `stage` handling below.
-
-Then end your turn and wait. Ask in plain text so the table stays visible. Continue only after the user agrees;
-if they ask for another stage or step, follow that.
+If the table says there is no remaining work, skip this and go to the `stage` handling below.
 
 ## Pick the stage
 
