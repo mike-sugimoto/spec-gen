@@ -27,10 +27,18 @@ export const DEFAULT_CONFIG = {
     parallel: 3,
     max_iterations: 3,
     reviewers: ['evidence', 'completeness', 'consistency'],
+    // P0 / P1 get every reviewer; lower priorities skip consistency (the plan's `reviewers` still wins)
+    reviewers_by_priority: { P2: ['evidence', 'completeness'], P3: ['evidence', 'completeness'] },
+    drift_reviewers: ['evidence'], // a done feature reopened by code / document changes
+    carry_over_passes: true, // a reviewer that passed an earlier iteration of the cycle is not run again …
+    always_review: ['evidence'], // … except these, which run every iteration
     lease_minutes: 30, // a feature changed within this time may still be worked on by another session
   },
   design: {
     reviewers: ['evidence', 'consistency'], // unit coverage of each design is checked by `spec-gen check M-xxx`
+    drift_reviewers: ['evidence'],
+    carry_over_passes: true,
+    always_review: ['evidence'],
   },
   // screen captures (`spec-gen page capture`, needs Playwright: npm i -D playwright && npx playwright install chromium)
   capture: {

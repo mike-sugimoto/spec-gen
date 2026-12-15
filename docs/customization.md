@@ -27,6 +27,12 @@ build:
   parallel: 4                 # /sg-run の同時機能数
   max_iterations: 3           # レビュー → 修正の上限
   reviewers: [evidence, completeness, consistency]
+  reviewers_by_priority:      # 優先度ごとのレビュアー（scaffold が plan.md の reviewers に書く）。P0/P1 は reviewers
+    P2: [evidence, completeness]
+    P3: [evidence, completeness]
+  drift_reviewers: [evidence] # done の後に drift で戻った機能のレビュアー
+  carry_over_passes: true     # 同じサイクルの前の回で pass したレビュアーは再実行しない…
+  always_review: [evidence]   # …ただしこれは毎回実行する
   lease_minutes: 30           # この時間内に状態が変わった機能は「別セッションが作業中かも」（active）として扱う
 design:
   reviewers: [evidence, consistency]   # 詳細設計書のレビュアー（網羅は check M-xxx がユニット単位で検査）

@@ -419,7 +419,7 @@ test('reopening done / blocked starts a new review cycle; old reviews are archiv
   assert.match(status('F-001', 'reviewing'), /iteration 1/);
   const s = summary('F-001');
   assert.equal(s.outcome, 'incomplete'); // nothing from the previous cycle counts
-  assert.equal(s.missing.length, 3);
+  assert.equal(s.missing.length, 2); // P2 (fixture default): evidence + completeness
 
   // F-002 is blocked at the limit; after a human decision it gets a full cycle again
   const d2 = path.join(root, 'sg-workspace', 'features', 'F-002-f2');
@@ -1388,4 +1388,60 @@ test('install update: config.yaml keeps only the interview answers, so new defau
   assert.match(text, /level: minimal/);
   assert.match(text, /parallel: 2/);
   assert.match(text, /communication_language: en/);
+});
+
+test('reviewers: by priority, passes carried over within a cycle (evidence always reruns), evidence only after drift', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-rev-'));
+  fs.mkdirSync(path.join(root, 'app'));
+  fs.writeFileSync(path.join(root, 'app', 'cancel.py'), 'def cancel(o):\n    return 1\n');
+  sg(root, 'install', '--yes');
+  sg(root, 'source', 'add', '--type', 'code', '--title', 'app', '--location', 'app');
+  fs.writeFileSync(path.join(root, 'sg-workspace', 'survey', 'features.yaml'),
+    'features:\n  - id: F-001\n    title: A\n    slug: a\n    priority: P1\n  - id: F-002\n    title: B\n    slug: b\n    priority: P3\n');
+  sg(root, 'feature', 'scaffold');
+  const status = (id, s) => sg(root, 'feature', 'status', id, s);
+  const summary = (id) => JSON.parse(sg(root, 'review', 'summary', id, '--json'));
+  const write = (dir, r, it, verdict) => fs.writeFileSync(path.join(dir, 'reviews', `${r}-it${it}.md`),
+    `---\nreviewer: ${r}\niteration: ${it}\nverdict: ${verdict}\nfindings: { critical: 0, major: ${verdict === 'pass' ? 0 : 1}, minor: 0 }\n---\n`);
+  for (const id of ['F-001', 'F-002']) {
+    status(id, 'planned');
+    status(id, 'approved');
+    sg(root, 'feature', 'claim', id);
+  }
+  const d1 = path.join(root, 'sg-workspace', 'features', 'F-001-a');
+  const d2 = path.join(root, 'sg-workspace', 'features', 'F-002-b');
+  for (const d of [d1, d2]) fs.writeFileSync(path.join(d, 'spec.md'), '---\n---\n\n- 【確定】 x `ev:code:cancel.py#L2`\n');
+
+  status('F-001', 'reviewing');
+  status('F-002', 'reviewing');
+  assert.deepEqual(summary('F-001').missing, ['evidence', 'completeness', 'consistency']);
+  assert.deepEqual(summary('F-002').missing, ['evidence', 'completeness'], 'P3 skips consistency');
+  assert.equal(summary('F-002').basis, 'plan', 'scaffold wrote the P3 reviewers into the plan');
+
+  // iteration 1: completeness fails, the others pass → iteration 2 reruns completeness and evidence only
+  write(d1, 'evidence', 1, 'pass');
+  write(d1, 'completeness', 1, 'fail');
+  write(d1, 'consistency', 1, 'pass');
+  assert.equal(summary('F-001').outcome, 'changes-requested');
+  status('F-001', 'revising');
+  status('F-001', 'reviewing');
+  let s = summary('F-001');
+  assert.deepEqual(s.missing, ['evidence', 'completeness']);
+  assert.equal(s.reviews.find((r) => r.reviewer === 'consistency').carried_from, 1);
+  write(d1, 'evidence', 2, 'pass');
+  write(d1, 'completeness', 2, 'pass');
+  assert.equal(summary('F-001').outcome, 'approved');
+  status('F-001', 'done');
+
+  // reopened by drift: a new cycle reviewed by evidence only
+  fs.writeFileSync(path.join(d1, 'drift.md'), '# drift\n');
+  status('F-001', 'revising');
+  status('F-001', 'reviewing');
+  s = summary('F-001');
+  assert.equal(s.basis, 'drift');
+  assert.deepEqual(s.missing, ['evidence']);
+  write(d1, 'evidence', 1, 'pass');
+  assert.equal(summary('F-001').outcome, 'approved');
+  status('F-001', 'done');
+  assert.ok(!fs.existsSync(path.join(d1, 'drift.md')));
 });

@@ -261,7 +261,7 @@ priority: P1
 iteration: 2               # reviewing に入るたびに +1。done / blocked / needs-info から戻ったとき（drift・再レビュー・判断）は 0 から数え直す
 max_iterations: 3          # 超えると revising に進めず blocked
 depends_on: [F-010]
-reviewers: [evidence, completeness, consistency]
+reviewers: [evidence, completeness, consistency]   # scaffold が優先度から決める（P2/P3 は evidence, completeness）。drift で戻ったサイクルは drift_reviewers が優先
 review_base: 3f1c9a…       # reviewing に入った時点の spec.md のハッシュ。変わっていれば review summary は stale
 history:
   - { at: …, from: planned, to: approved, note: approved by human }

@@ -71,6 +71,8 @@ stateDiagram-v2
 ## Step 3 — multi-agent review
 
 1. `npx spec-gen review summary <ID>` lists the reviewers **missing** for the current iteration; launch only those.
+   The CLI picks them (by priority, evidence only after drift) and carries over earlier passes of this cycle
+   (`carried_from`); evidence runs every iteration.
 2. Launch in parallel **in a single message**, each in its own context (never pass the writer's summary):
    - evidence → `sg-reviewer-evidence` subagent (opens every cited source: hallucination check)
    - completeness → `sg-reviewer-completeness` subagent (gaps against template, packet, code branches, documents)

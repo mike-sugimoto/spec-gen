@@ -293,7 +293,7 @@ flowchart TB
     subgraph WAVE["1 ウェーブ（N=3 の例）"]
         direction TB
         A1[書き手 F-001] & A2[書き手 F-002] & A3[書き手 F-003] --> B[check × 3]
-        B --> C["レビュアー 3 × 3 = 9 並列"]
+        B --> C["レビュアー（2〜3 人）× 3 並列"]
         C --> D{summary}
         D -->|approved| DONE([done])
         D -->|changes| A1
@@ -306,6 +306,12 @@ flowchart TB
 新規の機能は `feature claim` で **選定と drafting への変更を 1 回のロックで** 行うので、2 つのセッション（または無人ループと対話セッション）が同時に `/sg-run` しても同じ機能を取り合いません。
 再開候補のうち直近に更新された機能は `active` と表示され、別セッションが作業中でないか確認してから再開します。
 レビュー中に spec.md が書き換えられた場合は `review summary` が `stale` を返し、そのレビューでは `done` にできません。
+
+レビュアーは `review summary` が決め、足りない分（missing）だけを起動します。
+
+- 優先度: P0 / P1 は 3 人、P2 / P3 は evidence と completeness の 2 人（`build.reviewers_by_priority`。plan.md の `reviewers` を直せば機能ごとに変えられます）
+- 2 回目以降: 前の回で pass したレビュアーは引き継ぎ（`carried_from`）、落ちたものと evidence だけを再実行します（修正で根拠の行が動くため evidence は毎回）
+- drift で戻った done の機能: evidence だけ（`build.drift_reviewers` / `design.drift_reviewers`）
 
 手順はモードごとのファイル（`.claude/skills/sg-run/modes/*.md`）にあり、`/sg-run` は判定したモードのファイルだけを読みます。ウェーブの進め方は `.spec-gen/pipeline.md` にあり、/sg-plan の design 段階と共有しています。
 

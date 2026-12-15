@@ -5,7 +5,7 @@ import { checkPlan, meaningfulLines, planSections } from './check.js';
 import { fmtTokens } from '../lib/tokens.js';
 import { readText } from '../lib/fsutil.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
-import { allFeatures, readFeature, setFeatureStatus, specHash } from '../lib/features.js';
+import { allFeatures, DRIFT_FILE, readFeature, setFeatureStatus, specHash } from '../lib/features.js';
 import { withLock } from '../lib/fsutil.js';
 
 // Review reports live in features/F-xxx/reviews/<reviewer>-it<N>.md with frontmatter:
@@ -22,17 +22,34 @@ export async function run(_cmd, { positionals, flags }) {
   const s = summarizeReviews(p, f);
   if (flags.json) console.log(JSON.stringify(s, null, 2));
   else {
-    console.log(`${s.feature} iteration ${s.iteration}: ${s.outcome}`);
-    for (const r of s.reviews) console.log(`  ${r.reviewer.padEnd(13)} ${r.verdict.padEnd(5)} critical:${r.findings.critical ?? 0} major:${r.findings.major ?? 0} minor:${r.findings.minor ?? 0}  ${r.file}`);
+    console.log(`${s.feature} iteration ${s.iteration}: ${s.outcome}  (reviewers: ${s.expected.join(', ')} — ${s.basis})`);
+    for (const r of s.reviews) console.log(`  ${r.reviewer.padEnd(13)} ${r.verdict.padEnd(5)} critical:${r.findings.critical ?? 0} major:${r.findings.major ?? 0} minor:${r.findings.minor ?? 0}  ${r.file}${r.carried_from ? `  (carried from it${r.carried_from})` : ''}`);
     if (s.missing.length) console.log(`  missing: ${s.missing.join(', ')}`);
     if (s.note) console.log(`  ! ${s.note}`);
   }
   return 0;
 }
 
+/**
+ * Who reviews this item in this cycle. Precedence: drift (a done item reopened by code or document changes:
+ * `drift_reviewers`, default evidence only) > the plan's `reviewers` (scaffold writes them by priority) >
+ * `build.reviewers_by_priority` (features) > the default.
+ */
+export function expectedReviewers(p, f, feat = readFeature(p, f)) {
+  const cfg = (f.kind === 'module' ? p.config.design : p.config.build) ?? {};
+  const base = cfg.reviewers ?? (f.kind === 'module' ? ['evidence', 'consistency'] : p.config.build.reviewers);
+  const wasDone = (feat.plan.history ?? []).some((h) => h.to === 'done');
+  if (wasDone && fs.existsSync(path.join(f.dir, DRIFT_FILE))) return { reviewers: cfg.drift_reviewers ?? ['evidence'], basis: 'drift' };
+  if (feat.plan.reviewers) return { reviewers: feat.plan.reviewers, basis: 'plan' };
+  const byPriority = f.kind === 'module' ? null : cfg.reviewers_by_priority?.[feat.priority];
+  if (byPriority) return { reviewers: byPriority, basis: `priority ${feat.priority}` };
+  return { reviewers: base, basis: 'default' };
+}
+
 export function summarizeReviews(p, f) {
   const feat = readFeature(p, f);
-  const expected = feat.plan.reviewers ?? (f.kind === 'module' ? p.config.design?.reviewers ?? ['evidence', 'consistency'] : p.config.build.reviewers);
+  const { reviewers: expected, basis } = expectedReviewers(p, f, feat);
+  const cfg = (f.kind === 'module' ? p.config.design : p.config.build) ?? {};
   const dir = path.join(f.dir, 'reviews');
   const all = fs.existsSync(dir)
     ? fs
@@ -44,13 +61,27 @@ export function summarizeReviews(p, f) {
   const reviews = all
     .filter((r) => Number(r.iteration) === iteration)
     .map((r) => ({ reviewer: r.reviewer ?? r.file, verdict: r.verdict ?? 'unknown', findings: r.findings ?? {}, file: `reviews/${r.file}` }));
+  // A reviewer that passed an earlier iteration of this cycle is not run again (reviews are archived when a cycle
+  // restarts); the always_review ones (evidence: every revision can add or move citations) run every iteration.
+  if (iteration > 1 && cfg.carry_over_passes !== false) {
+    const always = cfg.always_review ?? ['evidence'];
+    for (const e of expected) {
+      if (always.includes(e) || reviews.some((r) => r.reviewer === e)) continue;
+      const last = all
+        .filter((r) => (r.reviewer ?? r.file) === e && Number(r.iteration) < iteration)
+        .sort((a, b) => Number(b.iteration) - Number(a.iteration))[0];
+      if (last?.verdict === 'pass') {
+        reviews.push({ reviewer: e, verdict: 'pass', findings: last.findings ?? {}, file: `reviews/${last.file}`, carried_from: Number(last.iteration) });
+      }
+    }
+  }
   const missing = expected.filter((e) => !reviews.some((r) => r.reviewer === e));
   const failed = reviews.filter((r) => r.verdict !== 'pass');
   // spec.md changed after review started (a reviewer or a person edited it): the verdicts
   // describe a different text and must not be used to mark the feature done.
   const stale = !!(feat.review_base && feat.hasSpec && specHash(f) !== feat.review_base);
   const outcome = stale ? 'stale' : missing.length ? 'incomplete' : failed.length ? 'changes-requested' : 'approved';
-  return { feature: f.id, iteration, outcome, reviews, missing, ...(stale ? { note: 'spec.md changed during review — re-run check and review' } : {}) };
+  return { feature: f.id, iteration, outcome, expected, basis, reviews, missing, ...(stale ? { note: 'spec.md changed during review — re-run check and review' } : {}) };
 }
 
 /**

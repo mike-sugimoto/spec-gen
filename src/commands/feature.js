@@ -172,7 +172,8 @@ function scaffold(p, flags) {
       iteration: 0,
       max_iterations: p.config.build.max_iterations,
       depends_on: f.depends_on ?? [],
-      reviewers: p.config.build.reviewers,
+      // P2 / P3 skip consistency by default (build.reviewers_by_priority); edit the plan to change it
+      reviewers: p.config.build.reviewers_by_priority?.[f.priority ?? 'P2'] ?? p.config.build.reviewers,
       history: [],
     };
     const body = tplBody
