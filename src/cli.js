@@ -1,7 +1,7 @@
 import { parseArgs } from './lib/args.js';
 import { SgError } from './lib/project.js';
 
-const COMMANDS = {
+export const COMMANDS = {
   install: () => import('./commands/install.js'),
   status: () => import('./commands/status.js'),
   next: () => import('./commands/status.js'),

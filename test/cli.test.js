@@ -1445,3 +1445,15 @@ test('reviewers: by priority, passes carried over within a cycle (evidence alway
   status('F-001', 'done');
   assert.ok(!fs.existsSync(path.join(d1, 'drift.md')));
 });
+
+test('self-check: docs may only name shipped skills and existing CLI commands', async () => {
+  const { referenceProblems } = await import('../src/commands/doctor.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-ref-'));
+  fs.mkdirSync(path.join(root, 'docs'));
+  fs.writeFileSync(path.join(root, 'README.md'), 'Run /sg-run, then /sg-nope. Files live in `.claude/skills/sg-run/` and Edit(/sg-workspace/**); /sg-xxx is any skill.\n');
+  fs.writeFileSync(path.join(root, 'docs', 'a.md'), '`npx spec-gen next --json` and `spec-gen frobnicate` and npx spec-gen status\n');
+  assert.deepEqual(referenceProblems(['sg-run'], root).sort(), [
+    'README.md: unknown skill /sg-nope',
+    'docs/a.md: unknown CLI command spec-gen frobnicate',
+  ]);
+});

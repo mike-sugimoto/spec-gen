@@ -10,6 +10,7 @@ import { validateCatalog } from './feature.js';
 import { parseSections } from './check.js';
 import { PATTERNS, UNIT_KINDS } from '../lib/inventory-patterns.js';
 import { loadPlaywright } from './page.js';
+import { COMMANDS } from '../cli.js';
 
 export async function run(cmd) {
   if (cmd === 'self-check') return selfCheck();
@@ -91,6 +92,33 @@ export function doctor(start) {
 }
 
 /** Development check of the bundled assets (run in this repository: npm run lint:assets). */
+/**
+ * Docs, README, skills and agents may only name slash commands that are shipped skills and CLI commands that exist,
+ * so a renamed or removed command cannot linger in the text people and agents follow.
+ */
+export function referenceProblems(skillNames, root = PKG_ROOT) {
+  const problems = [];
+  const known = new Set(skillNames);
+  const files = [
+    'README.md',
+    ...listFiles(path.join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`),
+    ...listFiles(path.join(root, 'assets')).filter((f) => f.endsWith('.md')).map((f) => `assets/${f}`),
+  ];
+  for (const f of files) {
+    const file = path.join(root, f);
+    if (!exists(file)) continue;
+    const text = readText(file);
+    for (const m of text.matchAll(/(?<![\w./(-])\/(sg-[a-z][a-z-]*)(?![\w/-])/g)) {
+      if (m[1] === 'sg-xxx') continue; // placeholder for any skill
+      if (!known.has(m[1])) problems.push(`${f}: unknown skill /${m[1]}`);
+    }
+    for (const m of text.matchAll(/(?:npx spec-gen|`spec-gen) ([a-z][\w-]*)/g)) {
+      if (!COMMANDS[m[1]] && !['help'].includes(m[1])) problems.push(`${f}: unknown CLI command spec-gen ${m[1]}`);
+    }
+  }
+  return [...new Set(problems)];
+}
+
 function selfCheck() {
   const problems = [];
   const skills = listFiles(path.join(ASSETS, 'claude', 'skills')).filter((f) => f.endsWith('/SKILL.md'));
@@ -156,6 +184,7 @@ function selfCheck() {
     ids.add(x.id);
     if (!UNIT_KINDS[x.kind]) problems.push(`inventory pattern ${x.id}: unknown kind ${x.kind}`);
   }
+  problems.push(...referenceProblems(skills.map((f) => f.split('/')[0])));
   console.log(`skills: ${skills.length}, agents: ${agents.length}, spec sections: ${spec.length}`);
   for (const pr of problems) console.log(`✖ ${pr}`);
   console.log(problems.length ? `${problems.length} problem(s)` : 'self-check ok');
