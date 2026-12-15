@@ -2,7 +2,7 @@
 
 For a spec a person edited by hand, or a done spec to look at again.
 
-1. `npx spec-gen check <ID>`. On errors, list them and ask: "Have the writer fix them first (mode B) or review as is?"
+1. `npx spec-gen check <ID> --bundle` (the bundle is for the evidence reviewer). On errors, list them and ask: "Have the writer fix them first (mode B) or review as is?"
 2. Move to reviewing:
    - done → `npx spec-gen feature status <ID> revising --note "re-review requested"` → `... reviewing`
      (leaving done starts a new review cycle: iteration restarts and earlier reviews are archived)

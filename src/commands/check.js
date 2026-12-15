@@ -8,6 +8,7 @@ import { parseFrontmatter } from '../lib/frontmatter.js';
 import { codeRoots } from './source.js';
 import { decisionIds } from './defer.js';
 import { loadPages, shotsOf } from '../lib/pages.js';
+import { renderBundle, writeBundle } from '../lib/bundle.js';
 
 export const SECTION_RE = /<!--\s*sg:section\s+([^>]*?)\s*-->/g;
 export const EV_RE = /`ev:(code|src|run|decision):([^`\s]+)`/g;
@@ -19,6 +20,7 @@ export async function run(_cmd, { positionals, flags }) {
   const all = flags.plan ? featureDirs(p, 'feature') : [...featureDirs(p, 'feature'), ...featureDirs(p, 'module'), ...featureDirs(p, 'page')];
   const targets = flags.all ? all.filter(has) : [findFeature(p, positionals[0] ?? '')];
   if (flags.plan && targets.some((f) => f.kind !== 'feature')) throw new SgError('--plan applies to features only');
+  if (flags.bundle && flags.plan) throw new SgError('--bundle applies to specs, designs and pages, not to --plan');
   if (!targets.length) throw new SgError('no specs to check');
   let failed = 0;
   const results = [];
@@ -27,6 +29,7 @@ export async function run(_cmd, { positionals, flags }) {
     results.push(r);
     writeJson(path.join(f.dir, flags.plan ? 'plan-check.json' : 'check.json'), r);
     if (r.errors.length) failed++;
+    if (flags.bundle && exists(f.spec)) r.bundle = p.rel(bundleFor(p, f));
     if (!flags.json) print(r);
   }
   if (flags.json) console.log(JSON.stringify(flags.all ? results : results[0], null, 2));
@@ -89,42 +92,25 @@ export function checkSpec(p, f) {
 
   // 2. claim lines in `claims` sections must carry a confidence label + matching evidence
   const claimSectionIds = new Set([...tplSections, ...specSections].filter((s) => s.claims).map((s) => s.id));
-  for (const s of specSections.filter((x) => claimSectionIds.has(x.id))) {
-    const lines = s.body.split('\n');
-    const startLine = body.slice(0, s.end).split('\n').length + offset;
-    let tableRow = -1;
-    lines.forEach((line, i) => {
-      const ln = startLine + i;
-      const t = line.trim();
-      if (t.startsWith('|')) {
-        tableRow++;
-        if (tableRow === 0 || /^\|[\s:|-]+\|?$/.test(t)) return; // header / separator
-      } else {
-        tableRow = -1;
-      }
-      const isTopBullet = /^([-*+]|\d+\.)\s+/.test(line); // indented bullets are free text
-      const isRow = tableRow > 0;
-      if (!isTopBullet && !isRow) return;
-      if (/^([-*+]|\d+\.)\s*（[^）]*）\s*$/.test(t)) {
-        errors.push(`L${ln} [${s.id}]: template guidance left in the spec — replace it or write 該当なし（理由）`);
-        return;
-      }
-      if (/該当なし|N\/A/.test(t) && !t.includes(labels.confirmed)) return;
-      const has = (k) => t.includes(labels[k]);
-      const kind = has('confirmed') ? 'confirmed' : has('inferred') ? 'inferred' : has('gap') ? 'gap' : null;
-      if (!kind) {
-        errors.push(`L${ln} [${s.id}]: claim without confidence label (${labels.confirmed}/${labels.inferred}/${labels.gap})`);
-        return;
-      }
-      stats.claims[kind]++;
-      const refs = [...t.matchAll(EV_RE)].map((m) => m[1]);
-      if (kind === 'confirmed' && !refs.some((r) => r === 'code' || r === 'run')) {
-        errors.push(`L${ln} [${s.id}]: ${labels.confirmed} needs code or runtime evidence (\`ev:code:path#L10-L20\`)`);
-      }
-      if (kind === 'inferred' && !refs.length) warnings.push(`L${ln} [${s.id}]: ${labels.inferred} without any evidence ref`);
-      if (kind === 'gap' && !DW_RE.test(t)) errors.push(`L${ln} [${s.id}]: ${labels.gap} must reference a deferred item (DW-001). Use \`spec-gen defer add\``);
-      DW_RE.lastIndex = 0;
-    });
+  for (const { ln, section, text: t } of claimLines(body, offset, claimSectionIds)) {
+    if (/^([-*+]|\d+\.)\s*（[^）]*）\s*$/.test(t)) {
+      errors.push(`L${ln} [${section}]: template guidance left in the spec — replace it or write 該当なし（理由）`);
+      continue;
+    }
+    if (/該当なし|N\/A/.test(t) && !t.includes(labels.confirmed)) continue;
+    const kind = claimKind(t, labels);
+    if (!kind) {
+      errors.push(`L${ln} [${section}]: claim without confidence label (${labels.confirmed}/${labels.inferred}/${labels.gap})`);
+      continue;
+    }
+    stats.claims[kind]++;
+    const refs = [...t.matchAll(EV_RE)].map((m) => m[1]);
+    if (kind === 'confirmed' && !refs.some((r) => r === 'code' || r === 'run')) {
+      errors.push(`L${ln} [${section}]: ${labels.confirmed} needs code or runtime evidence (\`ev:code:path#L10-L20\`)`);
+    }
+    if (kind === 'inferred' && !refs.length) warnings.push(`L${ln} [${section}]: ${labels.inferred} without any evidence ref`);
+    if (kind === 'gap' && !DW_RE.test(t)) errors.push(`L${ln} [${section}]: ${labels.gap} must reference a deferred item (DW-001). Use \`spec-gen defer add\``);
+    DW_RE.lastIndex = 0;
   }
 
   // 3. every evidence reference must resolve
@@ -136,6 +122,57 @@ export function checkSpec(p, f) {
   const total = stats.claims.confirmed + stats.claims.inferred + stats.claims.gap;
   if (total === 0) errors.push('no labeled claims found — the spec has no verifiable content');
   return { feature: f.id, ok: errors.length === 0, checked_at: new Date().toISOString(), errors, warnings, stats };
+}
+
+/** Write `<item>/evidence-bundle.md`: each confirmed / inferred claim with excerpts of what it cites. */
+export function bundleFor(p, f) {
+  const raw = readText(f.spec);
+  const { body } = parseFrontmatter(raw);
+  const offset = raw.split('\n').length - body.split('\n').length;
+  const tpl = parseSections(readText(resolveTemplate(p, ITEM_KINDS[f.kind ?? 'feature'].template)));
+  const ids = new Set([...tpl, ...parseSections(body)].filter((x) => x.claims).map((x) => x.id));
+  const claims = claimLines(body, offset, ids)
+    .map((c) => ({ ...c, kind: claimKind(c.text, p.config.labels) }))
+    .filter((c) => c.kind === 'confirmed' || c.kind === 'inferred');
+  const sources = new Map(loadRegistry(p).sources.map((x) => [x.id, x]));
+  const ctx = {
+    roots: codeRoots(p),
+    digestOf: (sid) => (sources.get(sid)?.digest ? path.join(p.ws, 'sources', sources.get(sid).digest) : null),
+    decisions: exists(p.decisions) ? readText(p.decisions) : '',
+    rel: (abs) => p.rel(abs),
+  };
+  return writeBundle(f.dir, renderBundle(f.id, raw, claims, ctx));
+}
+
+/** The confidence label a claim line carries (`confirmed` / `inferred` / `gap`), or null. */
+export function claimKind(text, labels) {
+  if (text.includes(labels.confirmed)) return 'confirmed';
+  if (text.includes(labels.inferred)) return 'inferred';
+  if (text.includes(labels.gap)) return 'gap';
+  return null;
+}
+
+/**
+ * Claim lines of a document: top-level bullets and table body rows inside `claims` sections
+ * (indented bullets are free text). `ln` is the line number in the file (frontmatter included).
+ */
+export function claimLines(body, offset, claimSectionIds) {
+  const out = [];
+  for (const s of parseSections(body).filter((x) => claimSectionIds.has(x.id))) {
+    const startLine = body.slice(0, s.end).split('\n').length + offset;
+    let tableRow = -1;
+    s.body.split('\n').forEach((line, i) => {
+      const t = line.trim();
+      if (t.startsWith('|')) {
+        tableRow++;
+        if (tableRow === 0 || /^\|[\s:|-]+\|?$/.test(t)) return; // header / separator
+      } else {
+        tableRow = -1;
+      }
+      if (/^([-*+]|\d+\.)\s+/.test(line) || tableRow > 0) out.push({ ln: startLine + i, section: s.id, text: t });
+    });
+  }
+  return out;
 }
 
 /** Sections a page must have, by its surface in pages.yaml: screens show UI, interfaces (api / command) show the external spec. */
@@ -182,7 +219,7 @@ function checkModuleUnits(p, f, body, { errors, warnings, stats }) {
 }
 
 /** Plan sections by their number: "## 3. 読むべきコード" → sections['3']. */
-function planSections(body) {
+export function planSections(body) {
   const out = {};
   for (const chunk of body.split(/^## /m).slice(1)) {
     const n = chunk.match(/^(\d+)\./)?.[1];
@@ -339,5 +376,6 @@ function print(r) {
   console.log(`${r.feature}: ${r.ok ? 'PASS' : 'FAIL'}  claims ${c.confirmed}/${c.inferred}/${c.gap} (confirmed/inferred/gap)  refs code:${r.stats.refs.code} src:${r.stats.refs.src}${units}`);
   for (const e of r.errors) console.log(`  ✖ ${e}`);
   for (const w of r.warnings.slice(0, 20)) console.log(`  ⚠ ${w}`);
+  if (r.bundle) console.log(`  evidence bundle: ${r.bundle}`);
   if (r.warnings.length > 20) console.log(`  … ${r.warnings.length - 20} more warnings`);
 }

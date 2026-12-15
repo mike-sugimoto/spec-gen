@@ -38,6 +38,7 @@ Everything spec-gen knows lives here as files, so any session can be cleared and
 │   ├── plan-review.md          plan review
 │   ├── spec.md                 the functional spec
 │   ├── check.json              deterministic check result (plan-check.json for --plan)
+│   ├── evidence-bundle.md      claims with excerpts of what they cite (`check --bundle`; generated, git-ignored)
 │   └── reviews/                multi-agent review reports
 ├── glossary.md                 用語集
 ├── decisions.md                human decisions (DEC-001 …)            (spec-gen decision add)

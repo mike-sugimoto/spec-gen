@@ -47,9 +47,12 @@ npx spec-gen drift | drift apply [--only M-001,F-012,SRC-003] | drift accept   #
 
 npx spec-gen feature scaffold | list | ready --for plan | claim --limit 3 | status F-012 approved
 npx spec-gen check F-012                      # 章・確度ラベル・根拠参照（ファイル・行範囲・ID）の検査
+npx spec-gen check F-012 --bundle             # 検査に加え、主張ごとに引用先（コード範囲・資料のアンカー・決定）の抜粋を evidence-bundle.md に書く（根拠レビュアー用）
 npx spec-gen check F-012 --plan               # プランの検査（参照の実在・読む量）
 npx spec-gen review summary F-012             # レビュアーの判定の集計（approved / changes-requested / incomplete / stale）
 npx spec-gen review plans [--approve-clean]    # プラン承認用の一覧（--approve-clean: 機械チェック ok・プランレビュー pass のものを承認）
+npx spec-gen review plans --sheet [--limit 10] # 人の承認用の表（スコープ・論点・確認事項・重大な指摘をプランから抜き出す）
+npx spec-gen feature summary                  # 機能一覧の承認用の集計（カテゴリ×優先度・basis 別・docs-only / code-only の機能名）
 
 npx spec-gen defer add --type conflict --title "取消可能時間: 資料48h/コード24h" --feature F-012
 npx spec-gen decision add --title "..." --decision "..." --refs DW-004,F-012

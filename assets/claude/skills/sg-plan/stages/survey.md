@@ -56,7 +56,8 @@ Keep existing feature IDs; new features get new IDs. In Step 4 show only added /
 
 ## Step 4: catalog_approved — human approval (G2)
 
-1. Summarize `{{WS}}/survey/features.yaml`: counts by category and priority, **counts by `basis` (both / docs-only / code-only) and the docs-only / code-only features by name**, feature names (with IDs) per category,
+1. Show `npx spec-gen feature summary` as is (counts by category × priority, **by `basis` with the docs-only / code-only
+   features by name**, feature names per category; do not read features.yaml yourself), then
    `npx spec-gen defer list --status open`, the entry-point coverage of `npx spec-gen coverage`, and remaining entry points
    (with exclusion proposals).
 2. Ask for additions, removals, merges, splits, priority changes. features.yaml may be edited directly (never renumber IDs;

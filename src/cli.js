@@ -96,6 +96,7 @@ Features
   feature scaffold                         Validate survey/features.yaml and create feature folders
   feature list [--status s] [--json]
   feature show <F-ID>
+  feature summary [--json]                 Catalog overview for its approval: category × priority, basis, docs-only / code-only
   feature status <F-ID> <status> [--note s] [--force]
                                            done requires approved reviews (--force = human override);
                                            leaving done / blocked / needs-info starts a new review cycle
@@ -110,13 +111,16 @@ Deferred work / decisions
   decision add --title s --decision s [--rationale s] [--by s] [--refs DW-xxx,F-xxx]
 
 Quality gates
-  check <F-ID|M-ID> | --all [--plan] [--json]
+  check <F-ID|M-ID> | --all [--plan] [--bundle] [--json]
                                            Deterministic spec/design check (sections, labels, evidence refs,
                                            and for M-xxx: every unit of the module is described);
                                            --plan checks plan.md (refs resolve, reading list size)
+                                           --bundle also writes evidence-bundle.md (each claim with excerpts
+                                           of the code / digest / decision it cites, for the evidence reviewer)
   review summary <F-ID|M-ID> [--json]      Aggregate reviewer verdicts (stale if spec.md changed during review)
   review plans [--json]                    Approval sheet for planned features (plan check + plan review)
   review plans --approve-clean [--json]    Approve planned features whose check is ok and plan review passed
+  review plans --sheet [--limit N]         Human approval table: scope, issues, questions, major findings (default 10 rows)
 
 Claude Code hook
   hook bash                                PreToolUse hook (registered by install): sends back sg-* subagent shell

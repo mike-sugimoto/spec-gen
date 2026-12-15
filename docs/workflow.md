@@ -235,7 +235,7 @@ flowchart TB
 1. 作成: `identified` の機能に sg-planner を並列起動 → `check --plan`（参照の実在・読む量）→ `planned`
 2. 同じセッションで sg-plan-reviewer を機能ごとに並列起動（入口・呼び出し・資料の漏れ、他機能との重複）。concerns なら planner が 1 回直す
 3. 承認（G3）は `plan.approval`（`.spec-gen/custom/config.yaml`）で決まります。
-   - `manual`（既定）: `review plans` の表（機械チェック・プランレビューの判定）と 1 機能 5 行の要約で一括承認 → `approved`（読むコードが多すぎる機能は分割を提案。目安は 20 ファイルまたは推定 4 万トークン、`check --plan` と承認表に出ます）。1 セッションで扱うのは最大 10 機能で、残りは次の `/sg-run` で続きます
+   - `manual`（既定）: `review plans --sheet` の表（CLI がプランから抜き出したスコープ・入口と読む量・論点・確認事項・重大な指摘。1 機能 1 行）で一括承認 → `approved`（読むコードが多すぎる機能は分割を提案。目安は 20 ファイルまたは推定 4 万トークン、`check --plan` と承認表に出ます）。1 セッションで扱うのは最大 10 機能で、残りは次の `/sg-run` で続きます
    - `auto`: `review plans --approve-clean` が、機械チェックが 0 エラー・読む量が目安以内（ファイル数・推定トークン）でプランレビューが `pass` のものだけを自動承認します（`OVERSIZE` は人に回ります）。concerns などが残ったものは `planned` のまま人を待ちます（次に対話の `/sg-run` を打つと表で出ます）
    - 無人（`--headless`、`spec-gen loop`）は常に `auto` と同じです
 4. drift で approved から planned に戻った機能は、表に「コード変更」と出ます。`check --plan` がエラー（消えたファイル・行範囲外）なら planner が `drift.md` を見て直してから承認します

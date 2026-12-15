@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { findFeature, loadProject, SgError } from '../lib/project.js';
-import { checkPlan } from './check.js';
+import { checkPlan, meaningfulLines, planSections } from './check.js';
+import { fmtTokens } from '../lib/tokens.js';
 import { readText } from '../lib/fsutil.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures, readFeature, setFeatureStatus, specHash } from '../lib/features.js';
@@ -14,8 +15,8 @@ import { withLock } from '../lib/fsutil.js';
 //   findings: { critical: 0, major: 1, minor: 2 }
 export async function run(_cmd, { positionals, flags }) {
   const [sub, id] = positionals;
-  if (sub === 'plans') return flags.approveClean ? approveClean(loadProject(), flags) : plans(loadProject(), flags);
-  if (sub !== 'summary' || !id) throw new SgError('usage: spec-gen review summary <F-ID> [--json] | review plans [--json] [--approve-clean]');
+  if (sub === 'plans') return flags.approveClean ? approveClean(loadProject(), flags) : flags.sheet ? sheet(loadProject(), flags) : plans(loadProject(), flags);
+  if (sub !== 'summary' || !id) throw new SgError('usage: spec-gen review summary <F-ID> [--json] | review plans [--json] [--approve-clean] [--sheet [--limit N]]');
   const p = loadProject();
   const f = findFeature(p, id);
   const s = summarizeReviews(p, f);
@@ -120,4 +121,64 @@ async function approveClean(p, flags) {
     for (const l of left) console.log(`left for a human: ${l.id}  check:${l.check} review:${l.review}${l.oversize ? ' oversize (split?)' : ''}  ${l.title}`);
   }
   return 0;
+}
+
+/**
+ * Human approval sheet (plan.approval: manual): one Markdown row per planned feature, made from plan.md sections
+ * 1 (scope), 6 (issues), 8 (questions) and the critical / major findings of plan-review.md — so the orchestrator
+ * shows it as is instead of reading every plan. At most `--limit` rows (default 10: one session's worth).
+ */
+function sheet(p, flags) {
+  const limit = flags.limit === undefined ? 10 : Math.max(0, Number(flags.limit) || 0);
+  const rows = planRows(p, flags.status);
+  const take = rows.slice(0, limit);
+  const out = [
+    '| # | 機能 | 状態 | スコープ | 入口・読む量 | 論点・リスク | 人への確認事項 | プランレビュー |',
+    '|---|---|---|---|---|---|---|---|',
+  ];
+  take.forEach((r, i) => {
+    const f = findFeature(p, r.id);
+    const sec = fs.existsSync(f.plan) ? planSections(parseFrontmatter(readText(f.plan)).body) : {};
+    const flagsCol = [
+      r.check !== 'ok' && `check ${r.check}`,
+      r.oversize && 'OVERSIZE（分割を提案）',
+      fs.existsSync(path.join(f.dir, 'drift.md')) && 'コード変更',
+    ].filter(Boolean);
+    const review = r.review === 'missing' ? 'なし' : `${r.review}（critical ${r.findings.critical ?? 0} / major ${r.findings.major ?? 0}）`;
+    out.push(
+      `| ${i + 1} | ${cell([`${r.id} ${r.title}`])} | ${cell(flagsCol.length ? flagsCol : ['ok'])} | ${cell(items(sec['1']))} | ` +
+        `${cell([`入口 ${r.entry_points}`, `${r.read_files} ファイル（${fmtTokens(r.read_tokens)} トークン）`])} | ` +
+        `${cell(items(sec['6']))} | ${cell(items(sec['8']))} | ${cell([review, ...majorFindings(f.dir)])} |`,
+    );
+  });
+  if (!rows.length) out.push('| — | 承認待ちのプランはありません | | | | | | |');
+  if (rows.length > take.length) out.push('', `残り ${rows.length - take.length} 件は次のセッションで扱います。`);
+  console.log(out.join('\n'));
+  return 0;
+}
+
+/** Content lines of a plan section as short items (list markers dropped; 「なし」 kept). */
+function items(text) {
+  return meaningfulLines(text ?? '')
+    .map((l) => l.replace(/^([-*+]|\d+\.)\s+/, '').replace(/`ev:[^`]+`/g, '').trim())
+    .filter((l) => l && !/[:：]$/.test(l)); // template labels left empty (「含まない:」)
+}
+
+/** 指摘 column of critical / major rows in plan-review.md. */
+function majorFindings(dir) {
+  const file = path.join(dir, 'plan-review.md');
+  if (!fs.existsSync(file)) return [];
+  const rows = parseFrontmatter(readText(file)).body.split('\n').filter((l) => /^\|\s*\d+\s*\|/.test(l));
+  return rows
+    .map((l) => l.split('|').map((c) => c.trim()))
+    .filter((c) => /critical|major/i.test(c[2] ?? ''))
+    .map((c) => `${c[2]}: ${c[4] ?? ''}`);
+}
+
+/** One table cell: up to 3 items of ≤ 60 characters, joined with <br>. */
+function cell(list) {
+  const cut = (t) => (t.length > 60 ? `${t.slice(0, 59)}…` : t);
+  const shown = list.slice(0, 3).map(cut);
+  if (list.length > 3) shown.push(`…他 ${list.length - 3} 件`);
+  return (shown.join('<br>') || '—').replaceAll('|', '\\|');
 }

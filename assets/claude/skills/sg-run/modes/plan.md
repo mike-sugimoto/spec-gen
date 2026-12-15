@@ -40,12 +40,12 @@ Headless: never ask; do not mention them more than once in the report.
 
 ### manual
 
-1. Take **at most 10 features per session** (more → the rest waits for the next `/sg-run`).
-   For each, read only plan.md sections 1 (scope), 6 (issues), 8 (questions) and the findings table of plan-review.md —
-   never code or digests — and show **≤ 5 lines per feature** in one table:
-   scope / entry points / files to read / main issues and risks / questions for the human / open review findings.
+1. Show `npx spec-gen review plans --sheet` as is (translate the cells if {{COMM_LANG}} is not Japanese). It is one row
+   per feature — scope / entry points and reading size / issues and risks / questions for the human / major review
+   findings, with flags `コード変更` and `OVERSIZE` — at most 10 rows (one session's worth; the rest waits for the next
+   `/sg-run`). Do not read plan.md, code or digests to build it; open one plan only when the user asks about it.
    - Features with `check` errors or `review: missing` are not candidates; redo A for them first.
-   - **Returned from approved to planned by drift** (folder has `drift.md`): mark 「コード変更」 in the table. If
+   - **Returned from approved to planned by drift** (folder has `drift.md`; the sheet shows 「コード変更」). If
      `npx spec-gen check <ID> --plan` fails (removed files, ranges out of bounds), set `identified` and have `sg-planner`
      fix it with `drift.md` (A).
 2. Let the user choose: approve all / approve by number / request changes.

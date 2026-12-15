@@ -277,6 +277,23 @@ questions: 1
 機械チェック `npx spec-gen check F-012 --plan` は、plan.md の `ev:` 参照がすべて実在すること、「3. 読むべきコード」が空でないこと、
 ファイル数が `plan.max_read_files` 以内であることを検査し、結果を `plan-check.json` に書きます。
 章は番号（`## 2.` 入口、`## 3.` 読むべきコード）で見つけるので、プランのテンプレートを変えるときも番号は保ってください。
+人の承認用の表 `npx spec-gen review plans --sheet` も、`## 1.`（スコープ）・`## 6.`（論点・リスク）・`## 8.`（人への確認事項）を番号で抜き出し、
+plan-review.md の指摘表から重大度が critical / major の行の「指摘」列を添えます。
+
+## features/F-xxx-slug/evidence-bundle.md（根拠の抜粋。生成物）
+
+`npx spec-gen check <ID> --bundle` が、仕様書（設計書・ページも同じ）の【確定】【推定】の主張ごとに、引用先の抜粋を行番号付きで書きます。
+sg-reviewer-evidence はこれを読み、抜粋が途中で切れているときや前後のコードが要るときだけ元のファイルを開きます。
+
+| 引用 | 抜粋 |
+|---|---|
+| `ev:code:path#L10-L20` | その行範囲（60 行を超える分は切り、残りの範囲を示す）。行範囲が無ければファイル全体を引用したと注記 |
+| `ev:src:SRC-xxx#anchor` | ダイジェストのアンカーの見出しから次の見出しまで（最大 15 行） |
+| `ev:decision:DEC-xxx` | decisions.md のその決定（最大 15 行） |
+| `ev:run:...` | 抜粋しない |
+
+frontmatter の `spec_sha` は生成したときの spec.md のハッシュです。spec.md が変わったら作り直します（パイプラインの Step 2 が毎回作り直す）。
+`.gitignore` に入れます（install が追記）。
 
 ## features/F-xxx-slug/spec.md（機能仕様書）
 

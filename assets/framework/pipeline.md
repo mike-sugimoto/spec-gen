@@ -61,7 +61,8 @@ stateDiagram-v2
 
 ## Step 2 — deterministic check
 
-1. Run `npx spec-gen check <ID>` **yourself** (do not trust the writer's report).
+1. Run `npx spec-gen check <ID> --bundle` **yourself** (do not trust the writer's report). `--bundle` also writes
+   `<item folder>/evidence-bundle.md` (every claim with excerpts of what it cites) for the evidence reviewer.
 2. On errors, give the writer the path of `<item folder>/check.json` to fix (resume the same writer with SendMessage if
    possible; otherwise a new writer gets check.json and the document). At most 2 rounds.
 3. Still failing → `<noun> status <ID> blocked --note "check failed"` + `defer add --type todo`. End.
@@ -75,7 +76,8 @@ stateDiagram-v2
    - completeness → `sg-reviewer-completeness` subagent (gaps against template, packet, code branches, documents)
    - consistency → `sg-reviewer-consistency` subagent (terms, decisions, other specs, documents)
    - any other name `<name>` → `sg-reviewer-<name>` (project-specific reviewer)
-   Give each: item ID, document and packet paths, iteration, output `reviews/<reviewer>-it<iteration>.md` (template: review-report).
+   Give each: item ID, document and packet paths, iteration, output `reviews/<reviewer>-it<iteration>.md` (template: review-report);
+   the evidence reviewer also gets the path of `evidence-bundle.md` (from the last Step 2).
 3. `npx spec-gen review summary <ID>`:
    - `approved` → `npx spec-gen <noun> status <ID> done` (the CLI refuses done unless the summary is approved; `--force` only on a human's explicit decision)
    - `changes-requested` → Step 4

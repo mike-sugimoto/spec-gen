@@ -21,7 +21,7 @@ import { parseUnifiedDiff, shiftLine, touchesRange } from '../src/lib/git.js';
 import { globToRegExp } from '../src/lib/glob.js';
 import { langOf, ignoreDir } from '../src/commands/code.js';
 import { planTable, recommend } from '../src/commands/status.js';
-import { validateCatalog } from '../src/commands/feature.js';
+import { catalogSummary, validateCatalog } from '../src/commands/feature.js';
 import { DEFAULT_CONFIG } from '../src/lib/project.js';
 import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
 import { hamming, pairImages, similarity, verdict } from '../src/lib/pages.js';
@@ -460,6 +460,75 @@ test('check --plan rejects invented files and an empty reading list; review plan
   fs.writeFileSync(path.join(path.dirname(plan), 'plan-review.md'), '---\nfeature: F-001\nreviewer: plan\nverdict: concerns\nfindings: { critical: 0, major: 2, minor: 0 }\n---\n');
   sheet = JSON.parse(sg(root, 'review', 'plans', '--json'));
   assert.deepEqual([sheet[0].check, sheet[0].review, sheet[0].findings.major], ['ok', 'concerns', 2]);
+
+  // the human sheet is built from the plan's sections 1 / 6 / 8 and the major findings, not by the orchestrator
+  fs.writeFileSync(
+    plan,
+    fs.readFileSync(plan, 'utf8')
+      .replace('- 含む:', '- 含む: 出荷前の注文の取消')
+      .replace('- （資料とコードの食い違いが疑われる点、業務ルールが複雑な点など）', '- 取消期限が資料とコードで違う | 要確認')
+      .replace(/## 8\. 人への確認事項（承認時に回答）\n\n- /, '## 8. 人への確認事項（承認時に回答）\n\n- 取消後の返金は対象か'),
+  );
+  fs.writeFileSync(
+    path.join(path.dirname(plan), 'plan-review.md'),
+    '---\nfeature: F-001\nreviewer: plan\nverdict: concerns\nfindings: { critical: 0, major: 1, minor: 1 }\n---\n\n' +
+      '| # | 重大度 | 箇所（章） | 指摘 | 根拠（ev:） | 修正案 |\n|---|---|---|---|---|---|\n' +
+      '| 1 | major | 3 | 返金処理が読む範囲にない | `ev:code:cancel.py#L4` | 追加 |\n| 2 | minor | 1 | 表記ゆれ | — | 直す |\n',
+  );
+  const table = sg(root, 'review', 'plans', '--sheet');
+  const row = table.split('\n').find((l) => l.startsWith('| 1 |'));
+  assert.match(row, /F-001 F1/);
+  assert.match(row, /出荷前の注文の取消/);
+  assert.match(row, /取消期限が資料とコードで違う \\\| 要確認/, 'a pipe inside a cell is escaped');
+  assert.match(row, /取消後の返金は対象か/);
+  assert.match(row, /major: 返金処理が読む範囲にない/);
+  assert.doesNotMatch(row, /表記ゆれ/, 'minor findings stay out of the sheet');
+  assert.doesNotMatch(row, /含まない/, 'an empty template item is left out');
+  assert.match(sg(root, 'review', 'plans', '--sheet', '--limit', '0'), /残り 1 件は次のセッションで扱います/);
+});
+
+test('check --bundle writes each claim with excerpts of the code and decisions it cites', () => {
+  const root = buildFixture(1);
+  const dec = sg(root, 'decision', 'add', '--title', '取消期限', '--decision', '24 時間').trim().match(/DEC-\d+/)[0];
+  const dir = path.join(root, 'sg-workspace', 'features', 'F-001-f1');
+  fs.writeFileSync(
+    path.join(dir, 'spec.md'),
+    '---\nfeature: F-001\n---\n\n<!-- sg:section id="rules" required claims -->\n## rules\n\n' +
+      '- 【確定】 出荷済みは取り消せない `ev:code:cancel.py#L2-L3`\n' +
+      `- 【推定】 期限は 24 時間 \`ev:decision:${dec}\`\n` +
+      '- 【確定】 状態を cancelled にする `ev:code:cancel.py`\n' +
+      '- 【推定】 例外で止まる `ev:code:cancel.py#L2-L3`\n',
+  );
+  const r = JSON.parse(sgRaw(root, 'check', 'F-001', '--bundle', '--json').stdout);
+  assert.equal(r.bundle, 'sg-workspace/features/F-001-f1/evidence-bundle.md');
+  const b = fs.readFileSync(path.join(dir, 'evidence-bundle.md'), 'utf8');
+  assert.match(b, /^claims: 4$/m);
+  assert.match(b, /`ev:code:cancel\.py#L2-L3` — same excerpt as under L8/, 'a range cited again is not repeated');
+  assert.match(b, /## L\d+ \[rules\] confirmed\n\n> - 【確定】 出荷済みは取り消せない/);
+  assert.match(b, /2:     if o\.shipped:\n3:         raise ValueError\(\)/, 'the cited range, numbered');
+  assert.match(b, /cancel\.py#L2-L3` — SRC-001\/cancel\.py\n```\n2:     if o\.shipped:\n3:         raise ValueError\(\)\n```/, 'only the cited lines for a range');
+  assert.match(b, new RegExp(`ev:decision:${dec}\` — decisions\\.md#L\\d+`));
+  assert.match(b, /24 時間/);
+  assert.match(b, /no line range: the whole file \(4 lines\) is cited/);
+  assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /evidence-bundle\.md/);
+});
+
+test('feature summary counts the catalog by category, priority and basis', () => {
+  const s = catalogSummary({
+    features: [
+      { id: 'F-001', title: '注文', category: '注文', priority: 'P0', basis: 'both' },
+      { id: 'F-002', title: '取消', category: '注文', basis: 'docs-only' },
+      { id: 'F-003', title: '管理画面', category: '管理', priority: 'P3', basis: 'code-only' },
+      { id: 'F-004', title: '旧機能', category: '管理', out_of_scope: true },
+      { id: 'F-005', title: '未分類' },
+    ],
+  });
+  assert.equal(s.total, 4);
+  assert.equal(s.out_of_scope, 1);
+  assert.deepEqual(s.basis, { both: 1, 'docs-only': 1, 'code-only': 1, unset: 1 });
+  assert.deepEqual(s.categories.find((c) => c.category === '注文').priority, { P0: 1, P1: 0, P2: 1, P3: 0 });
+  assert.deepEqual(s.docs_only.map((f) => f.id), ['F-002']);
+  assert.ok(s.categories.some((c) => c.category === '（未分類）'));
 });
 
 // ---------------------------------------------------------------- code-unit inventory & detailed design

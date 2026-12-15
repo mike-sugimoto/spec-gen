@@ -18,19 +18,25 @@ First read `.spec-gen/rules/evidence.md`.
 ## Input
 
 - item ID, spec.md / plan.md paths, iteration
+- `evidence-bundle.md` in the item folder (written by `npx spec-gen check <ID> --bundle`): every confirmed / inferred
+  claim with exact, line-numbered excerpts of the code ranges, digest anchors and decisions it cites. If it is missing
+  or its `spec_sha` is older than spec.md, run `npx spec-gen check <ID> --bundle` yourself first
 - output `reviews/evidence-it<iteration>.md` (template: `npx spec-gen template path review-report`)
 
 ## Method
 
-1. Go through the claim lines of spec.md from the top. **Every 【確定】 line**: open the cited `ev:code:` range and check it.
-   【推定】: check at least half.
+1. Go through the claims in `evidence-bundle.md` from the top (it follows spec.md). **Every 【確定】 claim**: compare it
+   with its excerpts. 【推定】: check at least half. Open the code file itself only when the bundle says an excerpt was
+   cut or no range was given, or when the claim depends on code around the range (where a value is set, a caller's check).
+   The excerpts are copied mechanically: whether they support the claim is your judgement. A range cited again says
+   "same excerpt as under L<n>": compare with that one. A long bundle may be read in parts (Read offset / limit).
 2. Judge each line:
    - match: the cited lines directly support the claim
    - misplaced evidence: wrong file / lines, or a range too wide to support it → major
    - mismatch: the code behaves differently (condition, value, order, error behavior) → critical
    - overstated confidence: 【確定】 not supported by code → major (propose 【推定】)
    - suspected fabrication: nonexistent screen names, messages, fields, error codes → critical
-3. Document citations (`ev:src:`): compare with the digest's anchor.
+3. Document citations (`ev:src:`): compare with the digest excerpt in the bundle (the anchor's section).
 4. Important behavior you notice missing (error handling, permission checks): minor (completeness is another reviewer's job; do not dig).
 
 ## Verdict

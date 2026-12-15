@@ -20,6 +20,9 @@ export async function run(cmd, { positionals, flags }) {
       return list(p, flags, kind);
     case 'show':
       return show(p, id);
+    case 'summary':
+      if (kind !== 'feature') throw new SgError('usage: spec-gen feature summary [--json] (the catalog, for its approval)');
+      return summary(p, flags);
     case 'status': {
       if (!id || !status) throw new SgError(`usage: spec-gen ${cmd} status <ID> <status> [--note s] [--force]`);
       const f = findFeature(p, id);
@@ -67,12 +70,67 @@ export async function run(cmd, { positionals, flags }) {
       return 0;
     }
     default:
-      throw new SgError(`usage: spec-gen ${cmd} scaffold|list|show|status|ready|claim`);
+      throw new SgError(`usage: spec-gen ${cmd} scaffold|list|show|summary|status|ready|claim`);
   }
 }
 
 /** Where a catalog feature was found: documents and code agree, documents only, or code only. */
 export const BASES = ['both', 'docs-only', 'code-only'];
+
+/**
+ * Catalog overview for its approval (G2): counts by category × priority and by basis, the docs-only / code-only
+ * features by name and every feature per category — computed here, so the orchestrator never reads features.yaml.
+ */
+export function catalogSummary(catalog) {
+  const all = catalog.features ?? [];
+  const inScope = all.filter((f) => !f.out_of_scope);
+  const prios = ['P0', 'P1', 'P2', 'P3'];
+  const byCat = new Map();
+  for (const f of inScope) {
+    const c = f.category || '（未分類）';
+    if (!byCat.has(c)) byCat.set(c, []);
+    byCat.get(c).push(f);
+  }
+  const basis = Object.fromEntries([...BASES, 'unset'].map((b) => [b, 0]));
+  for (const f of inScope) basis[BASES.includes(f.basis) ? f.basis : 'unset']++;
+  return {
+    total: inScope.length,
+    out_of_scope: all.length - inScope.length,
+    categories: [...byCat].map(([category, fs]) => ({
+      category,
+      total: fs.length,
+      priority: Object.fromEntries(prios.map((pr) => [pr, fs.filter((f) => (f.priority ?? 'P2') === pr).length])),
+      features: fs.map((f) => ({ id: f.id, title: f.title, priority: f.priority ?? 'P2', basis: f.basis ?? null })),
+    })),
+    basis,
+    docs_only: inScope.filter((f) => f.basis === 'docs-only').map((f) => ({ id: f.id, title: f.title })),
+    code_only: inScope.filter((f) => f.basis === 'code-only').map((f) => ({ id: f.id, title: f.title })),
+  };
+}
+
+function summary(p, flags) {
+  const s = catalogSummary(loadCatalog(p));
+  if (flags.json) {
+    console.log(JSON.stringify(s, null, 2));
+    return 0;
+  }
+  const names = (l) => l.map((f) => `${f.id} ${f.title}`).join('、') || 'なし';
+  const out = [
+    `機能 ${s.total} 件（対象外 ${s.out_of_scope} 件）`,
+    '',
+    '| カテゴリ | P0 | P1 | P2 | P3 | 計 |',
+    '|---|---|---|---|---|---|',
+    ...s.categories.map((c) => `| ${c.category} | ${c.priority.P0} | ${c.priority.P1} | ${c.priority.P2} | ${c.priority.P3} | ${c.total} |`),
+    '',
+    `根拠の種類（basis）: both ${s.basis.both} / docs-only ${s.basis['docs-only']} / code-only ${s.basis['code-only']}${s.basis.unset ? ` / 未設定 ${s.basis.unset}` : ''}`,
+    `- docs-only（資料のみ＝未実装・廃止の疑い）: ${names(s.docs_only)}`,
+    `- code-only（コードのみ＝隠れ機能・資料の書き漏れ）: ${names(s.code_only)}`,
+    '',
+    ...s.categories.flatMap((c) => [`**${c.category}**（${c.total} 件）: ${c.features.map((f) => `${f.id} ${f.title}（${f.priority}）`).join('、')}`, '']),
+  ];
+  console.log(out.join('\n').trimEnd());
+  return 0;
+}
 
 export function validateCatalog(catalog) {
   const errors = [];
