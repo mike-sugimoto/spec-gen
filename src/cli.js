@@ -14,6 +14,7 @@ const COMMANDS = {
   page: () => import('./commands/page.js'),
   design: () => import('./commands/feature.js'),
   coverage: () => import('./commands/coverage.js'),
+  catalog: () => import('./commands/catalog.js'),
   drift: () => import('./commands/drift.js'),
   loop: () => import('./commands/loop.js'),
   defer: () => import('./commands/defer.js'),
@@ -97,6 +98,8 @@ Features
   feature list [--status s] [--json]
   feature show <F-ID>
   feature summary [--json]                 Catalog overview for its approval: category × priority, basis, docs-only / code-only
+  catalog plan [--json]                    How to merge the extracts: single integrator, or shards (survey/catalog-parts/*.input.md)
+  catalog merge [--json]                   Shard catalogs → features.yaml with IDs; survey/merge-candidates.md for the final pass
   feature status <F-ID> <status> [--note s] [--force]
                                            done requires approved reviews (--force = human override);
                                            leaving done / blocked / needs-info starts a new review cycle

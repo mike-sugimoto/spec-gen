@@ -30,6 +30,8 @@ Everything spec-gen knows lives here as files, so any session can be cleared and
 ├── survey/                     機能一覧 (/sg-plan の survey 段階)
 │   ├── extracts/<lens>.md      per-lens feature extraction
 │   ├── merge-notes.md          why entries were merged / split
+│   ├── catalog-parts/          sharded merge only: <shard>.input.md / .yaml / -notes.md (`catalog plan`)
+│   ├── merge-candidates.md     sharded merge only: what the final integrator pass settles (`catalog merge`)
 │   ├── coverage/               coverage reviews + code-units.{md,json} (spec-gen coverage)
 │   ├── features.yaml           機能一覧 — SSOT for features
 │   └── deferred.yaml           deferred work / open questions (DW-001 …)  (spec-gen defer ...)

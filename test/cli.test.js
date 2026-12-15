@@ -1299,3 +1299,54 @@ test('check --plan estimates the reading list in tokens; over budget is OVERSIZE
   assert.equal(rows[0].oversize, true);
   assert.deepEqual(JSON.parse(sg(root, 'review', 'plans', '--approve-clean', '--json')).approved, []);
 });
+
+test('catalog: large extracts are merged in shards; document rows follow their ev:src anchors; merge finds what to settle', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-catalog-'));
+  sg(root, 'install', '--yes', '--name', 'T');
+  const ws = path.join(root, 'sg-workspace');
+  const ex = path.join(ws, 'survey', 'extracts');
+  const extract = (lens, rows) =>
+    `---\nlens: ${lens}\n---\n\n# 機能抽出: ${lens}\n\n| # | 機能名（見つけた名前） | 概要 | カテゴリ案 | 根拠（ev:src / ev:code） | 備考 |\n|---|---|---|---|---|---|\n${rows.map((r, i) => `| ${i + 1} | ${r} |`).join('\n')}\n`;
+  writeTree(ex, {
+    'code-a.md': extract('code-a', ['注文取消 | 出荷前の取消 | 注文 | `ev:code:orders/cancel.py#L1` U-00000001 `ev:src:SRC-001#cancel` | ']),
+    'code-b.md': extract('code-b', ['返金 | 取消後の返金 | 決済 | `ev:code:pay/refund.py#L1` U-00000002 `ev:src:SRC-001#refund` | ']),
+    'functional-spec.md': extract('functional-spec', [
+      '注文の取消 | 利用者が取り消す | 注文 | `ev:src:SRC-001#cancel` | ',
+      '返金処理 | 返金する | 決済 | `ev:src:SRC-001#refund` | ',
+      'ポイント移行 | 旧ポイントの移行 | 会員 | `ev:src:SRC-001#legacy-points` | ',
+    ]),
+    'README.md': 'skip log\n',
+  });
+
+  // small extracts: one integrator
+  assert.equal(JSON.parse(sg(root, 'catalog', 'plan', '--json')).mode, 'single');
+
+  fs.writeFileSync(path.join(root, '.spec-gen', 'custom', 'config.yaml'), 'survey:\n  merge_max_tokens: 1\n');
+  const plan = JSON.parse(sg(root, 'catalog', 'plan', '--json'));
+  assert.equal(plan.mode, 'sharded');
+  assert.deepEqual(plan.shards.map((s) => [s.id, s.kind, s.doc_rows]), [['part-01', 'code', 1], ['part-02', 'code', 1], ['docs-01', 'docs', 1]]);
+  const parts = path.join(ws, 'survey', 'catalog-parts');
+  assert.match(fs.readFileSync(path.join(parts, 'part-01.input.md'), 'utf8'), /注文の取消/, 'the row citing #cancel goes with code-a');
+  assert.doesNotMatch(fs.readFileSync(path.join(parts, 'part-01.input.md'), 'utf8'), /返金処理/);
+  assert.match(fs.readFileSync(path.join(parts, 'docs-01.input.md'), 'utf8'), /ポイント移行/, 'rows no code shard cites: docs shard');
+
+  fs.writeFileSync(path.join(parts, 'part-01.yaml'), 'features:\n  - title: 注文取消\n    category: 注文\n    basis: both\n    units: [U-00000001]\n    evidence: [ev:src:SRC-001#cancel]\n');
+  fs.writeFileSync(path.join(parts, 'part-02.yaml'), 'features:\n  - title: 返金\n    category: 決済\n    basis: both\n    units: [U-00000002]\n    evidence: [ev:src:SRC-001#refund]\n  - title: 注文 取消\n    units: [U-00000001]\n');
+  assert.match(sgRaw(root, 'catalog', 'merge').stderr, /not written yet: docs-01/);
+  fs.writeFileSync(path.join(parts, 'docs-01.yaml'), 'features: []\n');
+
+  const m = JSON.parse(sg(root, 'catalog', 'merge', '--json'));
+  assert.equal(m.features, 3);
+  assert.deepEqual(m.duplicates, [{ a: 'F-001', b: 'F-003', why: ['同じ入口 U-00000001', '同じ名前「注文取消」'] }]);
+  assert.equal(m.unmatched_doc_rows, 1);
+  const cand = fs.readFileSync(path.join(ws, 'survey', 'merge-candidates.md'), 'utf8');
+  assert.match(cand, /\| F-001 \| F-003 \|/);
+  assert.match(cand, /ポイント移行/);
+  const cat = fs.readFileSync(path.join(ws, 'survey', 'features.yaml'), 'utf8');
+  assert.match(cat, /id: F-002[\s\S]*title: 返金/);
+
+  // once the catalog exists the merge is incremental, and scaffolded features are never re-merged
+  assert.match(JSON.parse(sg(root, 'catalog', 'plan', '--json')).reason, /incrementally/);
+  sg(root, 'feature', 'scaffold');
+  assert.match(sgRaw(root, 'catalog', 'merge').stderr, /already scaffolded/);
+});

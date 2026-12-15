@@ -27,11 +27,22 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
 
 ## Step 2: merge — build the catalog
 
-1. Launch one `sg-catalog-integrator` subagent to build `{{WS}}/survey/features.yaml` from all extracts
+0. `npx spec-gen catalog plan` decides how (by the estimated size of the extracts, `survey.merge_max_tokens`):
+   **single** (fits one integrator, or a catalog already exists and is updated incrementally) → item 1;
+   **sharded** (too large for one context) → item 1s.
+1. **single**: launch one `sg-catalog-integrator` subagent to build `{{WS}}/survey/features.yaml` from all extracts
    (format: `npx spec-gen template path features.yaml`; reasons in `{{WS}}/survey/merge-notes.md`).
    It validates with `npx spec-gen doctor` and assigns uncovered entry units itself.
    Tell it to **classify every feature by basis** (field `basis` in features.yaml, reasons in `merge-notes.md`): `both` (document and code agree), `docs-only` (documented, not found in code), `code-only`
    (in code, undocumented). Each docs-only / code-only feature gets a DW (it checks the hypothesis against the facts).
+1s. **sharded**:
+   1. Launch one `sg-catalog-integrator` per shard **in a single message** (mode: shard). Give each its `input`
+      (`survey/catalog-parts/<shard>.input.md`: its extracts, modules and the document rows matched to it by ev:src
+      anchor) and its `output` (`survey/catalog-parts/<shard>.yaml`), from `npx spec-gen catalog plan --json`.
+   2. When all are back: `npx spec-gen catalog merge` (features.yaml with IDs, and `survey/merge-candidates.md`:
+      duplicate candidates across shards, document rows no feature cites). On "not written yet", relaunch that shard.
+   3. Launch one `sg-catalog-integrator` (mode: final) with `survey/merge-candidates.md`: it settles only those,
+      records the docs-only / code-only DWs (IDs exist now), and assigns uncovered entry units as in item 1.
 2. If `doctor` still reports catalog errors, have the integrator fix them → `npx spec-gen state set survey.merge done`
 
 ## Step 3: coverage_review — coverage review (parallel + mechanical)

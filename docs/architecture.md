@@ -77,7 +77,7 @@ flowchart TB
 | sg-module-partitioner | インベントリ＋code-map | `design/modules.yaml`, `design/partition-notes.md` | ≤10 行 |
 | sg-design-writer | 1 モジュール（修正時はレビュー指摘か `drift.md`） | `design/M-xxx/design.md` | ≤5 行 |
 | sg-feature-extractor | 1 観点 | `survey/extracts/<lens>.md` | ≤10 行 |
-| sg-catalog-integrator | 全 extracts / 指摘 | `survey/features.yaml`, `merge-notes.md`, `glossary.md` | ≤10 行 |
+| sg-catalog-integrator | 全 extracts / 指摘（大きいときは shard ごとに並列 → `catalog merge` → 残りの候補だけ） | `survey/features.yaml`, `merge-notes.md`, `glossary.md`（shard: `catalog-parts/<shard>.yaml`） | ≤10 行 |
 | sg-coverage-reviewer | 1 観点 | `survey/coverage/<reviewer>.md` | ≤8 行 |
 | sg-page-mapper | 機能一覧＋インベントリ＋資料 | `survey/pages.yaml`, `pages-notes.md` | ≤10 行 |
 | sg-page-writer | 1 ページ | `pages/P-xxx/page.md` | ≤5 行 |

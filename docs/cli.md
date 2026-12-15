@@ -52,6 +52,7 @@ npx spec-gen check F-012 --plan               # プランの検査（参照の�
 npx spec-gen review summary F-012             # レビュアーの判定の集計（approved / changes-requested / incomplete / stale）
 npx spec-gen review plans [--approve-clean]    # プラン承認用の一覧（--approve-clean: 機械チェック ok・プランレビュー pass のものを承認）
 npx spec-gen review plans --sheet [--limit 10] # 人の承認用の表（スコープ・論点・確認事項・重大な指摘をプランから抜き出す）
+npx spec-gen catalog plan | merge             # 機能抽出の統合を 1 体で行うか shard に分けるか / shard の結果を features.yaml に結合して ID を振る
 npx spec-gen feature summary                  # 機能一覧の承認用の集計（カテゴリ×優先度・basis 別・docs-only / code-only の機能名）
 
 npx spec-gen defer add --type conflict --title "取消可能時間: 資料48h/コード24h" --feature F-012

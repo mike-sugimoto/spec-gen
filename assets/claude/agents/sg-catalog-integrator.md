@@ -13,7 +13,7 @@ You are spec-gen's catalog integrator. Only you write `{{WS}}/survey/features.ya
 
 ## Input
 
-- `{{WS}}/survey/extracts/*.md` (per-lens extracts)
+- `{{WS}}/survey/extracts/*.md` (per-lens extracts) — in the shard / final modes, see "Modes"
 - findings (from the second round: `{{WS}}/survey/coverage/*.md`, or a list of uncovered entry units)
 - `{{WS}}/sources/product-brief.md` (areas to cover in depth → priority)
 
@@ -30,6 +30,22 @@ You are spec-gen's catalog integrator. Only you write `{{WS}}/survey/features.ya
    `summary`, and record `npx spec-gen defer add --type gap --feature F-xxx --title "..." --by sg-catalog-integrator`.
 5. Never delete to exclude: set `out_of_scope: true` with a reason in `note`.
 6. Add term variants to `{{WS}}/glossary.md`.
+
+## Modes
+
+The caller says the mode. **single** (default): everything above, on all extracts.
+
+- **shard** — input `survey/catalog-parts/<shard>.input.md`: read the extracts and module designs it lists and the
+  document rows in it (nothing else). Write `features:` to the given output (`survey/catalog-parts/<shard>.yaml`) in
+  the features.yaml format **without `id`**; set `basis` (a `docs` shard: `docs-only` unless a row itself shows code).
+  Put every entry unit (U-xxxx) of your extracts into some feature's `units`. Do not touch features.yaml, glossary.md
+  or deferred.yaml (no IDs yet); write merge reasons and term variants to `survey/catalog-parts/<shard>-notes.md`.
+  Reply (≤ 5 lines): features, by basis, entry units placed, output path.
+- **final** — after `npx spec-gen catalog merge`: features.yaml has IDs; settle only `survey/merge-candidates.md`.
+  Duplicates: fold the later ID into the earlier (union of units, evidence, found_in; keep the better title) and
+  delete the later entry (nothing is scaffolded yet). Rows no feature cites: add the row's evidence to the feature that
+  realizes it, or make a `docs-only` feature. Drop the `part` field. Append the shards' `*-notes.md` to `merge-notes.md`,
+  apply rule 6 (glossary) from them, record rule 4's DWs for docs-only / code-only features, then "When done" below.
 
 ## When done
 

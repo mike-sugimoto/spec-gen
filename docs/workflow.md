@@ -202,6 +202,21 @@ drift で coverage_review から戻ったときは、レビュアーを起動せ
 
 大きなコードは code 観点を領域ごとに分割して並列化します。決まらないものは **必ず DW として記録** し、後で `/sg-run --resolve` でたどれます。
 
+**統合（merge）も大きければ分けます。** `npx spec-gen catalog plan` が抽出結果の推定トークンを測り、`survey.merge_max_tokens`（既定 6 万）以内なら従来どおり 1 体の sg-catalog-integrator で統合します。
+超えるときは、コード側の抽出（code / code-* / design-*）をモジュール群ごとの shard に分けます。資料側の行は、その shard の抽出や詳細設計書が同じ `ev:src:SRC-xxx#anchor` を引用していればその shard へ、
+どこにも引用されていなければ docs 用の shard（資料のみの候補）へ機械的に振り分けます。
+
+```mermaid
+flowchart LR
+    PL["catalog plan<br/>大きさを測り<br/>shard に分ける"] --> S1["integrator<br/>part-01"] & S2["integrator<br/>part-02"] & SD["integrator<br/>docs-01"]
+    S1 & S2 & SD --> MG["catalog merge<br/>ID を振る<br/>重複の候補・<br/>引用されない資料の行"]
+    MG --> FN["integrator（最後）<br/>候補だけを解消<br/>DW を記録"]
+```
+
+shard ごとの統合は並列で、ID の無い部分カタログ（`survey/catalog-parts/<shard>.yaml`）を書きます。`catalog merge` が結合して ID を振り、
+shard をまたぐ重複の候補（同じ入口ユニット・同じ資料のアンカー・同じ名前）と、どの機能にも引用されていない資料の行を `survey/merge-candidates.md` に出します。
+最後の統合エージェントはこの候補だけを解消します。分割での統合は新しい機能一覧を作るときだけで、機能が scaffold された後は、従来どおり既存の features.yaml を少しずつ直します。
+
 資料の観点（functional-spec / user-manual / ui / external-api）の抽出は design 段階の outline で済んでいるため、ここで起動するのは code / design 観点だけです（outline を飛ばした場合は従来どおりここで起動）。
 機能抽出の code 観点は、詳細設計書の「3. 入口」「9. 機能の手がかり」を出発点にします。コードの入口の網羅は LLM のレビュアーに任せず、
 sg-catalog-integrator が `coverage` の「どの機能にも対応していない入口ユニット」を全件割り当て、`coverage --gate catalog` で機械的に確認します。
@@ -352,6 +367,7 @@ DW（question / gap / conflict / todo。どのフェーズで登録されたも�
 | 資料が 10 件以上 | /sg-init の documents を区分ごとに区切る（`/clear` → `/sg-init` で未読のソースから再開） |
 | コードが数千ファイル以上 | /sg-plan の design 段階でモジュールに分け、survey 段階の code 観点はモジュールのまとまりごとに分割 |
 | 1 モジュールが 80 ファイル・入口 30 件を大きく超える | /sg-plan の design 段階（modules ステップ）で分割する |
+| 機能抽出の結果が 1 つのコンテキストに収まらない | `catalog plan` が統合を shard に分ける（`survey.merge_max_tokens`） |
 | 1 機能で読むコードが 20 ファイル超 | /sg-run のプラン承認時に機能を分割 |
 | コードの変更が大きく、多くのモジュール・機能が戻る | drift の確認で範囲を見る。戻した後はいつもどおり段階・ウェーブごとに `/clear` して進める（`/sg-run N` の N で一度に扱う数を調整） |
 | /sg-plan・/sg-run のやり取りが長くなった | ステップ・ウェーブの区切りで `/clear` → 同じコマンド |

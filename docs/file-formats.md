@@ -223,6 +223,20 @@ modules:
   （その行を含む `ev:code:` 範囲、ユニット ID、またはバッククォートで囲んだ名前 `` `GET /orders` ``）
 - レビュー・状態遷移・`done` の条件は機能と同じ（`spec-gen design status / claim / ready`、`review summary M-xxx`）
 
+## survey/catalog-parts/ と survey/merge-candidates.md（分割した統合）
+
+`npx spec-gen catalog plan` が分割を決めたときだけ作られます。
+
+| ファイル | 書くもの | 内容 |
+|---|---|---|
+| `catalog-parts/<shard>.input.md` | `catalog plan` | その shard の抽出ファイル・モジュールと、`ev:src` のアンカーで振り分けた資料の行 |
+| `catalog-parts/<shard>.yaml` | sg-catalog-integrator（shard） | features.yaml と同じ形式で **`id` の無い** 機能 |
+| `catalog-parts/<shard>-notes.md` | sg-catalog-integrator（shard） | 統合の理由・用語のゆれ（最後に merge-notes.md へまとめる） |
+| `features.yaml` | `catalog merge` | shard の順に F-001 から ID を振る。出どころは `part:` に残る（最後の統合で消す） |
+| `merge-candidates.md` | `catalog merge` | 重複の候補（同じ入口ユニット・同じ資料のアンカー・同じ名前）と、どの機能にも引用されていない資料の行 |
+
+`catalog merge` は、機能が scaffold された後は実行できません（ID が固定された機能一覧は、少しずつ直す）。
+
 ## survey/coverage/code-units.{md,json}（網羅性レポート）
 
 `npx spec-gen coverage` が作る。サイトの付録「コード網羅性」にも出る。
