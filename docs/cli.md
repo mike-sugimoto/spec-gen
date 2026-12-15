@@ -43,7 +43,7 @@ npx spec-gen page scaffold|list|check            # ページ（画面・外部�
 npx spec-gen page capture P-001|--all          # 画面キャプチャ（Playwright。テスト環境の URL が必要）
 npx spec-gen page compare P-001|--all          # 入力資料の画像と実画面の対応づけ
 npx spec-gen coverage --gate design|catalog   # コード単位の網羅性（モジュールごとのファイル数・推定トークン・ユニット数も表示）
-npx spec-gen drift | drift apply [--only M-001,F-012,SRC-003] | drift accept   # コード・資料の変更と影響範囲
+npx spec-gen drift | drift apply [--only M-001,F-012,SRC-003] | drift accept   # コード・資料の変更と影響範囲（apply の followup: 続きをこのセッションで済ませるか）
 
 npx spec-gen feature scaffold | list | ready --for plan | claim --limit 3 | status F-012 approved
 npx spec-gen check F-012                      # 章・確度ラベル・根拠参照（ファイル・行範囲・ID）の検査

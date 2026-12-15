@@ -2,7 +2,7 @@
 
 1. **State lives in files, never in the conversation.** Each /sg-* skill starts by reading
    `npx spec-gen status` and the files it names. A fresh session must be able to continue the work.
-2. **One session = one stage or mode (steps inside it may continue; one wave batch at a time).** At the end of a skill: update state with the CLI,
+2. **One session = one stage or mode (steps inside it may continue; one wave batch at a time; a small drift that the CLI marks `inline` is followed up in its own session).** At the end of a skill: update state with the CLI,
    write a handoff line with `npx spec-gen log "..."`, and tell the user to run `/clear` and the next command.
 3. **The main session orchestrates; subagents read.** Raw documents and source code are read by subagents.
    They write their full results to files and return only a short summary (≤ 15 lines) + file paths.

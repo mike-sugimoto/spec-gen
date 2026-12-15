@@ -454,8 +454,10 @@ async function apply(p, flags) {
   const adopt = [...r.docs.changed.filter((d) => !done.sources.includes(d.s.id)), ...r.docs.untracked];
   if (adopt.length) await withLock(path.join(p.locks, 'docs-baseline'), () => recordDocs(p, adopt.map((d) => ({ id: d.s.id, files: d.current }))));
 
+  const followup = followupOf(p, done);
   const out = {
     total: r.total,
+    followup,
     reopened_modules: done.modules,
     reopened_features: done.features,
     replanned: done.replanned,
@@ -476,8 +478,46 @@ async function apply(p, flags) {
     if (done.untouched.length) console.log(`  in progress / not written yet (drift.md added, status kept): ${done.untouched.join(', ')}`);
     if (done.skipped.length) console.log(`  not picked by --only (treated as no update needed): ${done.skipped.join(', ')}`);
     if (done.renumbered) console.log(`  citations renumbered (lines moved, content unchanged): ${done.renumbered}`);
+    if (followup.work.length) {
+      console.log(followup.inline
+        ? `  follow-up: in this session (small: ${followup.work.join(' → ')}), then /sg-run`
+        : `  follow-up: stage by stage (/clear → /sg-plan) — ${followup.reason}`);
+    }
   }
   return 0;
+}
+
+/**
+ * What the reopened work needs before /sg-run, and whether it is small enough to do in the drift session itself
+ * (re-read documents → rebuild module designs → light catalog update) instead of one session per stage.
+ */
+export function followupOf(p, done) {
+  const cfg = p.config.drift ?? {};
+  const maxDocs = cfg.inline_max_documents ?? 5;
+  const maxModules = cfg.inline_max_modules || p.config.build.parallel;
+  const repartition = done.steps.includes('design.modules');
+  const catalog = done.steps.includes('survey.coverage_review');
+  const work = [
+    done.sources.length && `documents ${done.sources.length}`,
+    repartition && 'module partition',
+    done.modules.length && `module designs ${done.modules.length}`,
+    catalog && 'catalog',
+  ].filter(Boolean);
+  const why = [
+    cfg.inline === false && 'drift.inline is off',
+    repartition && 'new code outside every module needs a partition and its approval',
+    done.sources.length > maxDocs && `${done.sources.length} documents to re-read (> ${maxDocs})`,
+    done.modules.length > maxModules && `${done.modules.length} module designs to update (> ${maxModules})`,
+  ].filter(Boolean);
+  return {
+    work,
+    inline: work.length > 0 && why.length === 0,
+    ...(why.length ? { reason: why.join('; ') } : {}),
+    documents: done.sources,
+    modules: done.modules,
+    catalog,
+    then_run: { replanned: done.replanned, revising: done.features },
+  };
 }
 
 async function accept(p) {

@@ -60,6 +60,14 @@ export const DEFAULT_CONFIG = {
   survey: {
     lenses: ['functional-spec', 'user-manual', 'ui', 'external-api', 'code'],
     coverage_reviewers: ['docs-to-catalog', 'cross-check'], // entry-unit coverage is `coverage --gate catalog`
+    merge_max_tokens: 60000, // extracts above this (estimated) are merged in shards by `spec-gen catalog plan`
+  },
+  drift: {
+    // a small drift is followed up in the drift session itself (re-read documents, rebuild module designs,
+    // update the catalog) instead of one session per stage; a re-partition always goes stage by stage
+    inline: true,
+    inline_max_documents: 5,
+    inline_max_modules: 0, // 0 = build.parallel (one wave)
   },
   labels: { confirmed: '【確定】', inferred: '【推定】', gap: '【不明】' },
   loop: {

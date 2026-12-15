@@ -66,10 +66,8 @@ Ask for the three kinds **one by one, in this order** (if handed over at once, c
 Resuming after a break: `npx spec-gen source list`, continue with sources that are not yet `digested` (status is per source in the registry).
 
 **Reopened by drift** (`/sg-plan` drift put changed documents back to `registered` with the note `content changed, re-read`):
-do not ask for new documents. Re-read only the `registered` ones with `sg-source-reader` (digest is overwritten; its
-`source set <ID> --status digested` records the new baseline). In the confirmation, show per document **what changed
-since the previous digest** (functions / rules added, changed, removed); on consent `confirmed` →
-`npx spec-gen state set init.documents done`. Then point to `/clear` → `/sg-plan` (site / templates are done; init ends here).
+follow section A of `.claude/skills/sg-plan/stages/drift-followup.md` (re-read only those, show what changed, confirm).
+Then point to `/clear` → `/sg-plan` (site / templates are done; init ends here).
 
 ## Step 3: code — source code
 

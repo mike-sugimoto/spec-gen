@@ -22,6 +22,7 @@ import { globToRegExp } from '../src/lib/glob.js';
 import { langOf, ignoreDir } from '../src/commands/code.js';
 import { planTable, recommend } from '../src/commands/status.js';
 import { catalogSummary, validateCatalog } from '../src/commands/feature.js';
+import { followupOf } from '../src/commands/drift.js';
 import { DEFAULT_CONFIG } from '../src/lib/project.js';
 import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
 import { hamming, pairImages, similarity, verdict } from '../src/lib/pages.js';
@@ -789,6 +790,8 @@ test('drift: baseline at first inventory → detect changes → reopen only affe
   assert.deepEqual(out.reopened_features, ['F-001']);
   assert.deepEqual(out.replanned, ['F-002']);
   assert.deepEqual(out.reopened_steps, ['design.modules', 'design.modules_approved', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']);
+  assert.equal(out.followup.inline, false, 'a re-partition goes stage by stage');
+  assert.match(out.followup.reason, /partition/);
   const shown = JSON.parse(sg(root, 'feature', 'show', 'F-001', '--json'));
   assert.equal(shown.status, 'revising');
   assert.equal(shown.iteration, 0, 'a drift reopen starts a new review cycle');
@@ -814,6 +817,17 @@ test('drift: baseline at first inventory → detect changes → reopen only affe
   assert.notEqual(JSON.parse(sg(root, 'next', '--json')).stage, 'drift');
 });
 
+test('drift follow-up: inline only while the reopened work is small and needs no re-partition', () => {
+  const p = { config: { build: { parallel: 3 }, drift: { inline: true, inline_max_documents: 5, inline_max_modules: 0 } } };
+  const done = (o = {}) => ({ sources: [], modules: [], steps: [], replanned: [], features: [], ...o });
+  assert.deepEqual(followupOf(p, done()).work, [], 'nothing reopened: straight to /sg-run');
+  assert.equal(followupOf(p, done()).inline, false);
+  assert.equal(followupOf(p, done({ modules: ['M-001', 'M-002', 'M-003'] })).inline, true, 'one wave');
+  assert.match(followupOf(p, done({ modules: ['M-001', 'M-002', 'M-003', 'M-004'] })).reason, /4 module designs/);
+  assert.match(followupOf(p, done({ sources: Array.from({ length: 6 }, (_, i) => `SRC-${i}`) })).reason, /6 documents/);
+  assert.equal(followupOf({ config: { ...p.config, drift: { inline: false } } }, done({ modules: ['M-001'] })).inline, false);
+});
+
 test('drift apply --only: reopen just the picked items and steps; validate the list first', () => {
   const { root, app, ws, fdir } = driftProject();
   fs.appendFileSync(path.join(app, 'orders', 'routes.js'), "router.post('/orders/:id/cancel', cancel);\n");
@@ -832,6 +846,8 @@ test('drift apply --only: reopen just the picked items and steps; validate the l
   assert.deepEqual(out.replanned, []);
   assert.deepEqual(out.reopened_steps, ['survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']);
   assert.deepEqual(out.skipped.sort(), ['F-002', 'M-002', 'modules']);
+  assert.deepEqual([out.followup.inline, out.followup.work], [true, ['module designs 1', 'catalog']], 'small: followed up in the drift session');
+  assert.deepEqual(out.followup.then_run.revising, ['F-001']);
   assert.equal(JSON.parse(sg(root, 'feature', 'show', 'F-002')).status, 'approved', 'not picked: kept as is');
   assert.ok(!fs.existsSync(path.join(fdir('F-002'), 'drift.md')));
   assert.ok(!fs.existsSync(path.join(ws, 'design', 'M-002-users', 'drift.md')));
@@ -975,6 +991,7 @@ test('document drift: a changed document is re-read; features citing it reopen; 
   assert.match(sgRaw(root, 'drift', 'apply', '--only', users).stderr, /not affected/);
   const out = JSON.parse(sg(root, 'drift', 'apply', '--json'));
   assert.deepEqual(out.reread_sources, [orders]);
+  assert.deepEqual([out.followup.inline, out.followup.documents], [true, [orders]]);
   assert.deepEqual(out.replanned, ['F-002']);
   assert.deepEqual(out.reopened_steps, ['init.documents', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']);
   assert.equal(JSON.parse(sg(root, 'source', 'show', orders)).status, 'registered');

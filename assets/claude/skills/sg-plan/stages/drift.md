@@ -39,11 +39,18 @@ Ask whether to reopen this scope (all, part, or nothing):
 - **No baseline** (workspace analyzed by an older version; `drift` says so): offer `drift accept` (recommended) or
   `drift apply --all` (reopen every module and feature; slow).
 
-## 3. Report and stop
+## 3. Report, then follow up or stop
 
-1. Show the output of `drift apply` as a table (modules / features to revising, steps to pending, plans needing
-   re-approval, items not picked with `--only`).
+Run the chosen `drift apply` with `--json` (its `followup` says what the reopened work needs and whether it is small).
+
+1. Show the result as a table (modules / features to revising, steps to pending, plans needing re-approval, documents
+   to re-read, items not picked with `--only`).
 2. `npx spec-gen log "sg-plan drift: files=N, modules=.., features=.., steps=.." --session sg-plan`
-3. Tell the user, then stop (do not start the next stage here): `/clear` → `/sg-plan` continues from the reopened
-   stage (documents to re-read → `/sg-init` first → module designs → catalog → plan re-approval). Reopened specs
-   (revising) are updated by `/sg-run` after planning.
+3. Then:
+   - `followup.inline: true` (small: few documents, at most one wave of module designs, no re-partition) — say so in one
+     line ("このセッションで続けて <followup.work> を済ませ、/sg-run に引き渡します") and, after the user agrees, Read
+     `.claude/skills/sg-plan/stages/drift-followup.md` and run it. This is the one case where a `/sg-plan` session
+     continues past its stage.
+   - `followup.inline: false` — say why (`followup.reason`) and stop: `/clear` → `/sg-plan` continues from the reopened
+     stage (documents to re-read → `/sg-init` first → module partition → module designs → catalog).
+   - no `followup.work` — only plans / specs reopened: `/clear` → `/sg-run` (it re-approves plans and updates specs).

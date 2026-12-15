@@ -53,7 +53,8 @@ Use `$ARGUMENTS` if given, else `stage` from `next --json` above; when that is `
 ## One session = one stage
 
 - Steps inside a stage may continue in one session (follow the stage file's break points). Never enter the next stage
-  in the same session.
+  in the same session — except a small drift: when `drift apply` says `followup.inline: true`, the drift stage finishes
+  the reopened work in the same session (`stages/drift-followup.md`).
 - At the end of the stage: `npx spec-gen log "..." --session sg-plan`, then tell the user "`/clear` → `/sg-plan` for the
   next stage (<name>)" — or "`/clear` → `/sg-run`" once the catalog is approved (it plans each feature itself). If pages
   are still open, add that `/sg-plan` continues them beside `/sg-run` (or `npx spec-gen state set survey.pages skipped`

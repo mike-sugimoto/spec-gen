@@ -46,6 +46,11 @@ sources:
 survey:
   lenses: [functional-spec, user-manual, ui, external-api, code, batch]   # 観点を追加できる
   coverage_reviewers: [docs-to-catalog, cross-check]   # コードの入口の網羅は coverage --gate catalog が検査
+  merge_max_tokens: 60000     # 抽出結果（推定トークン）がこれを超えたら、統合を shard に分けて並列にする（catalog plan）
+drift:
+  inline: true                # 小さな drift は drift のセッションのまま、資料の読み直し・詳細設計・機能一覧の更新まで続ける
+  inline_max_documents: 5     # これを超える資料の読み直しは段階ごと（/sg-init → /sg-plan）
+  inline_max_modules: 0       # 0 = build.parallel（1 ウェーブ）。超えるモジュールの更新は段階ごと
 loop:                         # spec-gen loop（無人実行）の既定値。コマンドのオプションが優先
   max_runs: 20
   max_minutes: 480

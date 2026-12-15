@@ -118,6 +118,11 @@ flowchart LR
 | 確認 | 影響範囲を見て、全部戻すか（apply）、一部だけ戻すか（apply --only）、見直し不要か（accept）を決める | `drift`: 追加・削除・変更、判定の単位（git があれば行単位）、影響するモジュール・機能、位置だけずれた根拠、新しい入口・消えた入口、内容が変わった資料とそれを根拠にする機能、機能一覧の更新要否 |
 | 反映 | — | `drift apply [--only <ID・modules・catalog>]`: 影響するもの（または選んだもの）だけを戻し（モジュール・機能は revising、承認済みプランは planned、変わった資料は registered と init.documents を pending、design / survey のステップは pending）、位置だけずれた根拠の行番号を付け替え、`drift.md` を置き、ベースラインを前へ |
 
+**小さな drift はそのセッションで続けます。** `drift apply` は戻した作業の量から、続きをこのセッションで済ませられるか（`followup.inline`）を決めます。
+読み直す資料が `drift.inline_max_documents`（既定 5）件以内、更新するモジュールが 1 ウェーブ（`build.parallel`）以内で、モジュール分割の見直しが無ければ、
+人の了承のあと同じセッションで、資料の読み直し → モジュールの詳細設計の更新 → 機能一覧の軽い更新（`next` の順）まで進め、`/clear` → `/sg-run` に引き渡します（手順は `sg-plan/stages/drift-followup.md`）。
+これを超えるとき（または `drift.inline: false`）は、次のように段階ごとに区切ります。
+
 戻ったあとは `/clear` → `/sg-plan` で、戻った段階から通常どおり進みます（資料を読み直す場合は先に `/sg-init` が案内され、変わった資料だけを読み直して前回からの変化を確認します。モジュール分割の見直しは未割り当てファイルだけ、機能一覧は新しい入口と変わった資料だけ、プランは再承認）。
 revising に戻った仕様書は `/sg-run` が `drift.md` を書き手に渡して更新します。ベースラインの無い古いワークスペースでは、`drift accept`（いまのコードを基準にする）か `drift apply --all`（全体を再調査）を選びます。
 
