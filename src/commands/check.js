@@ -47,6 +47,7 @@ export function parseSections(text) {
       id,
       required: /\brequired\b/.test(attrs),
       claims: /\bclaims\b/.test(attrs),
+      diagram: /\bdiagram\b/.test(attrs),
       index: m.index,
       end: m.index + m[0].length,
       line: text.slice(0, m.index).split('\n').length,
@@ -59,7 +60,7 @@ export function checkSpec(p, f) {
   const labels = p.config.labels;
   const errors = [];
   const warnings = [];
-  const stats = { sections: 0, claims: { confirmed: 0, inferred: 0, gap: 0 }, refs: { code: 0, src: 0, run: 0, decision: 0 }, dw: 0 };
+  const stats = { sections: 0, diagrams: 0, claims: { confirmed: 0, inferred: 0, gap: 0 }, refs: { code: 0, src: 0, run: 0, decision: 0 }, dw: 0 };
   if (!exists(f.spec)) {
     return { feature: f.id, ok: false, errors: [`${path.basename(f.spec)} not found: ${p.rel(f.spec)}`], warnings, stats };
   }
@@ -89,6 +90,7 @@ export function checkSpec(p, f) {
     const ln = body.split('\n').findIndex((l) => /\{\{[^}]+\}\}/.test(l)) + 1 + offset;
     errors.push(`L${ln}: unreplaced template placeholder {{…}}`);
   }
+  checkDiagrams(tplSections, specSections, { errors, stats });
 
   // 2. claim lines in `claims` sections must carry a confidence label + matching evidence
   const claimSectionIds = new Set([...tplSections, ...specSections].filter((s) => s.claims).map((s) => s.id));
@@ -122,6 +124,25 @@ export function checkSpec(p, f) {
   const total = stats.claims.confirmed + stats.claims.inferred + stats.claims.gap;
   if (total === 0) errors.push('no labeled claims found — the spec has no verifiable content');
   return { feature: f.id, ok: errors.length === 0, checked_at: new Date().toISOString(), errors, warnings, stats };
+}
+
+const MERMAID_RE = /^```mermaid\s*$/gm;
+
+/**
+ * Sections marked `diagram` in the template must show a Mermaid diagram: always when the section is required,
+ * otherwise whenever it has content other than 「該当なし（理由）」. Diagrams are what makes a spec readable at a glance.
+ */
+export function checkDiagrams(tplSections, docSections, { errors, stats }) {
+  const want = new Map(tplSections.filter((s) => s.diagram).map((s) => [s.id, s]));
+  for (const s of docSections) if (s.diagram && !want.has(s.id)) want.set(s.id, s);
+  for (const s of docSections) stats.diagrams = (stats.diagrams ?? 0) + (s.body.match(MERMAID_RE)?.length ?? 0);
+  for (const [id, t] of want) {
+    const s = docSections.find((x) => x.id === id);
+    if (!s) continue; // a missing required section is reported elsewhere
+    const content = meaningfulLines(s.body);
+    if (!t.required && (!content.length || (content.length <= 2 && content.some((l) => /該当なし|N\/A/.test(l))))) continue;
+    if (!(s.body.match(MERMAID_RE)?.length)) errors.push(`section "${id}" needs a Mermaid diagram (\`\`\`mermaid … \`\`\`)${t.required ? '' : ' or 該当なし（理由）'}`);
+  }
 }
 
 /** Write `<item>/evidence-bundle.md`: each confirmed / inferred claim with excerpts of what it cites. */
@@ -373,7 +394,7 @@ function print(r) {
   }
   const c = r.stats.claims;
   const units = r.stats.units ? `  units ${r.stats.units.covered}/${r.stats.units.total}` : '';
-  console.log(`${r.feature}: ${r.ok ? 'PASS' : 'FAIL'}  claims ${c.confirmed}/${c.inferred}/${c.gap} (confirmed/inferred/gap)  refs code:${r.stats.refs.code} src:${r.stats.refs.src}${units}`);
+  console.log(`${r.feature}: ${r.ok ? 'PASS' : 'FAIL'}  claims ${c.confirmed}/${c.inferred}/${c.gap} (confirmed/inferred/gap)  diagrams ${r.stats.diagrams ?? 0}  refs code:${r.stats.refs.code} src:${r.stats.refs.src}${units}`);
   for (const e of r.errors) console.log(`  ✖ ${e}`);
   for (const w of r.warnings.slice(0, 20)) console.log(`  ⚠ ${w}`);
   if (r.bundle) console.log(`  evidence bundle: ${r.bundle}`);

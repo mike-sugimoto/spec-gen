@@ -5,6 +5,7 @@ import { exclusionFor, loadInventory, loadScope, modulesFor } from '../lib/inven
 import { ensureDir, readText, slugify, withLock, writeText } from '../lib/fsutil.js';
 import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures, claimFeatures, FEATURE_STATUSES, readFeature, readyFeatures, setFeatureStatus } from '../lib/features.js';
+import { GROUP_RE, loadOutline, placementLabel } from '../lib/outline.js';
 
 // `spec-gen feature ...` works on features (F-xxx); `spec-gen design ...` on modules (M-xxx).
 // Both share the lifecycle (status / claim / ready / reviews); only scaffold differs.
@@ -23,6 +24,14 @@ export async function run(cmd, { positionals, flags }) {
     case 'summary':
       if (kind !== 'feature') throw new SgError('usage: spec-gen feature summary [--json] (the catalog, for its approval)');
       return summary(p, flags);
+    case 'export': {
+      if (kind !== 'module') throw new SgError('usage: spec-gen design export [--json]');
+      const { exportDesigns } = await import('../lib/designdata.js');
+      const r = exportDesigns(p);
+      if (flags.json) console.log(JSON.stringify(r.summary, null, 2));
+      else console.log(`exported ${r.summary.modules} module design(s): ${r.summary.entries} entries, ${r.summary.interfaces} interfaces, ${r.summary.data} data, ${r.summary.dependencies} dependencies → ${p.rel(r.index)}`);
+      return 0;
+    }
     case 'status': {
       if (!id || !status) throw new SgError(`usage: spec-gen ${cmd} status <ID> <status> [--note s] [--force]`);
       const f = findFeature(p, id);
@@ -70,7 +79,7 @@ export async function run(cmd, { positionals, flags }) {
       return 0;
     }
     default:
-      throw new SgError(`usage: spec-gen ${cmd} scaffold|list|show|summary|status|ready|claim`);
+      throw new SgError(`usage: spec-gen ${cmd} scaffold|list|show|${kind === 'module' ? 'export' : 'summary'}|status|ready|claim`);
   }
 }
 
@@ -80,14 +89,16 @@ export const BASES = ['both', 'docs-only', 'code-only'];
 /**
  * Catalog overview for its approval (G2): counts by category × priority and by basis, the docs-only / code-only
  * features by name and every feature per category — computed here, so the orchestrator never reads features.yaml.
+ * With an outline the category is the feature's place in it (大項目 > 中項目), in outline order.
  */
-export function catalogSummary(catalog) {
+export function catalogSummary(catalog, outline = null) {
   const all = catalog.features ?? [];
   const inScope = all.filter((f) => !f.out_of_scope);
   const prios = ['P0', 'P1', 'P2', 'P3'];
   const byCat = new Map();
+  if (outline) for (const a of outline.areas) for (const g of a.groups) if (!a.out_of_scope && !g.out_of_scope) byCat.set(placementLabel(outline, g.id), []);
   for (const f of inScope) {
-    const c = f.category || '（未分類）';
+    const c = (outline ? placementLabel(outline, f.outline) : f.category) || '（未分類）';
     if (!byCat.has(c)) byCat.set(c, []);
     byCat.get(c).push(f);
   }
@@ -96,7 +107,7 @@ export function catalogSummary(catalog) {
   return {
     total: inScope.length,
     out_of_scope: all.length - inScope.length,
-    categories: [...byCat].map(([category, fs]) => ({
+    categories: [...byCat].filter(([, fs]) => fs.length || outline).map(([category, fs]) => ({
       category,
       total: fs.length,
       priority: Object.fromEntries(prios.map((pr) => [pr, fs.filter((f) => (f.priority ?? 'P2') === pr).length])),
@@ -109,7 +120,8 @@ export function catalogSummary(catalog) {
 }
 
 function summary(p, flags) {
-  const s = catalogSummary(loadCatalog(p));
+  const outline = loadOutline(p);
+  const s = catalogSummary(loadCatalog(p), outline);
   if (flags.json) {
     console.log(JSON.stringify(s, null, 2));
     return 0;
@@ -118,7 +130,7 @@ function summary(p, flags) {
   const out = [
     `機能 ${s.total} 件（対象外 ${s.out_of_scope} 件）`,
     '',
-    '| カテゴリ | P0 | P1 | P2 | P3 | 計 |',
+    `| ${outline ? '大項目 > 中項目' : 'カテゴリ'} | P0 | P1 | P2 | P3 | 計 |`,
     '|---|---|---|---|---|---|',
     ...s.categories.map((c) => `| ${c.category} | ${c.priority.P0} | ${c.priority.P1} | ${c.priority.P2} | ${c.priority.P3} | ${c.total} |`),
     '',
@@ -143,6 +155,7 @@ export function validateCatalog(catalog) {
     if (!f.title) errors.push(`${where} (${f.id}): title is required`);
     if (f.priority && !/^P[0-3]$/.test(f.priority)) errors.push(`${f.id}: priority must be P0..P3`);
     if (f.basis !== undefined && !BASES.includes(f.basis)) errors.push(`${f.id}: basis must be one of ${BASES.join(' | ')}`);
+    if (f.outline !== undefined && !GROUP_RE.test(String(f.outline))) errors.push(`${f.id}: outline must name a 中項目 like A-01-02 (got ${f.outline})`);
   }
   for (const f of catalog.features) {
     for (const d of f.depends_on ?? []) if (!ids.has(d)) errors.push(`${f.id}: depends_on unknown feature ${d}`);
@@ -157,6 +170,7 @@ function scaffold(p, flags) {
   if (errors.length) throw new SgError(`catalog invalid:\n  - ${errors.join('\n  - ')}`);
   const existing = new Map(featureDirs(p).map((f) => [f.id, f]));
   const tplText = readText(resolveTemplate(p, 'feature-plan'));
+  const outline = loadOutline(p);
   const { body: tplBody } = parseFrontmatter(tplText);
   let created = 0;
   for (const f of catalog.features) {
@@ -180,7 +194,8 @@ function scaffold(p, flags) {
       .replaceAll('{{feature.id}}', f.id)
       .replaceAll('{{feature.title}}', f.title)
       .replaceAll('{{feature.summary}}', f.summary ?? '')
-      .replaceAll('{{feature.category}}', f.category ?? '');
+      .replaceAll('{{feature.category}}', f.category ?? '')
+      .replaceAll('{{feature.outline}}', (outline && placementLabel(outline, f.outline)) || f.category || '（未配置）');
     writeText(path.join(dir, 'plan.md'), stringifyFrontmatter(fm, body));
     created++;
   }
@@ -317,6 +332,7 @@ export function scaffoldModules(p, flags) {
       history: [],
     };
     const body = tplBody
+      .replaceAll('{{module.outline}}', (m.outline ?? []).join(', ') || '（未対応づけ）')
       .replaceAll('{{module.id}}', m.id)
       .replaceAll('{{module.title}}', m.title)
       .replaceAll('{{module.summary}}', m.summary ?? '')

@@ -4,8 +4,11 @@
 
 # Plan: {{feature.id}} {{feature.title}}
 
-> カテゴリ: {{feature.category}}
+> 位置づけ（骨子の大項目 > 中項目）: {{feature.outline}}
 > 概要（機能一覧より）: {{feature.summary}}
+
+<!-- 位置づけは spec.md の「1. 概要」にそのまま写す。中項目の範囲（outline.yaml の includes / excludes）を外れる内容は
+     この機能では書かない。中項目が合わないと分かったら `spec-gen defer add --type structure` で記録する -->
 
 <!-- The sg-planner subagent fills the sections below. The plan is approved
      (`spec-gen feature status {{feature.id}} approved`) before any spec is written: by a human, or automatically

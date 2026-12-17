@@ -29,8 +29,8 @@ flowchart LR
 
 ```bash
 npx spec-gen status | next [--json] | paths   # next --json の stage で /sg-plan・/sg-run が段階・モードを決める（also: /sg-run と並行できるページ層）
-npx spec-gen status --plan                    # 計画の残りの対応と次に取り組む場所の表（/sg-plan が開始前に表示。drift・design・survey の分）
-npx spec-gen state set init.product done      # init / design / survey のステップの状態
+npx spec-gen status --plan                    # 計画の残りの対応と次に取り組む場所の表（/sg-plan が開始前に表示。drift・outline・design・survey の分）
+npx spec-gen state set init.product done      # init / outline / design / survey のステップの状態
 npx spec-gen log "引き継ぎ" --session sg-run   # セッションの終わりの引き継ぎ
 
 npx spec-gen source add --type public-doc --title "利用者マニュアル" --location sg-workspace/inbox/public-docs/manual.pdf
@@ -38,7 +38,13 @@ npx spec-gen source fetch SRC-003             # Web サイトの原文をロー�
 npx spec-gen code scan ../product-src         # 言語非依存の構成スキャン（言語別・ディレクトリ別の行数と推定トークン）
 npx spec-gen code inventory                   # 画面・API・ジョブ・テーブルなどのコード単位（初回はベースラインも記録）
 
+npx spec-gen outline check [A-xx|root]        # 骨子の形と機能の配置（全機能が 1 つの中項目・空の中項目なし）／概要書の章・図・言及
+npx spec-gen outline summary | diff | approve # 骨子の全体図と表・承認済みからの差分・承認の記録（比較元 outline/approved.yaml）
+npx spec-gen outline status | packet A-01 | stamp A-01   # 概要書の状態（waiting/ready/stale/current）・書き手のパケット・レビュー後の確定
+npx spec-gen outline diagram [A-01]           # 骨子の Mermaid 図（システム全体、または 1 つの大項目と配下の機能）
+
 npx spec-gen design scaffold | list | claim   # モジュール（M-xxx）の詳細設計書
+npx spec-gen design export                    # 詳細設計書の表を design.json・design/index.json に（AI・ツール向けのデータ）
 npx spec-gen page scaffold|list|check            # ページ（画面・外部インターフェース）の雛形・一覧・検査
 npx spec-gen page capture P-001|--all          # 画面キャプチャ（Playwright。テスト環境の URL が必要）
 npx spec-gen page compare P-001|--all          # 入力資料の画像と実画面の対応づけ
@@ -53,7 +59,7 @@ npx spec-gen review summary F-012             # レビュアーの判定の集�
 npx spec-gen review plans [--approve-clean]    # プラン承認用の一覧（--approve-clean: 機械チェック ok・プランレビュー pass のものを承認）
 npx spec-gen review plans --sheet [--limit 10] # 人の承認用の表（スコープ・論点・確認事項・重大な指摘をプランから抜き出す）
 npx spec-gen catalog plan | merge             # 機能抽出の統合を 1 体で行うか shard に分けるか / shard の結果を features.yaml に結合して ID を振る
-npx spec-gen feature summary                  # 機能一覧の承認用の集計（カテゴリ×優先度・basis 別・docs-only / code-only の機能名）
+npx spec-gen feature summary                  # 機能一覧の承認用の集計（中項目（骨子が無ければカテゴリ）×優先度・basis 別・docs-only / code-only の機能名）
 
 npx spec-gen defer add --type conflict --title "取消可能時間: 資料48h/コード24h" --feature F-012
 npx spec-gen decision add --title "..." --decision "..." --refs DW-004,F-012
@@ -68,6 +74,7 @@ npx spec-gen site init | sync                 # Astro + Starlight のサイト
 | セッションの状態 | `status` `next` `paths` `state` `log` | [file-formats.md](file-formats.md)（state.yaml・sessions/） |
 | 原本 | `source` `code scan` `code inventory` | [file-formats.md](file-formats.md)（registry.yaml・inventory） |
 | 変更への追従 | `drift` | [architecture.md](architecture.md#42-コード資料の変更への追従drift) |
+| 骨子・概要書 | `outline` | [architecture.md](architecture.md#43-骨子と上位の整合機械チェック)・[file-formats.md](file-formats.md)（outline.yaml） |
 | 詳細設計・網羅性 | `design` `coverage` | [architecture.md](architecture.md#41-コード単位の網羅性機械チェック) |
 | 機能 | `feature` | [architecture.md](architecture.md#3-機能のライフサイクル)（状態遷移） |
 | 未解決事項・決定 | `defer` `decision` | [file-formats.md](file-formats.md)（deferred.yaml・decisions.md） |

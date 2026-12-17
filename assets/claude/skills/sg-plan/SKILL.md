@@ -1,12 +1,12 @@
 ---
 name: sg-plan
-description: spec-gen の計画フェーズ（システム全体の構造）。状態から段階を判定して進める — コード・資料が前回から変わっていれば影響範囲だけ見直しに戻す（drift）→ 詳細設計（インベントリ → モジュール分割 → モジュール別の詳細設計書）→ 機能一覧（観点別抽出 → 統合 → 網羅性レビュー → ページ整理・画面キャプチャ）。機能ごとのプランは /sg-run が作る。/sg-init の後と、/sg-publish の後の次のサイクルで使う。
+description: spec-gen の計画フェーズ（上から下へ）。状態から段階を判定して進める — コード・資料が前回から変わっていれば影響範囲だけ見直しに戻す（drift）→ 骨子（資料から機能の仮説 → 大項目・中項目 → 承認）→ 詳細設計（インベントリ → モジュール分割 → モジュール別の詳細設計書）→ 機能一覧（観点別抽出 → 統合して骨子の中項目に配置・骨子の増減 → 網羅性・骨子の整合レビュー → ページ整理・画面キャプチャ）。機能ごとのプランは /sg-run が作る。/sg-init の後と、/sg-publish の後の次のサイクルで使う。
 disable-model-invocation: true
-argument-hint: "[drift | design [inventory|outline|modules|modules_approved|run [N]] | survey [extract|merge|coverage_review|catalog_approved|pages|pages_approved]]"
+argument-hint: "[drift | outline [hypothesis|skeleton|skeleton_approved] | design [inventory|modules|modules_approved|run [N]] | survey [extract|merge|coverage_review|catalog_approved|pages|pages_approved]]"
 allowed-tools: Bash(npx spec-gen *) Read Glob
 ---
 
-# /sg-plan — planning (drift → design → survey)
+# /sg-plan — planning (drift → outline → design → survey)
 
 You orchestrate: subagents read documents and code, the CLI holds the state. `/sg-plan` covers every planning stage
 and **the state decides where to start**; the user just types `/sg-plan` each time. Talk to the user in {{COMM_LANG}}.
@@ -41,8 +41,9 @@ Use `$ARGUMENTS` if given, else `stage` from `next --json` above; when that is `
 | argument | `stage` | what | file |
 |---|---|---|---|
 | `drift` | `drift` | code / documents changed since the baseline → the human confirms the impact → reopen only the affected modules, features, documents and steps | `.claude/skills/sg-plan/stages/drift.md` |
-| `design [step \| run N]` | `design` | inventory → document-based feature hypothesis (outline) → module partition → human approval → module design documents (parallel build + review) | `.claude/skills/sg-plan/stages/design.md` |
-| `survey [step]` | `survey` | per-lens extraction → merge → coverage review → human approval (G2); then, beside `/sg-run`, pages (screens / interfaces, captures) → approval (G2b) | `.claude/skills/sg-plan/stages/survey.md` |
+| `outline [step]` | `outline` | document-based feature hypothesis → skeleton of the functional spec (大項目 → 中項目) → human approval (G1c) | `.claude/skills/sg-plan/stages/outline.md` |
+| `design [step \| run N]` | `design` | inventory → module partition (each module tied to the 中項目 it serves) → human approval → module design documents (parallel build + review) | `.claude/skills/sg-plan/stages/design.md` |
+| `survey [step]` | `survey` | per-lens extraction → merge (features placed in the 中項目; the skeleton changes where the code disagrees) → coverage and structure review → human approval with the skeleton diff (G2); then, beside `/sg-run`, pages (screens / interfaces, captures) → approval (G2b) | `.claude/skills/sg-plan/stages/survey.md` |
 
 - Pages (`survey pages` / `pages_approved`) never block `/sg-run`: once the catalog is approved they may run while
   features are planned and built (another session or `spec-gen loop`).

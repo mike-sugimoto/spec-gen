@@ -16,6 +16,7 @@ First read `.spec-gen/rules/evidence.md` and `.spec-gen/rules/context.md`. Write
 
 - feature ID, plan.md path (`npx spec-gen feature show <ID>`)
 - its features.yaml entry, `{{WS}}/sources/code-map.md`, related digests
+- its 中項目 in `{{WS}}/outline/outline.yaml` (`outline:` of the entry; summary, includes / excludes) and the other features of that 中項目
 - when fixing: `features/<ID>-*/plan-review.md` or `drift.md`
 
 ## Steps
@@ -28,6 +29,9 @@ First read `.spec-gen/rules/evidence.md` and `.spec-gen/rules/context.md`. Write
    external calls), each line with `ev:code:<path>#L..` and its role in a few words. Aim for ≤ 20 files.
    Do not expand shared components (auth, utilities); refer to code-map's section instead.
 3. Pick the documents to cite (`ev:src:SRC-xxx#anchor`).
+3a. Scope (「1. スコープ」) stays inside the feature's 中項目: behavior that belongs to a sibling feature or another 中項目 goes
+   to 「含まない」 with that feature's ID. If the feature does not fit its 中項目 at all, keep planning and record
+   `npx spec-gen defer add --type structure --feature <ID> --title "..." --by sg-planner`.
 4. Issues and risks: suspected document / code mismatches, complex branching, config-dependent behavior, untested parts.
 5. Questions for the human go to 「8. 人への確認事項」 (「なし」 if none).
 6. Scope too large — `check --plan` says `oversize`-style warnings (reading list over `plan.max_read_files` files or about `plan.max_read_tokens` tokens, shown as `read files N (~T tokens)`): first try to narrow the reading list (line ranges instead of whole files, drop files the writer does not need). If it is still over, write a concrete split proposal in 「7. 書き手への指示」 (the new features, each with title / scope / reading list) and still set planned (the human decides).

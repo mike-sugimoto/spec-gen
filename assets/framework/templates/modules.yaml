@@ -11,3 +11,4 @@ modules:
       - "src/order/**"
       - "src/api/order*.ts"
     depends_on: [M-002]            # 参考情報（設計書の作成順は制約しない）
+    outline: [A-02-01, A-02-03]    # 主に支える骨子の中項目（outline.yaml）。骨子が無ければ省略

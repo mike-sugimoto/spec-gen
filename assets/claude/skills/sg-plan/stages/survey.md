@@ -1,6 +1,11 @@
-# Stage: survey — feature catalog
+# Stage: survey — feature catalog (fill the skeleton from the code)
 
 You **only orchestrate**. Subagents read documents and code, write their results to files, and return ≤ 10-line summaries.
+
+Here the approved skeleton (`{{WS}}/outline/outline.yaml`, 大項目 → 中項目) meets the code: every feature is placed in one
+中項目, and where the code disagrees with the skeleton the skeleton changes (中項目 added, split, dropped) — checked
+mechanically by `npx spec-gen outline check` and by the structure reviewer, and shown to the human as a diff at approval.
+Without an outline (the outline stage was skipped), features keep a flat `category` as before.
 
 First run `npx spec-gen source list` to see the available sources.
 
@@ -9,7 +14,7 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
 
 ## Step 1: extract — per-lens extraction (parallel)
 
-0. **Document lenses are normally done already** (`design.outline` produced `{{WS}}/survey/extracts/<lens>.md`). Do not rerun them: launch only the
+0. **Document lenses are normally done already** (`outline.hypothesis` produced `{{WS}}/survey/extracts/<lens>.md`). Do not rerun them: launch only the
    lenses whose extract file is missing (e.g. outline was skipped, or a new document was added).
 1. Lenses: `survey.lenses` in `.spec-gen/config.yaml` (default: functional-spec, user-manual, ui, external-api, code).
 2. Pick each lens's sources from the registry (user-manual → public-doc / website; functional-spec → design-doc;
@@ -23,6 +28,7 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
    - the lens and its source IDs (with digest paths)
    - output `{{WS}}/survey/extracts/<lens>.md` (template: `npx spec-gen template path feature-extract`)
    - `{{WS}}/sources/product-brief.md` and `{{WS}}/sources/code-map.md`
+   - `{{WS}}/outline/outline.yaml` if it exists (「カテゴリ案」 = the 中項目)
 4. When all summaries are back, show one line per lens (count, concerns) → `npx spec-gen state set survey.extract done`
 
 ## Step 2: merge — build the catalog
@@ -35,6 +41,8 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
    It validates with `npx spec-gen doctor` and assigns uncovered entry units itself.
    Tell it to **classify every feature by basis** (field `basis` in features.yaml, reasons in `merge-notes.md`): `both` (document and code agree), `docs-only` (documented, not found in code), `code-only`
    (in code, undocumented). Each docs-only / code-only feature gets a DW (it checks the hypothesis against the facts).
+   With an outline, tell it to **fill the skeleton** (its rule 7): `outline:` for every feature, and the skeleton changes the
+   code calls for, each with its reason in `{{WS}}/outline/changes.md`.
 1s. **sharded**:
    1. Launch one `sg-catalog-integrator` per shard **in a single message** (mode: shard). Give each its `input`
       (`survey/catalog-parts/<shard>.input.md`: its extracts, modules and the document rows matched to it by ev:src
@@ -43,7 +51,8 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
       duplicate candidates across shards, document rows no feature cites). On "not written yet", relaunch that shard.
    3. Launch one `sg-catalog-integrator` (mode: final) with `survey/merge-candidates.md`: it settles only those,
       records the docs-only / code-only DWs (IDs exist now), and assigns uncovered entry units as in item 1.
-2. If `doctor` still reports catalog errors, have the integrator fix them → `npx spec-gen state set survey.merge done`
+2. If `doctor` still reports catalog errors, or `npx spec-gen outline check` fails (a feature without a 中項目, an empty
+   中項目), have the integrator fix them → `npx spec-gen state set survey.merge done`
 
 ## Step 3: coverage_review — coverage review (parallel + mechanical)
 
@@ -56,26 +65,33 @@ Keep existing feature IDs; new features get new IDs. In Step 4 show only added /
 `npx spec-gen feature scaffold`. Marking `survey.catalog_approved` done makes the CLI delete `survey/drift.md`.
 
 1. Launch one `sg-coverage-reviewer` subagent per reviewer in `survey.coverage_reviewers` (default: docs-to-catalog,
-   cross-check), in parallel. Output `{{WS}}/survey/coverage/<reviewer>.md` (template: coverage-review).
-   Entry-unit coverage is not their job: the CLI checks it (`coverage --gate catalog`).
+   cross-check, structure — structure only when an outline exists), in parallel. Output `{{WS}}/survey/coverage/<reviewer>.md` (template: coverage-review).
+   Entry-unit coverage and the mechanical placement are not their job: the CLI checks them (`coverage --gate catalog`, `outline check`).
 2. Any `verdict: fail` → pass the finding files to `sg-catalog-integrator`, then rerun only the failed reviewers.
-   Then `npx spec-gen coverage --gate catalog`; if it fails, pass the uncovered entry units (`npx spec-gen coverage`)
-   to `sg-catalog-integrator`. **At most 2 rounds in total.** For entry units still left, either record a DW
+   Then `npx spec-gen coverage --gate catalog` and `npx spec-gen outline check`; if either fails, pass the uncovered entry
+   units (`npx spec-gen coverage`) or the placement errors to `sg-catalog-integrator`. **At most 2 rounds in total.**
+   A structure finding that would merge or split 大項目 is not applied here: it goes to the human in Step 4. For entry units still left, either record a DW
    (`--type gap`) or draft an exclusion **with a reason** for `{{WS}}/sources/code/scope.yaml` (the human decides in Step 4).
 3. Anything still undecided: `npx spec-gen defer add --type gap|question --title "..." --by sg-plan` (**always record it**).
 4. `npx spec-gen state set survey.coverage_review done`
 
 ## Step 4: catalog_approved — human approval (G2)
 
-1. Show `npx spec-gen feature summary` as is (counts by category × priority, **by `basis` with the docs-only / code-only
-   features by name**, feature names per category; do not read features.yaml yourself), then
+1. With an outline, first show `npx spec-gen outline summary` as is: the system diagram, the tree with feature counts and
+   bases per 中項目, and **the changes since the approved skeleton** (added / dropped / renamed / moved, reasons in
+   `{{WS}}/outline/changes.md`). This is where the human sees how the code reshaped the hypothesis.
+   Then show `npx spec-gen feature summary` as is (counts by 中項目 (or category) × priority, **by `basis` with the docs-only / code-only
+   features by name**, feature names per 中項目; do not read features.yaml yourself), then
    `npx spec-gen defer list --status open`, the entry-point coverage of `npx spec-gen coverage`, and remaining entry points
    (with exclusion proposals).
-2. Ask for additions, removals, merges, splits, priority changes. features.yaml may be edited directly (never renumber IDs;
+2. Ask for additions, removals, merges, splits, priority changes — of features and of the skeleton (大項目 / 中項目:
+   `sg-outline-architect`, mode revise, moves the features with them). features.yaml may be edited directly (never renumber IDs;
    to drop a feature, set `out_of_scope: true`).
 3. Add accepted exclusions to scope.yaml and confirm `npx spec-gen coverage --gate catalog` passes
    (to proceed without passing, confirm the rest is recorded as DW and get the user's consent).
-4. On approval: `npx spec-gen feature scaffold` (feature folders and plan.md) → `npx spec-gen state set survey.catalog_approved done`
+4. On approval: `npx spec-gen outline approve` (when an outline exists; `outline check` must pass) →
+   `npx spec-gen feature scaffold` (feature folders and plan.md, with each feature's place in the outline) →
+   `npx spec-gen state set survey.catalog_approved done`
 5. **Break point.** From here `/sg-run` can plan and build features. Pages (Steps 5–6) run **beside** it and never block it.
    Ask whether to continue with pages now in this session, or stop here (`/clear` → `/sg-run`; pages later with `/sg-plan`,
    possibly in a second session while `/sg-run` or `spec-gen loop` builds).

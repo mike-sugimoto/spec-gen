@@ -3,6 +3,7 @@ import path from 'node:path';
 import { exists, readText, sha256Text, writeText } from './fsutil.js';
 import { parseFrontmatter, updateFrontmatter } from './frontmatter.js';
 import { featureDirs, loadItems, SgError } from './project.js';
+import { loadOutline, outlineIndex } from './outline.js';
 
 /** Per-item note written by `drift apply`: which code files changed since the item was written. */
 export const DRIFT_FILE = 'drift.md';
@@ -55,13 +56,18 @@ export function readFeature(p, f) {
 
 export function allFeatures(p, kind = 'feature') {
   const cat = new Map(loadItems(p, kind).map((x) => [x.id, x]));
+  const where = kind === 'feature' ? outlineIndex(loadOutline(p)) : new Map();
   return featureDirs(p, kind).map((f) => {
     const r = readFeature(p, f);
     const c = cat.get(f.id);
     r.kind = kind;
     if (c) {
       r.title = c.title ?? r.title;
-      r.category = c.category;
+      // the 大項目 of the feature's 中項目 is its category once an outline exists
+      const place = c.outline ? where.get(c.outline) : null;
+      r.outline = c.outline ?? null;
+      r.area = place?.area.id ?? null;
+      r.category = place ? place.area.title : c.category;
       r.priority = c.priority ?? r.priority;
       r.depends_on = c.depends_on ?? r.depends_on;
       r.modules = c.modules ?? [];

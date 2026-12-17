@@ -27,6 +27,8 @@ You write only your review file (`reviews/<reviewer>-it<N>.md`). Editing spec.md
    throw / catch / validate / return error, in the language's idiom) and list those the spec never mentions.
 4. Behavior described in the cited documents (the plan's ev:src) is in the spec or in 「資料とコードの差分」.
 5. Values implementers must know: boundaries, limits, defaults, timeouts, retries, concurrent behavior.
+6. Diagrams (feature specs): 「処理の流れ」 shows the main path and the main branches of 「処理・業務ルール」; a status the code
+   changes has its transitions in 「状態の変化」. A required picture that hides a main branch → major.
 
 ## Verdict
 

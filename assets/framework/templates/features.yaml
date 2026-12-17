@@ -1,10 +1,12 @@
 # 機能一覧（SSOT）。sg-catalog-integrator が作り、人が承認する。
 # 承認後 `spec-gen feature scaffold` で features/F-xxx-slug/ を作成する。
+# outline: 骨子（outline/outline.yaml）の中項目。骨子があれば必須（`spec-gen outline check` が検査）。category は省略可（大項目名になる）
 features:
   - id: F-001
     title: 会員登録
     slug: member-registration      # 省略可（英数字のみ。省略時は id から生成）
-    category: アカウント
+    outline: A-01-01               # 骨子の中項目（大項目 A-01 > 中項目 A-01-01）
+    category: アカウント             # 骨子が無いときだけ使う
     priority: P1                   # P0(最優先)〜P3
     summary: 新規利用者がメールアドレスで会員登録する
     found_in: [functional-spec, user-manual, code]   # どの観点で見つかったか

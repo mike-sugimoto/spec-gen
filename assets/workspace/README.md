@@ -23,10 +23,17 @@ Everything spec-gen knows lives here as files, so any session can be cleared and
 ├── outputs/                    生成物の設定 (/sg-init の templates ステップ)
 │   ├── how-to-read.md          site page 「この仕様書の読み方」
 │   └── templates/              project templates (override defaults)
+├── outline/                    骨子 (/sg-plan の outline 段階) と概要書 (/sg-run --overview)
+│   ├── outline.yaml            大項目 A-xx → 中項目 A-xx-yy — SSOT for the structure of the spec
+│   ├── approved.yaml           the outline as last approved (spec-gen outline approve; diff base)
+│   ├── outline-notes.md · changes.md   why it was cut this way / why it changed since
+│   ├── A-01-slug/              overview.md (大項目の概要書) · packet.md · review.md
+│   └── overview.md             システム全体の概要
 ├── design/                     詳細設計 (/sg-plan の design 段階)
 │   ├── modules.yaml            modules M-xxx — SSOT for modules
 │   ├── partition-notes.md      partitioner's out-of-scope proposals
-│   └── M-001-slug/             packet.md (state) · design.md · check.json · reviews/
+│   ├── index.json              all designs as data: unit → module, table → modules, dependencies (spec-gen design export)
+│   └── M-001-slug/             packet.md (state) · design.md · design.json · check.json · reviews/
 ├── survey/                     機能一覧 (/sg-plan の survey 段階)
 │   ├── extracts/<lens>.md      per-lens feature extraction
 │   ├── merge-notes.md          why entries were merged / split

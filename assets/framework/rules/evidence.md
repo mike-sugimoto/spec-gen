@@ -35,6 +35,13 @@ but a 【確定】 claim in a feature spec must still cite the code (`ev:code:`)
 `npx spec-gen check <F-ID>` verifies that files exist, line ranges are inside the file,
 source/decision/deferred IDs exist, every claim line is labeled, and 【確定】 has code evidence.
 
+## Diagrams and overviews
+
+- A Mermaid diagram is not a claim and carries no label. Every step, state or relation it shows must also be a labeled
+  claim elsewhere in the same document; reviewers fail a diagram that says more than the claims.
+- 大項目 / system overviews (`outline/**/overview.md`) summarize reviewed feature specs. They cite **features** (F-xxx) and
+  大項目 (A-xx) by ID instead of code; an `ev:` ref in them must still resolve. They add no behavior of their own.
+
 ## How to cite
 
 - Cite the **narrowest** line range that proves the claim (a function, a condition, a query) — not a whole file.

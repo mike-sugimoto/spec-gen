@@ -24,7 +24,7 @@ export async function run(cmd, { positionals, flags }) {
           loadRegistry(p).sources.some((s) => s.type === 'code' && s.status !== 'excluded')) {
         throw new SgError('design.inventory cannot be skipped while a code source is registered: it records the code baseline ' +
           '(drift detection) and the entry units (coverage gates). Run `spec-gen code inventory`; to skip a small codebase, ' +
-          'skip only outline / modules / modules_approved. (--force overrides)');
+          'skip only modules / modules_approved. (--force overrides)');
       }
       state.steps[phase][step] = b;
       // the catalog was reviewed again after a drift: its note has served its purpose

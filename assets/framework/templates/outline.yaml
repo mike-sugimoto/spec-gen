@@ -1,0 +1,29 @@
+# 機能仕様書の骨子（大項目・中項目）。SSOT for the structure of the functional specification.
+# /sg-plan の outline 段階で sg-outline-architect が資料から作り、人が承認する（`spec-gen outline approve`）。
+# 機能一覧（survey）で各機能を中項目に配置し（features.yaml の `outline:`）、コードから分かったことで項目を増減する。
+#
+# - 大項目 A-01 … / 中項目 A-01-01 …（ID は振り直さない。移動しても ID はそのまま）
+# - 消さずに外す: out_of_scope: true と note（理由）
+# - origin: 項目を立てた根拠 docs（資料）| code（コード）| brief（製品概要のみ）
+# - 検査: `spec-gen outline check`（機能一覧の後は、全機能がちょうど 1 つの中項目に入り、空の中項目が無いことも）
+title: "{{PROJECT}} 機能仕様書"
+areas:
+  - id: A-01
+    title: 会員・アカウント
+    slug: account                  # 省略可（英数字のみ）
+    summary: 利用者の登録から退会までと、ログイン・権限を扱う
+    origin: docs
+    evidence: [ev:src:SRC-002#members]
+    groups:
+      - id: A-01-01
+        title: 会員登録・退会
+        summary: 新規利用者の登録、登録情報の変更、退会
+        includes: 本人確認メールの送信、規約同意
+        excludes: 管理者による会員の一括登録（A-05-02）
+        origin: docs
+        evidence: [ev:src:SRC-002#register]
+      - id: A-01-02
+        title: ログイン・認証
+        summary: ログイン・ログアウト・パスワード再設定
+        origin: docs
+        evidence: [ev:src:SRC-003#login]

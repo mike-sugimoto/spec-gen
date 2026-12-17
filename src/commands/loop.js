@@ -12,7 +12,7 @@ import { run as stateRun } from './state.js';
 //
 // Headless runner: launch `claude -p "/sg-run N --headless" --output-format json` in a fresh session,
 // again and again, while there is something to build. Before every run:
-//   - stop when work that must come first is pending (init / drift / design / survey in `next`):
+//   - stop when work that must come first is pending (init / drift / outline / design / survey in `next`):
 //     building on stale code, documents or catalog would only be redone later (pages are not such work: they run
 //     beside the build once the catalog is approved);
 //   - otherwise continue while a feature can be built: approved with its dependencies met, or in progress
@@ -164,7 +164,7 @@ export async function run(_cmd, { flags }) {
 }
 
 /** Stages `next` puts before building: while one is pending, the loop leaves the work to the human. */
-const FIRST = ['init', 'drift', 'design', 'survey'];
+const FIRST = ['init', 'drift', 'outline', 'design', 'survey'];
 
 /** What a headless /sg-run can take: approved with dependencies met, and in-progress features nobody else is on. */
 function buildWork(p) {

@@ -51,7 +51,10 @@ sources:
   fetch_max_pages: 30         # source fetch で保存する Web ページ数の上限
 survey:
   lenses: [functional-spec, user-manual, ui, external-api, code, batch]   # 観点を追加できる
-  coverage_reviewers: [docs-to-catalog, cross-check]   # コードの入口の網羅は coverage --gate catalog が検査
+  coverage_reviewers: [docs-to-catalog, cross-check, structure]   # コードの入口の網羅は coverage --gate catalog、骨子への配置は outline check が検査
+outline:
+  max_groups_per_area: 8        # 1 つの大項目の中項目がこれを超えると outline check が分割を提案
+  max_features_per_group: 12    # 1 つの中項目の機能がこれを超えると outline check が分割を提案
   merge_max_tokens: 60000     # 抽出結果（推定トークン）がこれを超えたら、統合を shard に分けて並列にする（catalog plan）
 drift:
   inline: true                # 小さな drift は drift のセッションのまま、資料の読み直し・詳細設計・機能一覧の更新まで続ける

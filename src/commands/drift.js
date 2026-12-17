@@ -440,7 +440,7 @@ async function apply(p, flags) {
         reopen('survey', ['coverage_review', 'catalog_approved', 'pages', 'pages_approved']);
         if (done.steps.includes('survey.coverage_review')) writeText(SURVEY_NOTE(p), surveyNote(r, r.all ? { code: true, docs: true } : r.catalog_reasons));
       } else if (r.catalog_stale || r.all) done.skipped.push('catalog');
-      const first = ['init', 'design', 'survey'].find((ph) => done.steps.some((st) => st.startsWith(`${ph}.`)));
+      const first = ['init', 'outline', 'design', 'survey'].find((ph) => done.steps.some((st) => st.startsWith(`${ph}.`)));
       if (first || done.modules.length || done.features.length || done.replanned.length) {
         state.phase = first ?? 'build';
         state.history.push({ at: nowIso(), phase: state.phase, note });
