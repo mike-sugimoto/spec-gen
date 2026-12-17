@@ -26,6 +26,9 @@ history:
 { "command": "/sg-plan", "stage": "survey", "step": "merge", "phase": "survey", "reason": "survey 段階: 次は「機能一覧への統合」(merge)" }
 ```
 
+`stage: build` のときは、並行して進められる `/sg-plan` の作業を `also` に入れます（骨子の見直しがあればそれ、無ければ残っているページ層）。
+`step: review`（骨子の見直し）は state のステップではなく、`args: "outline review"` で示します。
+
 | `stage` | `command` | 条件（上から順に判定） |
 |---|---|---|
 | `init` | `/sg-init` | init のステップが残っている |
@@ -33,9 +36,11 @@ history:
 | `outline` | `/sg-plan` | outline（骨子）のステップが残っている |
 | `design` | `/sg-plan` | design のステップが残っている、または詳細設計書が未完了のモジュールがある（`step: run`） |
 | `survey` | `/sg-plan` | survey のステップが残っている、または機能フォルダが無い |
+| `outline`（`step: review`） | `/sg-plan outline review` | 機能一覧の承認後、`outline check` がエラー（機能が骨子の外にある）。`/sg-run` より先 |
 | `build` | `/sg-run F-xxx` | 途中（drafting / reviewing / revising）の機能がある |
 | `build` | `/sg-run` | approved の機能がある（プラン未作成の機能も続けて作る） |
 | `build` | `/sg-run` | 承認待ち（planned）またはプラン未作成（identified）の機能がある（プラン作成・承認から始める） |
+| `outline`（`step: review`） | `/sg-plan outline review` | 生成できる機能が無く、未解決の structure DW か承認後の骨子の変更がある（生成できる機能がある間は `also`） |
 | `build` | `/sg-run --overview` | 機能がすべて done になった大項目の概要書、またはシステム全体の概要が未作成・古い（`mode: "overview"`） |
 | `build` | `/sg-run --resolve` | 人の判断待ち（needs-info / blocked / open の DW）がある |
 | `publish` | `/sg-publish` | すべて done |
@@ -106,7 +111,8 @@ areas:                      # 大項目
 
 | ファイル | 書き手 | 内容 |
 |---|---|---|
-| `outline/approved.yaml` | `outline approve` | 最後に人が承認した骨子（G1c・G2）。`outline diff` / `summary` の比較元。編集しない |
+| `outline/approved.yaml` | `outline approve` | 最後に人が承認した骨子（G1c・G2・G1d の見直し）。`outline diff` / `summary` の比較元。編集しない。G1c では `--skeleton`（構造だけを検査） |
+| `outline/drift.md` | `drift apply` | 骨子が根拠にする資料が変わったときの見直しの理由（変わった資料と、それを `evidence` に持つ大項目・中項目）。`state set outline.skeleton_approved done` で CLI が消す |
 | `outline/outline-notes.md` | sg-outline-architect | 骨子の切り方の理由・未決の論点 |
 | `outline/changes.md` | sg-catalog-integrator / sg-outline-architect | 承認後に骨子を変えた理由（日付・項目・変更・理由・きっかけ） |
 | `outline/A-xx-slug/overview.md` | sg-overview-writer | 大項目の概要書（テンプレート `area-overview`）。frontmatter の `stamp` はレビュー後に `outline stamp` が付ける |
@@ -256,9 +262,10 @@ exclude:
 | 機能（plan.md / spec.md の `ev:code:` 根拠が変わった。git があれば行単位） | `done` → `revising`（iteration 0 から）、`approved` → `planned`（再承認） |
 | 内容が変わった資料 | registry の status を `registered` に戻し、state の `init.documents` を `pending`（skipped でも）。`/sg-init` で読み直す |
 | 機能（plan.md / spec.md の `ev:src:SRC-xxx` 根拠の資料が変わった） | `done` → `revising`（iteration 0 から）、`approved` → `planned`（再承認） |
+| 骨子の大項目・中項目（`evidence` の `ev:src:SRC-xxx` の資料が変わった） | state の `outline.hypothesis` / `outline.skeleton_approved` を `pending`、`outline/drift.md` を置く |
 | 機能一覧があり、資料が変わった | state の `survey.coverage_review` / `survey.catalog_approved` を `pending` |
 
-`drift apply --only M-001,F-012,SRC-003,catalog` は、指定したモジュール・機能・資料と、キーワードで指定したステップ（`modules` = design の 2 ステップ、`catalog` = survey の 2 ステップ）だけを戻します。
+`drift apply --only M-001,F-012,SRC-003,outline,catalog` は、指定したモジュール・機能・資料と、キーワードで指定したステップ（`modules` = design の 2 ステップ、`outline` = outline の 2 ステップ、`catalog` = survey の 2 ステップ）だけを戻します。
 選ばなかったものは見直し不要として扱い、ベースラインはそれも含めて前へ進みます（選ばなかった資料は、いまの内容がベースラインになります）。影響範囲に無い ID や、戻すものが無いキーワードはエラーになり、何も変更しません。
 
 ## survey/drift.md（機能一覧を見直す理由）

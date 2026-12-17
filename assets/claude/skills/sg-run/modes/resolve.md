@@ -17,7 +17,8 @@ DW items from any phase (init / outline / design / survey / plan / run) are in s
    - decision: `npx spec-gen decision add --title "..." --decision "..." --rationale "..." --by human --refs "DW-xxx,F-xxx"`
    - resolved: `npx spec-gen defer resolve DW-xxx --resolution "..." --decision DEC-xxx`
    - cannot decide now: keep it open; record the user's note (a related `defer add` is fine)
-4a. A `structure` decision (the outline changes: move a feature, split / merge / add a 中項目 or 大項目): launch the
+4a. A `structure` decision (the outline changes: move a feature, split / merge / add a 中項目 or 大項目; usually settled by
+   `/sg-plan outline review`, which `next` offers first — decide them here only when the user picks them): launch the
    `sg-outline-architect` subagent (mode: revise) with the decision; it moves the affected features and runs
    `npx spec-gen outline check`. Then `npx spec-gen outline approve`. Overviews of the touched 大項目 become stale by
    themselves (`outline status`); a moved feature whose spec must change (its 位置づけ / scope) is reopened in step 5.

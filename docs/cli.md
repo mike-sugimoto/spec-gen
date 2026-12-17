@@ -29,7 +29,7 @@ flowchart LR
 
 ```bash
 npx spec-gen status | next [--json] | paths   # next --json の stage で /sg-plan・/sg-run が段階・モードを決める（also: /sg-run と並行できるページ層）
-npx spec-gen status --plan                    # 計画の残りの対応と次に取り組む場所の表（/sg-plan が開始前に表示。drift・outline・design・survey の分）
+npx spec-gen status --plan                    # 計画の残りの対応と次に取り組む場所の表（/sg-plan が開始前に表示。drift・outline・design・survey の分。機能一覧の承認後は骨子の見直し）
 npx spec-gen state set init.product done      # init / outline / design / survey のステップの状態
 npx spec-gen log "引き継ぎ" --session sg-run   # セッションの終わりの引き継ぎ
 
@@ -39,7 +39,7 @@ npx spec-gen code scan ../product-src         # 言語非依存の構成スキ�
 npx spec-gen code inventory                   # 画面・API・ジョブ・テーブルなどのコード単位（初回はベースラインも記録）
 
 npx spec-gen outline check [A-xx|root]        # 骨子の形と機能の配置（全機能が 1 つの中項目・空の中項目なし）／概要書の章・図・言及
-npx spec-gen outline summary | diff | approve # 骨子の全体図と表・承認済みからの差分・承認の記録（比較元 outline/approved.yaml）
+npx spec-gen outline summary | diff | approve [--skeleton]   # 骨子の全体図と表・承認済みからの差分・承認の記録（比較元 outline/approved.yaml。--skeleton は構造だけ検査）
 npx spec-gen outline status | packet A-01 | stamp A-01   # 概要書の状態（waiting/ready/stale/current）・書き手のパケット・レビュー後の確定
 npx spec-gen outline diagram [A-01]           # 骨子の Mermaid 図（システム全体、または 1 つの大項目と配下の機能）
 
@@ -49,7 +49,7 @@ npx spec-gen page scaffold|list|check            # ページ（画面・外部�
 npx spec-gen page capture P-001|--all          # 画面キャプチャ（Playwright。テスト環境の URL が必要）
 npx spec-gen page compare P-001|--all          # 入力資料の画像と実画面の対応づけ
 npx spec-gen coverage --gate design|catalog   # コード単位の網羅性（モジュールごとのファイル数・推定トークン・ユニット数も表示）
-npx spec-gen drift | drift apply [--only M-001,F-012,SRC-003] | drift accept   # コード・資料の変更と影響範囲（apply の followup: 続きをこのセッションで済ませるか）
+npx spec-gen drift | drift apply [--only M-001,F-012,SRC-003,outline] | drift accept   # コード・資料の変更と影響範囲（apply の followup: 続きをこのセッションで済ませるか）
 
 npx spec-gen feature scaffold | list | ready --for plan | claim --limit 3 | status F-012 approved
 npx spec-gen check F-012                      # 章・確度ラベル・根拠参照（ファイル・行範囲・ID）の検査

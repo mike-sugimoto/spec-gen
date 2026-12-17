@@ -10,7 +10,7 @@ import {
 } from '../lib/outline.js';
 import { checkDiagrams, checkRefs, meaningfulLines, parseSections } from './check.js';
 
-const USAGE = `usage: spec-gen outline check [A-xx|root] | summary | diff | approve | diagram [A-xx] | status | packet <A-xx|root> | stamp <A-xx|root>`;
+const USAGE = `usage: spec-gen outline check [A-xx|root] | summary | diff | approve [--skeleton] | diagram [A-xx] | status | packet <A-xx|root> | stamp <A-xx|root>`;
 
 export async function run(_cmd, { positionals, flags }) {
   const p = loadProject();
@@ -26,7 +26,7 @@ export async function run(_cmd, { positionals, flags }) {
     case 'diff':
       return diffCmd(p, o, flags);
     case 'approve':
-      return approveCmd(p, o);
+      return approveCmd(p, o, flags);
     case 'diagram':
       return diagramCmd(p, o, id);
     case 'status':
@@ -42,12 +42,15 @@ export async function run(_cmd, { positionals, flags }) {
 
 const cfg = (p) => p.config.outline ?? {};
 
-/** Structure of outline.yaml, and — once the catalog has features — their placement in the 中項目. */
-export function outlineCheck(p, o) {
+/**
+ * Structure of outline.yaml, and — once the catalog has features — their placement in the 中項目.
+ * `placement: false` checks the structure only (a skeleton approved while the catalog is about to be updated).
+ */
+export function outlineCheck(p, o, { placement: withPlacement = true } = {}) {
   const s = validateOutline(o, cfg(p));
   const catalog = loadCatalog(p);
   let placement = null;
-  if (catalog.features.length) {
+  if (withPlacement && catalog.features.length) {
     placement = validatePlacement(o, catalog, cfg(p));
     s.errors.push(...placement.errors);
     s.warnings.push(...placement.warnings);
@@ -137,8 +140,12 @@ function diffCmd(p, o, flags) {
   return 0;
 }
 
-function approveCmd(p, o) {
-  const r = outlineCheck(p, o);
+/**
+ * `--skeleton`: the skeleton approval of the outline stage (G1c). The catalog is filled or updated after it, so only the
+ * structure must pass; the catalog approval (G2), `--resolve` and the outline review approve with the placement too.
+ */
+function approveCmd(p, o, flags = {}) {
+  const r = outlineCheck(p, o, { placement: !flags.skeleton });
   if (!r.ok) throw new SgError(`outline has errors — fix them first:\n  - ${r.errors.join('\n  - ')}`);
   writeYaml(approvedFile(p), { ...o, approved_at: nowIso() }, '# The outline as last approved by a human (written by `spec-gen outline approve`; the diff base). Do not edit.');
   console.log(`outline approved: ${p.rel(approvedFile(p))}`);

@@ -118,6 +118,7 @@ product〜code で「原本」（registry に登録され、人が確認した�
 | 機能一覧 | 機能の抽出 → 統合 → 網羅性レビュー → 機能一覧の承認 → ページ整理 → ページの承認 | |
 
 機能一覧の承認後に残っているのがページ層（ページ整理・ページの承認）だけなら、`/sg-run` と並行して進める作業として ◀ が付きます。
+機能一覧の承認後に骨子が揺らいだとき（structure DW・承認後の骨子の変更・`outline check` のエラー）は「骨子」の行に「骨子の見直し」が出て、ページ層より先に ◀ が付きます（2.1）。
 
 ```mermaid
 flowchart LR
@@ -140,14 +141,28 @@ flowchart LR
 | ステップ | 人がすること | spec-gen がすること |
 |---|---|---|
 | 確認 | 影響範囲を見て、全部戻すか（apply）、一部だけ戻すか（apply --only）、見直し不要か（accept）を決める | `drift`: 追加・削除・変更、判定の単位（git があれば行単位）、影響するモジュール・機能、位置だけずれた根拠、新しい入口・消えた入口、内容が変わった資料とそれを根拠にする機能、機能一覧の更新要否 |
-| 反映 | — | `drift apply [--only <ID・modules・catalog>]`: 影響するもの（または選んだもの）だけを戻し（モジュール・機能は revising、承認済みプランは planned、変わった資料は registered と init.documents を pending、design / survey のステップは pending）、位置だけずれた根拠の行番号を付け替え、`drift.md` を置き、ベースラインを前へ |
+| 反映 | — | `drift apply [--only <ID・modules・outline・catalog>]`: 影響するもの（または選んだもの）だけを戻し（モジュール・機能は revising、承認済みプランは planned、変わった資料は registered と init.documents を pending、骨子が根拠にする資料が変わったら outline の hypothesis・skeleton_approved を pending、design / survey のステップは pending）、位置だけずれた根拠の行番号を付け替え、`drift.md` を置き、ベースラインを前へ |
 
 **小さな drift はそのセッションで続けます。** `drift apply` は戻した作業の量から、続きをこのセッションで済ませられるか（`followup.inline`）を決めます。
-読み直す資料が `drift.inline_max_documents`（既定 5）件以内、更新するモジュールが 1 ウェーブ（`build.parallel`）以内で、モジュール分割の見直しが無ければ、
+読み直す資料が `drift.inline_max_documents`（既定 5）件以内、更新するモジュールが 1 ウェーブ（`build.parallel`）以内で、骨子とモジュール分割の見直しが無ければ、
 人の了承のあと同じセッションで、資料の読み直し → モジュールの詳細設計の更新 → 機能一覧の軽い更新（`next` の順）まで進め、`/clear` → `/sg-run` に引き渡します（手順は `sg-plan/stages/drift-followup.md`）。
 これを超えるとき（または `drift.inline: false`）は、次のように段階ごとに区切ります。
 
-戻ったあとは `/clear` → `/sg-plan` で、戻った段階から通常どおり進みます（資料を読み直す場合は先に `/sg-init` が案内され、変わった資料だけを読み直して前回からの変化を確認します。モジュール分割の見直しは未割り当てファイルだけ、機能一覧は新しい入口と変わった資料だけ、プランは再承認）。
+戻ったあとは `/clear` → `/sg-plan` で、戻った段階から通常どおり進みます（資料を読み直す場合は先に `/sg-init` が案内され、変わった資料だけを読み直して前回からの変化を確認します。骨子は変わった資料の観点だけ仮説を作り直して人が承認し直し、モジュール分割の見直しは未割り当てファイルだけ、機能一覧は新しい入口と変わった資料だけ、プランは再承認）。
+
+**骨子も資料の変更に追従します。** 骨子の大項目・中項目は根拠にした資料を `evidence`（`ev:src:SRC-xxx`）に持っています。その資料の内容が変わると、
+`drift` は該当する項目を示し（`outline`）、`drift apply` は `outline.hypothesis` と `outline.skeleton_approved` を pending に戻して `outline/drift.md`（変わった資料と項目）を置きます。
+資料の読み直し → 変わった資料の観点だけ仮説を作り直す → sg-outline-architect が骨子を直す → 人が差分を承認（G1c）→ 機能一覧の更新、の順に進み、骨子を確かめないまま機能一覧を直すことはありません。
+骨子の見直しは人の判断が要るので、小さな drift でもこのセッションでは続けません（`followup.inline: false`）。
+
+```mermaid
+flowchart LR
+    DC["資料が変わる<br/>SRC-xxx"] --> RD["/sg-init<br/>読み直し"]
+    RD --> HY["outline hypothesis<br/>変わった資料の観点だけ"]
+    HY --> AP{{"skeleton_approved<br/>差分を人が承認（G1c）<br/>outline approve --skeleton"}}
+    AP --> CR["survey coverage_review<br/>docs-to-catalog・structure"]
+    CR --> CA{{"catalog_approved（G2）"}}
+```
 revising に戻った仕様書は `/sg-run` が `drift.md` を書き手に渡して更新します。ベースラインの無い古いワークスペースでは、`drift accept`（いまのコードを基準にする）か `drift apply --all`（全体を再調査）を選びます。
 
 ### 2.1 outline 段階 — 骨子（大項目・中項目）
@@ -169,10 +184,33 @@ flowchart LR
 |---|---|---|
 | hypothesis | **資料から機能の仮説を立てる**（functional-spec / user-manual / ui / external-api の観点だけ。コードは読まない）。資料が無ければ `skipped`。drift では変わった資料の観点だけ再実行 | `survey/extracts/<lens>.md` |
 | skeleton | sg-outline-architect が仮説と製品概要から大項目・中項目を作る（各項目に概要・含む／含まない・由来・根拠）。`outline check` が通るまで | `outline/outline.yaml`, `outline/outline-notes.md` |
-| skeleton_approved | 人が名前・境界・順序・過不足を確認（G1c）。`outline summary` の全体図と表で示す。承認で `outline approve` が `outline/approved.yaml` を記録 | `outline/approved.yaml` |
+| skeleton_approved | 人が名前・境界・順序・過不足を確認（G1c）。`outline summary` の全体図と表で示す。承認で `outline approve --skeleton` が `outline/approved.yaml` を記録（構造だけを検査。新しい中項目の機能は機能一覧で埋める）。drift で戻ったときは、先に sg-outline-architect が変わった資料の分だけ骨子を直し、承認済みの骨子からの差分を示す | `outline/approved.yaml` |
+| （review） | 機能一覧の承認後、骨子が揺らいだときの見直し（G1d、下記）。状態のステップではなく `next` の行き先 | `outline/approved.yaml`, `outline/changes.md` |
 
 骨子は **仮説** です。機能一覧（2.3）でコードから分かったことを反映して項目が増減し、その差分を人が機能一覧の承認で確認します。
 資料が無い製品では、製品概要と code-map の上位構成から骨子を作ります（由来 `brief` / `code`）。
+
+**途中で骨子を確かめ直す（outline review）。** 機能一覧の承認（G2）の後も、生成や概要書の作成で骨子の誤りが見つかることがあります。
+`status --plan` と `next` は承認後の骨子の状態を見て、次のどれかがあれば「骨子の見直し」（`/sg-plan outline review`）を示します。
+
+| 見るもの | 例 | `/sg-run` |
+|---|---|---|
+| `outline check` のエラー | 機能の `outline:` が存在しない中項目を指す、中項目が空になった | **止める**（仕様書が位置づけを書けないため） |
+| 未解決の structure DW | 書き手・レビュアーの「この機能は別の中項目」「この中項目は 2 つに分かれる」 | 止めない（`also` で併記） |
+| 承認後の骨子の変更 | `outline.yaml` を承認なしに直した（`outline diff` が空でない） | 止めない（`also` で併記） |
+
+生成できる機能が残っている間は `/sg-run` と並行し、無くなれば概要書（3.2）や判断（4）より先に見直します（上位の概要書は骨子が確定してから書くため）。
+見直しでは、差分・エラー・指摘を 1 つの表で示し、項目ごとに判断材料（選択肢と推奨）を添えて人が決め（G1d）、sg-outline-architect がまとめて反映し、
+`outline approve`（配置の検査つき）で新しい比較元にします。位置づけが変わった完了済みの機能は revising に戻します。
+
+```mermaid
+flowchart LR
+    H["骨子の状態<br/>status --plan / next"] -->|検査エラー| B["/sg-plan outline review<br/>/sg-run は待つ"]
+    H -->|structure DW・承認後の変更| A["also: /sg-plan outline review<br/>/sg-run と並行"]
+    B --> R["人が決める（G1d）<br/>sg-outline-architect が反映"]
+    A --> R
+    R --> AP["outline approve<br/>DW を解決"]
+```
 
 **なぜ骨子を最初に置くか（分析の流れ）**: コードだけからは「どう作られているか」は分かっても「利用者が何をするか」は分かりません。逆に資料だけの機能一覧は、古い・書かれていない・実装されていないものが混ざります。
 そこで **外側から仮説（骨子）→ 内側から事実 → 突き合わせて骨子を直す → 下から積み上げて確かめる** の順にします。
@@ -260,7 +298,8 @@ flowchart TB
 機械的な配置（全機能がちょうど 1 つの中項目、空の中項目なし）は `outline check` が検査します。
 承認（catalog_approved）では `outline summary` で **承認済みの骨子からの差分**（追加・対象外・改名・移動）を示し、承認時に `outline approve` で新しい比較元にします。
 
-drift で coverage_review から戻ったときは、レビュアーを起動せず `coverage --gate catalog` から始め、新しい入口・消えた入口だけを反映します（既存の機能 ID は変えません）。
+drift で coverage_review から戻ったときは軽い手順にします。新しい入口・消えた入口は `coverage --gate catalog` から始めてそれだけを反映し、変わった資料は docs-to-catalog レビュアー 1 つでその資料だけを見ます（既存の機能 ID は変えません）。
+骨子があれば、どちらの場合も **structure レビュアーも起動** します（新しい入口や資料の変更で、機能が合わない中項目に置かれたままになるのを防ぐため）。
 
 大きなコードは code 観点を領域ごとに分割して並列化します。決まらないものは **必ず DW として記録** し、後で `/sg-run --resolve` でたどれます。
 
@@ -437,7 +476,7 @@ flowchart TB
 ```
 
 - 概要書は子（機能仕様書、システム全体では大項目の概要書）が言うことだけをまとめ、コードは読みません。子どうしの食い違いや骨子の不整合は滑らかにせず、
-  「未解決事項」と DW（`structure`）にして `/sg-run --resolve` で人が決めます。決まった骨子の変更は sg-outline-architect が反映し、影響する概要書は自動で stale になります
+  「未解決事項」と DW（`structure`）にします。`next` が `/sg-plan outline review`（2.1）に案内し、人が決めます。決まった骨子の変更は sg-outline-architect が反映し、影響する概要書は自動で stale になります
 - 機能仕様書（`feature-spec@2`）も、読み手を業務側の人に置き直しました。「1. 概要」に骨子での位置づけ、「3. 処理の流れ（図解）」に必須の図、
   状態を変える機能は「8. 状態の変化」に状態遷移図。図の各手順は「6. 処理・業務ルール」の確度ラベル付きの主張と対応させます（`check` が図の有無を、レビュアーが中身を見ます）
 - サイトの「機能仕様」は大項目 → 中項目 → 機能の順に並び、大項目のページは概要書（未作成のあいだは構成図と機能の一覧）、機能のページの冒頭には位置づけ（大項目へのリンク）が付きます

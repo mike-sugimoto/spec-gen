@@ -29,6 +29,8 @@ export async function run(cmd, { positionals, flags }) {
       state.steps[phase][step] = b;
       // the catalog was reviewed again after a drift: its note has served its purpose
       if (`${phase}.${step}` === 'survey.catalog_approved' && b === 'done') fs.rmSync(path.join(p.ws, 'survey', 'drift.md'), { force: true });
+      // likewise the skeleton after a drift of the documents it rests on
+      if (`${phase}.${step}` === 'outline.skeleton_approved' && b === 'done') fs.rmSync(path.join(p.ws, 'outline', 'drift.md'), { force: true });
       state.history.push({ at: nowIso(), set: `${phase}.${step}`, to: b, ...(flags.note ? { note: flags.note } : {}) });
       // auto-advance: when every step of the current phase is closed, move to the next phase
       // (side steps such as survey pages run beside the build and do not hold the phase)

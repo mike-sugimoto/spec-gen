@@ -12,7 +12,7 @@ spec-gen は「BMAD-METHOD の運び方（セッションを区切り、成果�
 | 3 | 外側は決定的、中だけ LLM | 状態遷移・採番・次にやることの判定・根拠チェック・網羅性の集計・コードの差分の判定・サイト生成は CLI。LLM は読解と文章化 |
 | 4 | メインは指揮、読むのはサブエージェント | 原文・コードはサブエージェントが読み、ファイルに書き、短い要約だけ返す |
 | 5 | 書いた本人に採点させない | 書き手とは別コンテキストの 3 レビュアー＋機械チェック |
-| 6 | HIL は設計された点だけ | G0〜G5（G1a コード変更の反映・G1b モジュール分割の承認・G1c 骨子の承認・G2b ページの承認を含む）のゲートと、条件付きエスカレーション（`rules/hil.md`） |
+| 6 | HIL は設計された点だけ | G0〜G5（G1a コード変更の反映・G1b モジュール分割の承認・G1c 骨子の承認・G1d 骨子の見直し・G2b ページの承認を含む）のゲートと、条件付きエスカレーション（`rules/hil.md`） |
 | 7 | 入力に依存しない | 言語非依存のコードスキャン、資料は変換してダイジェスト化、テンプレートは差し替え可能 |
 | 8 | 人が覚えるコマンドは少なく | `/sg-init` → `/sg-plan` → `/sg-run` → `/sg-publish` のサイクル。1 つのコマンドが複数の段階・モードを持ち、どこから始めるかは CLI が決める |
 | 9 | 変わった所だけやり直す | 解析時のコードと読んだときの資料をファイル単位のハッシュで記録し、次のサイクルでは影響するモジュール・機能・資料・ステップだけを戻す |
@@ -190,7 +190,7 @@ flowchart LR
 判定は CLI（`src/commands/drift.js`、行範囲の計算は `src/lib/git.js`）が決定的に行い、`/sg-plan` の drift 段階は結果を人に示して了承を得るだけです。
 資料も同じ仕組みで追従します。sg-source-reader が資料を読み終えた時点（`digested`）の内容を `sources/docs-snapshot.json` に記録し、
 内容が変わった資料は読み直しに戻して（`registered`、`init.documents` を pending → `/sg-init` で読み直して人が確認）、
-その資料を `ev:src:` で根拠にしている機能と、機能一覧（docs-to-catalog の再レビュー）だけを見直しに戻します。Web サイトは `source fetch` で取り直したスナップショットで判定します。
+その資料を `ev:src:` で根拠にしている機能と骨子の項目（`outline.yaml` の `evidence`）、機能一覧（docs-to-catalog・structure の再レビュー）だけを見直しに戻します。Web サイトは `source fetch` で取り直したスナップショットで判定します。
 
 ```mermaid
 flowchart LR
@@ -198,11 +198,12 @@ flowchart LR
     DOC[(いまの資料)] --> DD
     DD --> R["資料 → registered<br/>init.documents を pending"]
     DD -->|ev:src 参照| F2["機能 done → revising<br/>approved → planned"]
+    DD -->|骨子の evidence| O2["outline.hypothesis・<br/>skeleton_approved を pending<br/>outline/drift.md"]
     DD -->|機能一覧がある| S3["survey.coverage_review を pending<br/>survey/drift.md"]
 ```
 
 戻った項目には `drift.md`（変わったファイル・資料の一覧）が置かれ、書き手はそれを渡されて該当箇所だけを更新します。
-戻ったあとは通常の段階の判定に従って、資料の読み直し（`/sg-init`）→ 詳細設計 → 機能一覧 → プランの再承認 → `/sg-run` での仕様書の更新、の順に進みます。
+戻ったあとは通常の段階の判定に従って、資料の読み直し（`/sg-init`）→ 骨子の見直しと承認（骨子が根拠にする資料が変わったとき）→ 詳細設計 → 機能一覧 → プランの再承認 → `/sg-run` での仕様書の更新、の順に進みます。
 
 ## 4.3 骨子と上位の整合（機械チェック）
 
@@ -220,6 +221,10 @@ flowchart TB
     SP[("spec.md（子）")] --> ST{{"outline status"}}
     OV[("overview.md<br/>stamp")] --> ST
     ST --> S1["waiting / ready /<br/>stale / current"]
+    DW[("deferred.yaml<br/>structure DW")] --> HL{{"骨子の健全性<br/>status --plan / next"}}
+    OC --> HL
+    DF --> HL
+    HL --> R1["outline review<br/>検査エラーなら /sg-run を待たせる"]
 ```
 
 | 検査 | いつ | 何を保証するか |
@@ -228,6 +233,8 @@ flowchart TB
 | `outline diff` / `summary` | 機能一覧の承認（G2） | 資料から立てた骨子を、コードがどう変えたか（人が差分を承認） |
 | `outline check A-xx` | 概要書を書いた後 | 必須の章と図、全中項目・全機能への言及、根拠参照の実在 |
 | `outline status` | `next` の判定 | 大項目の機能がすべて done なら概要書を書く。書いた後に子の spec.md や骨子が変わったら stale（ハッシュで判定） |
+| 骨子の健全性（`status --json` の `outline_health`） | 機能一覧の承認後、`status --plan` / `next` のたび | 未解決の structure DW・承認後の骨子の変更（`outline diff`）・`outline check` のエラーを数える。どれかがあれば `/sg-plan outline review` を示す（エラーは `/sg-run` より先、それ以外は `also` で並行、生成が尽きたら概要書より先） |
+| `outline approve --skeleton` | 骨子の承認（G1c） | 構造だけを検査して承認する（機能一覧はこの後に埋める・更新する）。G2・見直し・`--resolve` では配置まで検査する |
 | `check`（`diagram` 属性） | 仕様書・設計書・概要書 | 図が必要な章に Mermaid の図がある |
 
 ## 5. コンテキスト管理（BMAD との対応）

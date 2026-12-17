@@ -6,7 +6,8 @@ import { docStates } from '../lib/docbase.js';
 import { ignoreDir } from './code.js';
 import { loadScope } from '../lib/inventory.js';
 import { diffSnapshots, driftCount, loadBaseline, takeSnapshot } from '../lib/snapshot.js';
-import { loadOutline, overviewStates, pendingOverviews } from '../lib/outline.js';
+import { approvedFile, diffCount, diffOutline, loadOutline, overviewStates, pendingOverviews } from '../lib/outline.js';
+import { outlineCheck } from './outline.js';
 
 export async function run(cmd, { flags }) {
   const p = loadProject();
@@ -71,6 +72,49 @@ export function summarize(p) {
     deferredOpen: def.items.filter((d) => d.status !== 'resolved').length,
     drift: driftSummary(p),
     overviews: overviewSummary(p, feats),
+    outline_health: outlineHealth(p, state, def),
+  };
+}
+
+/**
+ * Does the approved skeleton still hold? Only judged once the catalog is approved (before that, the survey changes the
+ * outline on purpose and its approval shows the diff): open `structure` DWs, changes since the last `outline approve`,
+ * and `outline check` errors (structure and feature placement). null without an outline or before that point.
+ */
+export function outlineHealth(p, state, def) {
+  if (state.steps.survey?.catalog_approved !== 'done' || !exists(approvedFile(p))) return null;
+  let o;
+  try {
+    o = loadOutline(p);
+  } catch (e) {
+    return { structure_dws: [], changes: 0, errors: 1, error: `outline.yaml: ${e.message}`, review: true };
+  }
+  if (!o) return null;
+  const structure = def.items.filter((d) => d.type === 'structure' && d.status !== 'resolved').map((d) => d.id);
+  const changes = diffCount(diffOutline(loadOutline(p, approvedFile(p)), o));
+  const errors = outlineCheck(p, o).errors.length;
+  return { structure_dws: structure, changes, errors, review: structure.length + changes + errors > 0 };
+}
+
+/** The outline review /sg-plan offers when the skeleton no longer holds; `blocking` when /sg-run must wait (check errors). */
+function outlineReview(s) {
+  const h = s.outline_health;
+  if (!h?.review) return null;
+  const what = [
+    h.errors && `骨子の検査エラー ${h.errors} 件`,
+    h.structure_dws.length && `骨子への指摘（structure DW）${h.structure_dws.length} 件`,
+    h.changes && `承認後の骨子の変更 ${h.changes} 件`,
+  ].filter(Boolean).join('、');
+  return {
+    command: '/sg-plan',
+    args: 'outline review',
+    reason: h.errors
+      ? `${what}。機能が中項目に正しく配置されるまで機能仕様の生成を止めて、骨子を見直します`
+      : `${what}。骨子（大項目・中項目）を見直して承認し直します（機能仕様の生成は止めません）`,
+    phase: 'outline',
+    stage: 'outline',
+    step: 'review',
+    resume: false,
   };
 }
 
@@ -162,6 +206,7 @@ export function planTable(s) {
     if (items.length) rows.push(`| ${name} | ${items.join(' → ')} | ${here === stage ? `◀ ${current ?? items[0]}` : ''} |`);
   };
   if (here === 'drift') add('drift', '変更の反映', ['影響範囲の確認']);
+  const review = outlineReview(s);
   const m = s.modules ?? {};
   for (const [phase, name] of [['outline', '骨子'], ['design', '詳細設計'], ['survey', '機能一覧']]) {
     const steps = s.steps[phase] ?? {};
@@ -169,6 +214,12 @@ export function planTable(s) {
     const keys = PHASES[phase].filter((k) => !['done', 'skipped'].includes(steps[k]) || (here === phase && n.step === k));
     const items = keys.map((k) => STEP_LABEL[phase][k]);
     let current = STEP_LABEL[phase][n.step];
+    if (phase === 'outline' && review) {
+      const h = s.outline_health;
+      const item = `骨子の見直し（${[h.errors && `検査エラー ${h.errors}`, h.structure_dws.length && `指摘 ${h.structure_dws.length}`, h.changes && `承認後の変更 ${h.changes}`].filter(Boolean).join('・')}）`;
+      items.push(item);
+      if (n.step === 'review') current = item;
+    }
     if (phase === 'design' && designPending(s)) {
       const writing = `設計書の作成（残り ${m.approved + m.drafting + m.reviewing + m.revising} 件）`;
       items.push(writing);
@@ -187,8 +238,9 @@ export function planTable(s) {
 export function recommend(s) {
   const n = route(s);
   // pages run beside the build: point to them next to /sg-run instead of blocking it
+  // likewise the skeleton review (structure DWs, changes since approval): the skeleton first, then pages
   if (n.stage === 'build') {
-    const side = sidePending(s, true);
+    const side = outlineReview(s) ?? sidePending(s, true);
     if (side) n.also = side;
   }
   return n;
@@ -255,6 +307,8 @@ function route(s) {
   if (s.scaffolded === 0) {
     return { command: '/sg-plan', reason: '機能フォルダがありません。features.yaml を確定して `spec-gen feature scaffold` を実行してください', phase: 'survey', stage: 'survey', step: 'catalog_approved' };
   }
+  // features placed outside the skeleton (or a broken outline.yaml) hold up the build: specs say where they belong
+  if (s.outline_health?.errors) return outlineReview(s);
   const f = s.features;
   if (s.stuck.length) return { command: '/sg-run', args: s.stuck[0], reason: `途中で止まっている機能があります: ${s.stuck.join(', ')}`, phase: 'build', stage: 'build' };
   if (f.approved) return { command: '/sg-run', reason: `${f.approved} 件が生成可能（approved）です。並列で生成します${f.identified ? `（プラン未作成 ${f.identified} 件も続けて作成します）` : ''}`, phase: 'build', stage: 'build' };
@@ -262,7 +316,9 @@ function route(s) {
     const what = [f.identified && `プラン未作成 ${f.identified} 件`, f.planned && `承認待ちのプラン ${f.planned} 件`].filter(Boolean).join('、');
     return { command: '/sg-run', reason: `${what}。プランの作成・承認から始め、続けて生成します`, phase: 'build', stage: 'build' };
   }
-  // nothing to build: roll the finished features up into the overviews (大項目, then the whole system)
+  // nothing to build: settle the skeleton first, then roll the finished features up into the overviews (大項目, then the whole system)
+  const review = outlineReview(s);
+  if (review) return review;
   const ov = s.overviews?.pending ?? [];
   if (ov.length) {
     const what = ov[0] === 'root' ? 'システム全体の概要' : `大項目の概要書 ${ov.length} 件（${ov.join(', ')}）`;
@@ -298,6 +354,8 @@ function printStatus(s, brief) {
   if (s.modules.total) lines.push(`  modules  ${s.modules.total}  ${FEATURE_STATUSES.filter((k) => s.modules[k]).map((k) => `${k}:${s.modules[k]}`).join(' ')}`);
   lines.push(`  features catalog=${s.catalog} scaffolded=${s.scaffolded}  ${Object.entries(s.features).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(' ')}`);
   lines.push(`  deferred open=${s.deferredOpen}`);
+  const h = s.outline_health;
+  if (h?.review) lines.push(`  outline  review: errors:${h.errors} structure-DW:${h.structure_dws.length} changes-since-approval:${h.changes}`);
   if (s.overviews) lines.push(`  overview 大項目 current:${s.overviews.current} to-write:${s.overviews.ready + s.overviews.stale} waiting:${s.overviews.waiting}  system:${s.overviews.root}`);
   if (s.drift) {
     lines.push(`  code     ${s.drift.baseline ? `baseline ${s.drift.baseline}${s.drift.changed ? `  changed:${s.drift.changed} file(s)` : '  unchanged'}` : 'no baseline yet'}`);

@@ -21,6 +21,7 @@ Run `npx spec-gen drift` and show this table (counts and a few examples, never f
 | moved citations | same content, shifted lines (`citations`) | the CLI renumbers them (nothing reopens) |
 | documents | documents whose content changed (`documents`) | back to `registered`; init `documents` → pending (re-read in `/sg-init`) |
 | features citing documents | features citing a changed document via `ev:src:` | done → revising, approved → planned |
+| outline (documents) | 大項目 / 中項目 whose `evidence` cites a changed document (`outline`) | outline `hypothesis` and `skeleton_approved` → pending (the human reviews the skeleton before the catalog; `outline/drift.md`) |
 | catalog (documents) | a catalog exists and a document changed | survey `coverage_review` and approval → pending (docs-to-catalog again) |
 
 Items in progress (drafting / reviewing / revising) or not started keep their status and only get a `drift.md`
@@ -32,8 +33,8 @@ Ask whether to reopen this scope (all, part, or nothing):
 
 - **All** → `npx spec-gen drift apply`
 - **Part** (unrelated changes mixed in) → `npx spec-gen drift apply --only <list>`. The list takes module / feature /
-  document (SRC-xxx) IDs and the step keywords `modules` (re-partition) and `catalog` (update the catalog),
-  e.g. `--only M-001,F-012,catalog`. Tell the user that unpicked items count as "no update needed" and the baseline
+  document (SRC-xxx) IDs and the step keywords `modules` (re-partition), `outline` (skeleton review) and `catalog`
+  (update the catalog), e.g. `--only M-001,F-012,SRC-003,outline,catalog`. Tell the user that unpicked items count as "no update needed" and the baseline
   moves past them (they will not come back). An ID outside the impact makes the CLI fail without changes: show the table again.
 - **Nothing** (formatting, comments, out-of-scope changes) → `npx spec-gen drift accept` (adopt the current state as the baseline).
 - **No baseline** (workspace analyzed by an older version; `drift` says so): offer `drift accept` (recommended) or
@@ -52,5 +53,6 @@ Run the chosen `drift apply` with `--json` (its `followup` says what the reopene
      `.claude/skills/sg-plan/stages/drift-followup.md` and run it. This is the one case where a `/sg-plan` session
      continues past its stage.
    - `followup.inline: false` — say why (`followup.reason`) and stop: `/clear` → `/sg-plan` continues from the reopened
-     stage (documents to re-read → `/sg-init` first → module partition → module designs → catalog).
+     stage (documents to re-read → `/sg-init` first → skeleton review → module partition → module designs → catalog).
+     A reopened skeleton is never followed up inline: its review is a session of its own.
    - no `followup.work` — only plans / specs reopened: `/clear` → `/sg-run` (it re-approves plans and updates specs).

@@ -41,7 +41,9 @@ Setup
 
 Session state (used by /sg-* skills)
   status [--brief] [--json]                Phase / step / feature overview (--brief: without the step table)
-  status --plan                            Remaining outline / design / survey work and where /sg-plan starts (Markdown table)
+  status --plan                            Remaining outline / design / survey work and where /sg-plan starts (Markdown table);
+                                           after the catalog approval, also the outline health (structure DWs, changes
+                                           since approval, check errors) → /sg-plan outline review
   next [--json]                            Recommend the next slash command
   paths [--json]                           Resolved directories
   state set <phase>.<step> <status>        Mark an init/outline/design/survey step (pending|in-progress|done|skipped)
@@ -65,8 +67,9 @@ Sources (原本)
                                            affected modules / features, new entry units, whether the catalog is stale
   drift apply [--all] [--only <list>]      Reopen only the affected work (modules/features → revising, plans →
                                            re-approval, design/survey steps → pending), then move the baseline;
-                                           changed documents → re-read in /sg-init;
-                                           --all re-investigates everything; --only M-001,F-012,SRC-003,modules,catalog
+                                           changed documents → re-read in /sg-init; outline nodes citing them →
+                                           skeleton review (outline hypothesis + skeleton_approved → pending);
+                                           --all re-investigates everything; --only M-001,F-012,SRC-003,modules,outline,catalog
                                            reopens just those (the rest is treated as no update needed)
   drift accept                             Adopt the current code and documents as the baseline without reopening anything
 
@@ -84,7 +87,8 @@ Outline (骨子: 大項目 A-01 → 中項目 A-01-01 → features)
                                            every feature in one active 中項目, no empty 中項目, sizes readable
   outline summary [--json]                 Tree with feature counts / bases, system diagram, changes since approval
   outline diff [--json]                    Added / removed / renamed / moved nodes since the last approval
-  outline approve                          Record the current outline as approved (the next diff base)
+  outline approve [--skeleton]             Record the current outline as approved (the next diff base);
+                                           --skeleton checks the structure only (skeleton approval before the catalog)
   outline diagram [A-xx]                   Mermaid: the system map, or one 大項目 with its 中項目 and features
   outline status [--json]                  Roll-up overviews: waiting | ready | stale | current (大項目, then system)
   outline packet <A-xx|root>               Write the overview writer's packet (children's summaries and flows)

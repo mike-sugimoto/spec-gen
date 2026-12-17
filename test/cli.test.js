@@ -1027,6 +1027,122 @@ test('document drift: a changed document is re-read; features citing it reopen; 
   assert.equal(JSON.parse(sg(root, 'drift', '--json')).documents.untracked.length, 0);
 });
 
+/** driftProject with an outline (A-01 orders / A-02 users) whose nodes cite two documents, all approved. */
+function outlineDriftProject() {
+  const pr = driftProject();
+  const { root, ws } = pr;
+  writeTree(path.join(ws, 'inbox', 'design-docs'), { 'orders.md': '# Orders\ncancel within 24h\n', 'users.md': '# Users\n' });
+  const add = (title, file) => sg(root, 'source', 'add', '--type', 'design-doc', '--title', title, '--location', `sg-workspace/inbox/design-docs/${file}`).trim().split('\n').at(-1);
+  const orders = add('Orders spec', 'orders.md');
+  const users = add('Users spec', 'users.md');
+  for (const id of [orders, users]) {
+    sg(root, 'source', 'set', id, '--status', 'digested');
+    sg(root, 'source', 'set', id, '--status', 'confirmed');
+  }
+  fs.writeFileSync(path.join(ws, 'outline', 'outline.yaml'), [
+    'areas:',
+    '  - id: A-01',
+    '    title: 注文',
+    '    summary: 注文',
+    `    evidence: [ev:src:${orders}#orders]`,
+    '    groups:',
+    `      - { id: A-01-01, title: 注文受付, summary: 注文する, evidence: [ev:src:${orders}#cancel] }`,
+    '      - { id: A-01-02, title: スキーマ, summary: データ }',
+    '  - id: A-02',
+    '    title: 会員',
+    '    summary: 会員',
+    `    evidence: [ev:src:${users}]`,
+    '    groups:',
+    '      - { id: A-02-01, title: 会員一覧, summary: 一覧 }',
+  ].join('\n'));
+  const cat = path.join(ws, 'survey', 'features.yaml');
+  fs.writeFileSync(cat, 'features:\n  - { id: F-001, title: Orders, outline: A-01-01 }\n  - { id: F-002, title: Users, outline: A-02-01 }\n  - { id: F-003, title: Schema, outline: A-01-02 }\n');
+  sg(root, 'outline', 'approve');
+  return { ...pr, orders, users, cat, outline: path.join(ws, 'outline', 'outline.yaml') };
+}
+
+test('outline drift: a changed document the skeleton cites reopens the skeleton review before the catalog', () => {
+  const { root, ws, orders, users, outline } = outlineDriftProject();
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).stage, 'build');
+  assert.equal(JSON.parse(sg(root, 'status', '--json')).outline_health.review, false);
+
+  fs.writeFileSync(path.join(ws, 'inbox', 'design-docs', 'orders.md'), '# Orders\ncancel within 48h\nreturns\n');
+  const d = JSON.parse(sg(root, 'drift', '--json'));
+  assert.deepEqual(d.outline.map((x) => `${x.id}:${x.sources.join('+')}`), [`A-01:${orders}`, `A-01-01:${orders}`], 'only the nodes citing the changed document');
+  assert.match(sg(root, 'drift'), /outline\s+2 node\(s\) cite a changed document/);
+
+  // --only: the outline can be left out (the baseline moves past it), or picked alone
+  const out = JSON.parse(sg(root, 'drift', 'apply', '--json'));
+  assert.deepEqual(out.reopened_steps, ['init.documents', 'outline.hypothesis', 'outline.skeleton_approved', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']);
+  assert.equal(out.followup.inline, false, 'the skeleton needs its own review session');
+  assert.equal(out.followup.outline, true);
+  assert.match(out.followup.reason, /outline/);
+  const note = fs.readFileSync(path.join(ws, 'outline', 'drift.md'), 'utf8');
+  assert.match(note, new RegExp(`\\| A-01-01 \\| 中項目 \\| 注文受付 \\| ${orders} \\|`));
+  assert.ok(!note.includes(users));
+
+  // documents are re-read first, then the outline stage (hypothesis), before the catalog
+  sg(root, 'source', 'set', orders, '--status', 'digested');
+  sg(root, 'state', 'set', 'init.documents', 'done');
+  let n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.stage, n.step], ['outline', 'hypothesis']);
+  sg(root, 'state', 'set', 'outline.hypothesis', 'done');
+  assert.match(sg(root, 'status', '--plan'), /\| 骨子 \| 骨子の承認 \| ◀ 骨子の承認 \|/);
+
+  // the reviewed skeleton gains a 中項目 the catalog has not filled yet: approvable as a skeleton, not as a catalog
+  fs.writeFileSync(outline, fs.readFileSync(outline, 'utf8').replace('      - { id: A-01-02,', '      - { id: A-01-03, title: 返品, summary: 返品する, origin: docs }\n      - { id: A-01-02,'));
+  assert.match(sgRaw(root, 'outline', 'approve').stderr, /A-01-03 返品: no feature/);
+  assert.equal(sgRaw(root, 'outline', 'approve', '--skeleton').status, 0);
+  sg(root, 'state', 'set', 'outline.skeleton_approved', 'done');
+  assert.ok(!fs.existsSync(path.join(ws, 'outline', 'drift.md')), 'the note goes once the skeleton is approved again');
+  n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.stage, n.step], ['survey', 'coverage_review']);
+});
+
+test('outline drift: --only picks or leaves the skeleton review', () => {
+  const { root, ws, orders, users } = outlineDriftProject();
+  assert.match(sgRaw(root, 'drift', 'apply', '--only', 'outline').stderr, /--only outline: nothing to reopen/);
+  fs.writeFileSync(path.join(ws, 'inbox', 'design-docs', 'users.md'), '# Users\nadmins too\n');
+  const out = JSON.parse(sg(root, 'drift', 'apply', '--only', `${users},catalog`, '--json'));
+  assert.ok(!out.reopened_steps.some((x) => x.startsWith('outline.')));
+  assert.ok(out.skipped.includes('outline'));
+  assert.ok(!fs.existsSync(path.join(ws, 'outline', 'drift.md')));
+  assert.ok(orders);
+});
+
+test('outline health: after the catalog approval, structure DWs and unapproved changes call for a review beside /sg-run; placement errors stop it', () => {
+  const { root, cat, outline } = outlineDriftProject();
+  // a structure finding from a spec writer: /sg-run keeps building, the review is offered beside it
+  sg(root, 'defer', 'add', '--type', 'structure', '--title', 'F-003 belongs to its own 大項目', '--feature', 'F-003', '--by', 'sg-spec-writer');
+  let n = JSON.parse(sg(root, 'next', '--json'));
+  assert.equal(n.command, '/sg-run');
+  assert.deepEqual([n.also.command, n.also.args, n.also.stage, n.also.step], ['/sg-plan', 'outline review', 'outline', 'review']);
+  assert.match(n.also.reason, /structure DW）1 件/);
+  assert.match(sg(root, 'status', '--plan'), /\| 骨子 \| 骨子の見直し（指摘 1） \| ◀ 骨子の見直し（指摘 1） \|/);
+
+  // an edit without approval counts too
+  fs.writeFileSync(outline, fs.readFileSync(outline, 'utf8').replace('title: 会員一覧', 'title: 会員の一覧'));
+  assert.equal(JSON.parse(sg(root, 'status', '--json')).outline_health.changes, 1);
+
+  // a feature outside the skeleton holds up the build
+  fs.writeFileSync(cat, fs.readFileSync(cat, 'utf8').replace('outline: A-01-02', 'outline: A-09-01'));
+  n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.command, n.args], ['/sg-plan', 'outline review']);
+  assert.match(n.reason, /検査エラー 2 件/);
+  fs.writeFileSync(cat, fs.readFileSync(cat, 'utf8').replace('outline: A-09-01', 'outline: A-01-02'));
+
+  // nothing left to build: the review comes before the overviews and the open decisions
+  for (const id of ['F-002', 'F-003']) sg(root, 'feature', 'status', id, 'needs-info', '--force');
+  n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.command, n.args], ['/sg-plan', 'outline review']);
+
+  // decided and approved: healthy again
+  sg(root, 'defer', 'resolve', 'DW-001', '--resolution', 'kept in A-01');
+  sg(root, 'outline', 'approve');
+  assert.equal(JSON.parse(sg(root, 'status', '--json')).outline_health.review, false);
+  assert.notEqual(JSON.parse(sg(root, 'next', '--json')).args, 'outline review');
+});
+
 test('loop: headless runs while there is something to build, then stops for human work', () => {
   const { root, fdir } = driftProject();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-fake-claude-'));

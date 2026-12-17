@@ -61,6 +61,9 @@ At each step start: `npx spec-gen state set survey.<step> in-progress`.
   reflect only the new / removed entry points.
 - documents changed: launch one docs-to-catalog `sg-coverage-reviewer` subagent with only those digests, then have
   `sg-catalog-integrator` apply its findings (no cross-check).
+- with an outline, in both cases also launch the `structure` `sg-coverage-reviewer` (in the same message): new entry points
+  and changed documents can leave features in the wrong 中項目. Its findings go to the integrator like the others; a
+  finding that would merge or split 大項目 goes to the human in Step 4. Then `npx spec-gen outline check`.
 Keep existing feature IDs; new features get new IDs. In Step 4 show only added / changed features and run
 `npx spec-gen feature scaffold`. Marking `survey.catalog_approved` done makes the CLI delete `survey/drift.md`.
 

@@ -29,7 +29,7 @@ compares the overview with its children. Overviews never read code.
 
 Writers and reviewers record `structure` DWs when the children show the skeleton is wrong (a feature that belongs to
 another 中項目, a 中項目 that is really two, two 大項目 that are one). Do not restructure here: list them in the report;
-`/sg-run --resolve` decides them with the human.
+`npx spec-gen next` then routes to `/sg-plan outline review`, which decides them with the human before the overviews.
 
 ## Report
 
