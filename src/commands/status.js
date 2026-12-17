@@ -6,7 +6,7 @@ import { docStates } from '../lib/docbase.js';
 import { ignoreDir } from './code.js';
 import { loadScope } from '../lib/inventory.js';
 import { diffSnapshots, driftCount, loadBaseline, takeSnapshot } from '../lib/snapshot.js';
-import { approvedFile, diffCount, diffOutline, loadOutline, overviewStates, pendingOverviews } from '../lib/outline.js';
+import { approvedFile, diffCount, diffOutline, loadOutline, overviewStates, pendingOverviews, tryLoadOutline } from '../lib/outline.js';
 import { outlineCheck } from './outline.js';
 
 export async function run(cmd, { flags }) {
@@ -57,6 +57,7 @@ export function summarize(p) {
   const feats = allFeatures(p);
   const counts = Object.fromEntries(FEATURE_STATUSES.map((s) => [s, 0]));
   for (const f of feats) counts[f.status] = (counts[f.status] ?? 0) + 1;
+  const outline = tryLoadOutline(p);
   const bySourceType = {};
   for (const s of reg.sources) bySourceType[s.type] = (bySourceType[s.type] ?? 0) + 1;
   return {
@@ -71,8 +72,8 @@ export function summarize(p) {
     modules: moduleCounts(p),
     deferredOpen: def.items.filter((d) => d.status !== 'resolved').length,
     drift: driftSummary(p),
-    overviews: overviewSummary(p, feats),
-    outline_health: outlineHealth(p, state, def),
+    overviews: overviewSummary(p, outline.outline, feats, cat),
+    outline_health: outlineHealth(p, state, def, outline, cat),
   };
 }
 
@@ -81,30 +82,29 @@ export function summarize(p) {
  * outline on purpose and its approval shows the diff): open `structure` DWs, changes since the last `outline approve`,
  * and `outline check` errors (structure and feature placement). null without an outline or before that point.
  */
-export function outlineHealth(p, state, def) {
+export function outlineHealth(p, state, def, { outline: o, error } = tryLoadOutline(p), catalog = loadCatalog(p)) {
   if (state.steps.survey?.catalog_approved !== 'done' || !exists(approvedFile(p))) return null;
-  let o;
-  try {
-    o = loadOutline(p);
-  } catch (e) {
-    return { structure_dws: [], changes: 0, errors: 1, error: `outline.yaml: ${e.message}`, review: true };
-  }
+  if (error) return { structure_dws: [], changes: 0, errors: 1, error, review: true };
   if (!o) return null;
   const structure = def.items.filter((d) => d.type === 'structure' && d.status !== 'resolved').map((d) => d.id);
   const changes = diffCount(diffOutline(loadOutline(p, approvedFile(p)), o));
-  const errors = outlineCheck(p, o).errors.length;
+  const errors = outlineCheck(p, o, { catalog }).errors.length;
   return { structure_dws: structure, changes, errors, review: structure.length + changes + errors > 0 };
 }
 
-/** The outline review /sg-plan offers when the skeleton no longer holds; `blocking` when /sg-run must wait (check errors). */
+/** What makes the skeleton need a review, worded for `next` (long) or the `status --plan` cell (short). */
+const healthItems = (h, short = false) =>
+  [
+    h.errors && (short ? `検査エラー ${h.errors}` : `骨子の検査エラー ${h.errors} 件`),
+    h.structure_dws.length && (short ? `指摘 ${h.structure_dws.length}` : `骨子への指摘（structure DW）${h.structure_dws.length} 件`),
+    h.changes && (short ? `承認後の変更 ${h.changes}` : `承認後の骨子の変更 ${h.changes} 件`),
+  ].filter(Boolean);
+
+/** The outline review /sg-plan offers when the skeleton no longer holds (it holds up /sg-run only on check errors). */
 function outlineReview(s) {
   const h = s.outline_health;
   if (!h?.review) return null;
-  const what = [
-    h.errors && `骨子の検査エラー ${h.errors} 件`,
-    h.structure_dws.length && `骨子への指摘（structure DW）${h.structure_dws.length} 件`,
-    h.changes && `承認後の骨子の変更 ${h.changes} 件`,
-  ].filter(Boolean).join('、');
+  const what = healthItems(h).join('、');
   return {
     command: '/sg-plan',
     args: 'outline review',
@@ -119,10 +119,9 @@ function outlineReview(s) {
 }
 
 /** Roll-up overviews (大項目 and system) still to write; null without an outline. */
-function overviewSummary(p, feats) {
-  const o = loadOutline(p);
+function overviewSummary(p, o, feats, catalog) {
   if (!o || !feats.length) return null;
-  const st = overviewStates(p, o, feats);
+  const st = overviewStates(p, o, feats, catalog);
   const count = (k) => st.areas.filter((a) => a.state === k).length;
   return { pending: pendingOverviews(st).map((x) => x.id), ready: count('ready'), stale: count('stale'), waiting: count('waiting'), current: count('current'), root: st.root.state };
 }
@@ -215,8 +214,7 @@ export function planTable(s) {
     const items = keys.map((k) => STEP_LABEL[phase][k]);
     let current = STEP_LABEL[phase][n.step];
     if (phase === 'outline' && review) {
-      const h = s.outline_health;
-      const item = `骨子の見直し（${[h.errors && `検査エラー ${h.errors}`, h.structure_dws.length && `指摘 ${h.structure_dws.length}`, h.changes && `承認後の変更 ${h.changes}`].filter(Boolean).join('・')}）`;
+      const item = `骨子の見直し（${healthItems(s.outline_health, true).join('・')}）`;
       items.push(item);
       if (n.step === 'review') current = item;
     }

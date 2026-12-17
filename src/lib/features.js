@@ -3,7 +3,7 @@ import path from 'node:path';
 import { exists, readText, sha256Text, writeText } from './fsutil.js';
 import { parseFrontmatter, updateFrontmatter } from './frontmatter.js';
 import { featureDirs, loadItems, SgError } from './project.js';
-import { loadOutline, outlineIndex } from './outline.js';
+import { outlineIndex, tryLoadOutline } from './outline.js';
 
 /** Per-item note written by `drift apply`: which code files changed since the item was written. */
 export const DRIFT_FILE = 'drift.md';
@@ -42,6 +42,7 @@ export function readFeature(p, f) {
     id: f.id,
     name: f.name,
     dir: f.dir,
+    spec: f.spec,
     status: plan.status ?? 'identified',
     iteration: plan.iteration ?? 0,
     max_iterations: plan.max_iterations ?? p.config.build.max_iterations,
@@ -56,7 +57,7 @@ export function readFeature(p, f) {
 
 export function allFeatures(p, kind = 'feature') {
   const cat = new Map(loadItems(p, kind).map((x) => [x.id, x]));
-  const where = kind === 'feature' ? outlineIndex(loadOutline(p)) : new Map();
+  const where = kind === 'feature' ? outlineIndex(tryLoadOutline(p).outline) : new Map();
   return featureDirs(p, kind).map((f) => {
     const r = readFeature(p, f);
     const c = cat.get(f.id);

@@ -5,7 +5,7 @@ import { exclusionFor, loadInventory, loadScope, modulesFor } from '../lib/inven
 import { ensureDir, readText, slugify, withLock, writeText } from '../lib/fsutil.js';
 import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures, claimFeatures, FEATURE_STATUSES, readFeature, readyFeatures, setFeatureStatus } from '../lib/features.js';
-import { GROUP_RE, loadOutline, placementLabel } from '../lib/outline.js';
+import { active, GROUP_RE, loadOutline, outlineIndex, placementLabel } from '../lib/outline.js';
 
 // `spec-gen feature ...` works on features (F-xxx); `spec-gen design ...` on modules (M-xxx).
 // Both share the lifecycle (status / claim / ready / reviews); only scaffold differs.
@@ -96,9 +96,10 @@ export function catalogSummary(catalog, outline = null) {
   const inScope = all.filter((f) => !f.out_of_scope);
   const prios = ['P0', 'P1', 'P2', 'P3'];
   const byCat = new Map();
-  if (outline) for (const a of outline.areas) for (const g of a.groups) if (!a.out_of_scope && !g.out_of_scope) byCat.set(placementLabel(outline, g.id), []);
+  const idx = outline ? outlineIndex(outline) : null;
+  if (outline) for (const a of outline.areas.filter(active)) for (const g of a.groups.filter(active)) byCat.set(placementLabel(idx, g.id), []);
   for (const f of inScope) {
-    const c = (outline ? placementLabel(outline, f.outline) : f.category) || '（未分類）';
+    const c = (idx ? placementLabel(idx, f.outline) : f.category) || '（未分類）';
     if (!byCat.has(c)) byCat.set(c, []);
     byCat.get(c).push(f);
   }
@@ -170,7 +171,7 @@ function scaffold(p, flags) {
   if (errors.length) throw new SgError(`catalog invalid:\n  - ${errors.join('\n  - ')}`);
   const existing = new Map(featureDirs(p).map((f) => [f.id, f]));
   const tplText = readText(resolveTemplate(p, 'feature-plan'));
-  const outline = loadOutline(p);
+  const idx = outlineIndex(loadOutline(p));
   const { body: tplBody } = parseFrontmatter(tplText);
   let created = 0;
   for (const f of catalog.features) {
@@ -195,7 +196,7 @@ function scaffold(p, flags) {
       .replaceAll('{{feature.title}}', f.title)
       .replaceAll('{{feature.summary}}', f.summary ?? '')
       .replaceAll('{{feature.category}}', f.category ?? '')
-      .replaceAll('{{feature.outline}}', (outline && placementLabel(outline, f.outline)) || f.category || '（未配置）');
+      .replaceAll('{{feature.outline}}', placementLabel(idx, f.outline) || f.category || '（未配置）');
     writeText(path.join(dir, 'plan.md'), stringifyFrontmatter(fm, body));
     created++;
   }

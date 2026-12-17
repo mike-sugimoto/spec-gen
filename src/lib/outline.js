@@ -13,17 +13,26 @@ export const AREA_RE = /^A-\d{2,}$/;
 export const GROUP_RE = /^A-\d{2,}-\d{2,}$/;
 export const ORIGINS = ['docs', 'code', 'brief'];
 
-export const outlineFile = (p) => path.join(p.ws, 'outline', 'outline.yaml');
+export const outlineFile = (p) => p.outline;
 export const approvedFile = (p) => path.join(p.ws, 'outline', 'approved.yaml');
 export const rootOverviewFile = (p) => path.join(p.ws, 'outline', 'overview.md');
 
 export function loadOutline(p, file = outlineFile(p)) {
   if (!exists(file)) return null;
   const o = readYaml(file, {});
-  if (!o || !Array.isArray(o.areas)) return o ? { ...o, areas: [] } : null;
-  o.areas ??= [];
+  if (!o) return null;
+  if (!Array.isArray(o.areas)) return { ...o, areas: [] };
   for (const a of o.areas) a.groups ??= [];
   return o;
+}
+
+/** loadOutline that never throws: a broken outline.yaml must not stop `status` / `next` (they route to its review). */
+export function tryLoadOutline(p) {
+  try {
+    return { outline: loadOutline(p), error: null };
+  } catch (e) {
+    return { outline: null, error: `outline.yaml: ${e.message.split('\n')[0]}` };
+  }
 }
 
 export const active = (x) => !x.out_of_scope;
@@ -180,9 +189,9 @@ export function featuresByGroup(catalog) {
   return m;
 }
 
-/** "A-01 会員 > A-01-02 会員登録" for a feature's 中項目, or '' */
-export function placementLabel(o, groupId) {
-  const hit = outlineIndex(o).get(groupId);
+/** "A-01 会員 > A-01-02 会員登録" for a feature's 中項目, or ''. `idx` is outlineIndex(o): build it once per command. */
+export function placementLabel(idx, groupId) {
+  const hit = idx.get(groupId);
   if (!hit) return '';
   return hit.kind === 'group' ? `${hit.area.id} ${hit.area.title} > ${hit.node.id} ${hit.node.title}` : `${hit.area.id} ${hit.area.title}`;
 }
@@ -194,7 +203,7 @@ export function placementLabel(o, groupId) {
  * done, the system overview when every 大項目 overview is current. A stamp (hash of what the overview summarized)
  * tells when a child changed afterwards (stale).
  */
-export function areaStamp(p, a, catalog, featureById) {
+export function areaStamp(a, catalog, featureById) {
   const parts = [JSON.stringify({ id: a.id, title: a.title, summary: a.summary, groups: a.groups.filter(active).map((g) => [g.id, g.title, g.summary]) })];
   for (const f of catalog.features.filter((x) => active(x) && groupArea(a, x.outline))) {
     const r = featureById.get(f.id);
@@ -213,36 +222,34 @@ export function rootStamp(p, o) {
 }
 
 const groupArea = (a, groupId) => a.groups.some((g) => g.id === groupId && active(g));
+const stampOf = (file) => (exists(file) ? (parseFrontmatter(readText(file)).data.stamp ?? null) : null);
 
 /**
  * State of every overview: waiting (children not final) | ready (to write) | stale (a child changed since the stamp)
- * | current. `features` is allFeatures(p) (status + spec path).
+ * | current. `features` is allFeatures(p) (status + spec path). Stamps are hashed only where a written, stamped overview
+ * must be compared — `status` / `next` call this on every run, and while features are being built nothing is hashed.
  */
-export function overviewStates(p, o, features) {
-  const catalog = loadCatalog(p);
-  const byId = new Map(features.map((f) => [f.id, { ...f, spec: path.join(f.dir, 'spec.md') }]));
+export function overviewStates(p, o, features, catalog = loadCatalog(p)) {
+  const byId = new Map(features.map((f) => [f.id, f]));
   const areas = [];
   for (const a of o.areas.filter(active)) {
     const ids = catalog.features.filter((f) => active(f) && groupArea(a, f.outline)).map((f) => f.id);
     const open = ids.filter((id) => byId.get(id)?.status !== 'done');
     const file = areaOverviewFile(p, a);
-    const stamp = areaStamp(p, a, catalog, byId);
-    const written = exists(file) ? parseFrontmatter(readText(file)).data : null;
-    let state;
-    if (open.length) state = 'waiting';
-    else if (!written) state = 'ready';
-    else if (!written.stamp) state = 'ready'; // written but not reviewed / stamped yet
-    else state = written.stamp === stamp ? 'current' : 'stale';
-    areas.push({ id: a.id, title: a.title, features: ids.length, open, file: p.rel(file), dir: p.rel(areaDir(p, a)), state, stamp });
+    let state = 'waiting';
+    if (!open.length) {
+      const stamp = stampOf(file); // no stamp: not written, or written but not reviewed / stamped yet
+      state = !stamp ? 'ready' : stamp === areaStamp(a, catalog, byId) ? 'current' : 'stale';
+    }
+    areas.push({ id: a.id, title: a.title, features: ids.length, open, file: p.rel(file), dir: p.rel(areaDir(p, a)), state });
   }
   const rootFile = rootOverviewFile(p);
-  const rootData = exists(rootFile) ? parseFrontmatter(readText(rootFile)).data : null;
-  const rs = rootStamp(p, o);
-  let root;
-  if (areas.some((x) => x.state !== 'current')) root = 'waiting';
-  else if (!rootData?.stamp) root = 'ready';
-  else root = rootData.stamp === rs ? 'current' : 'stale';
-  return { areas, root: { id: 'root', state: root, file: p.rel(rootFile), stamp: rs } };
+  let root = 'waiting';
+  if (areas.every((x) => x.state === 'current')) {
+    const stamp = stampOf(rootFile);
+    root = !stamp ? 'ready' : stamp === rootStamp(p, o) ? 'current' : 'stale';
+  }
+  return { areas, root: { id: 'root', state: root, file: p.rel(rootFile) } };
 }
 
 /** Overview targets to write now: areas first (ready / stale), then the root. */
@@ -250,8 +257,4 @@ export function pendingOverviews(states) {
   const areas = states.areas.filter((x) => x.state === 'ready' || x.state === 'stale');
   if (areas.length) return areas;
   return ['ready', 'stale'].includes(states.root.state) ? [states.root] : [];
-}
-
-export function readOverviewBody(file) {
-  return exists(file) ? parseFrontmatter(readText(file)).body : null;
 }

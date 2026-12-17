@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { satisfiesMin, siteNodeRequirement } from '../lib/env.js';
-import { ASSETS, featureDirs, loadCatalog, loadDeferred, loadProject, loadRegistry, resolveTemplate, SgError } from '../lib/project.js';
+import { ASSETS, loadCatalog, loadDeferred, loadProject, loadRegistry, resolveTemplate, SgError } from '../lib/project.js';
 import { exists, listFiles, readJson, readText, writeJson, writeText, writeBinary } from '../lib/fsutil.js';
 import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures } from '../lib/features.js';
 import { loadPages, pageDir, shotsOf } from '../lib/pages.js';
-import { active, areaDiagram, areaOverviewFile, areaSlug, featuresByGroup, loadOutline, placementLabel, systemDiagram } from '../lib/outline.js';
+import { active, areaDiagram, areaOverviewFile, areaSlug, featuresByGroup, loadOutline, outlineIndex, systemDiagram } from '../lib/outline.js';
 import { exportDesigns, moduleDiagram } from '../lib/designdata.js';
 
 export async function run(_cmd, { positionals, flags }) {
@@ -87,7 +87,9 @@ function sync(p, flags) {
       const kind = section.generate === 'modules' ? 'module' : 'feature';
       const base = kind === 'module' ? 'design' : 'features';
       const outline = kind === 'feature' && section.group_by === 'outline' ? loadOutline(p) : null;
-      const { pages, groups } = featurePages(p, includeDrafts, outline ? null : section.group_by === 'outline' ? 'category' : section.group_by, kind, pageLinks, siteBase, outline);
+      // group_by: outline without an outline.yaml falls back to the categories
+      const groupBy = section.group_by === 'outline' ? 'category' : section.group_by;
+      const { pages, groups } = featurePages(p, includeDrafts, groupBy, kind, pageLinks, siteBase, outline);
       let intro = '';
       if (kind === 'module') intro = designIntro(p, siteBase);
       if (outline) intro = `${systemDiagram(outline, outline.title ?? p.config.project.name, featuresByGroup(loadCatalog(p)))}\n\n`;
@@ -148,15 +150,18 @@ function sync(p, flags) {
 
 function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = new Map(), siteBase = '/', outline = null) {
   const feats = allFeatures(p, kind).filter((f) => f.hasSpec && (f.status === 'done' || includeDrafts));
+  const idx = outlineIndex(outline);
   const pages = feats.map((f) => {
-    const { body } = parseFrontmatter(readText(featureDirs(p, kind).find((x) => x.id === f.id).spec));
+    const { body } = parseFrontmatter(readText(f.spec));
     const slug = `${kind === 'module' ? 'design' : 'features'}/${f.name.toLowerCase()}`;
     const draft = f.status !== 'done';
     const what = kind === 'module' ? '詳細設計書' : '機能仕様';
     const banner = draft ? `:::caution[ドラフト（${f.status}）]\nこの${what}はレビュー完了前の下書きです。\n:::\n\n` : '';
     // where the feature sits in the outline, linked to its 大項目 page
-    const area = outline && f.area ? outline.areas.find((a) => a.id === f.area) : null;
-    const crumb = area ? `> 位置づけ: [${area.id} ${area.title}](${siteBase}features/${areaSlug(area).toLowerCase()}/) > ${placementLabel(outline, f.outline).split(' > ')[1] ?? ''}\n\n` : '';
+    const hit = f.outline ? idx.get(f.outline) : null;
+    const crumb = hit?.kind === 'group'
+      ? `> 位置づけ: [${hit.area.id} ${hit.area.title}](${siteBase}features/${areaSlug(hit.area).toLowerCase()}/) > ${hit.node.id} ${hit.node.title}\n\n`
+      : '';
     return {
       id: f.id,
       slug,
@@ -193,6 +198,7 @@ function outlineSidebar(p, outline, pages, includeDrafts, siteBase, emit) {
   const byGroup = new Map();
   for (const pg of pages) if (pg.outline) (byGroup.get(pg.outline) ?? byGroup.set(pg.outline, []).get(pg.outline)).push(pg);
   const catalogByGroup = featuresByGroup(loadCatalog(p));
+  const pageById = new Map(pages.map((pg) => [pg.id, pg]));
   const out = [];
   for (const a of outline.areas.filter(active)) {
     const slug = `features/${areaSlug(a).toLowerCase()}`;
@@ -204,7 +210,7 @@ function outlineSidebar(p, outline, pages, includeDrafts, siteBase, emit) {
     } else {
       const groups = a.groups.filter(active).map((g) => {
         const list = (catalogByGroup.get(g.id) ?? []).map((f) => {
-          const pg = pages.find((x) => x.id === f.id);
+          const pg = pageById.get(f.id);
           return `- ${pg ? `[${f.id} ${f.title}](${siteBase}${pg.slug}/)` : `${f.id} ${f.title}（作成中）`}`;
         });
         return `### ${g.id} ${g.title}\n\n${g.summary ?? ''}\n\n${list.join('\n') || '- （機能なし）'}`;

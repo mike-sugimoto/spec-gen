@@ -1131,6 +1131,14 @@ test('outline health: after the catalog approval, structure DWs and unapproved c
   assert.match(n.reason, /検査エラー 2 件/);
   fs.writeFileSync(cat, fs.readFileSync(cat, 'utf8').replace('outline: A-09-01', 'outline: A-01-02'));
 
+  // an outline.yaml that does not parse is a check error too, not a crash of status / next
+  const good = fs.readFileSync(outline, 'utf8');
+  fs.writeFileSync(outline, 'areas: [\n  - bad: : :\n');
+  n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.command, n.args], ['/sg-plan', 'outline review']);
+  assert.match(JSON.parse(sg(root, 'status', '--json')).outline_health.error, /^outline\.yaml: /);
+  fs.writeFileSync(outline, good);
+
   // nothing left to build: the review comes before the overviews and the open decisions
   for (const id of ['F-002', 'F-003']) sg(root, 'feature', 'status', id, 'needs-info', '--force');
   n = JSON.parse(sg(root, 'next', '--json'));

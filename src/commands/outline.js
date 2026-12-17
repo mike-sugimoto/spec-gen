@@ -5,8 +5,9 @@ import { exists, readText, writeJson, writeText, writeYaml, nowIso } from '../li
 import { parseFrontmatter, updateFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures } from '../lib/features.js';
 import {
-  active, approvedFile, areaDiagram, areaDir, areaOverviewFile, diffCount, diffOutline, featuresByGroup, loadOutline,
-  outlineFile, outlineIndex, overviewStates, pendingOverviews, rootOverviewFile, systemDiagram, validateOutline, validatePlacement,
+  active, approvedFile, areaDiagram, areaDir, areaOverviewFile, areaStamp, diffCount, diffOutline, featuresByGroup, loadOutline,
+  outlineFile, outlineIndex, overviewStates, pendingOverviews, rootOverviewFile, rootStamp, systemDiagram, validateOutline,
+  validatePlacement,
 } from '../lib/outline.js';
 import { checkDiagrams, checkRefs, meaningfulLines, parseSections } from './check.js';
 
@@ -46,17 +47,15 @@ const cfg = (p) => p.config.outline ?? {};
  * Structure of outline.yaml, and — once the catalog has features — their placement in the 中項目.
  * `placement: false` checks the structure only (a skeleton approved while the catalog is about to be updated).
  */
-export function outlineCheck(p, o, { placement: withPlacement = true } = {}) {
+export function outlineCheck(p, o, { placement: withPlacement = true, catalog = loadCatalog(p) } = {}) {
   const s = validateOutline(o, cfg(p));
-  const catalog = loadCatalog(p);
   let placement = null;
   if (withPlacement && catalog.features.length) {
     placement = validatePlacement(o, catalog, cfg(p));
     s.errors.push(...placement.errors);
     s.warnings.push(...placement.warnings);
   }
-  const idx = outlineIndex(o);
-  for (const [id, x] of idx) if (x.kind === 'group' && !id.startsWith(`${x.area.id}-`)) s.warnings.push(`${id}: placed under ${x.area.id} (moved; IDs are never renumbered)`);
+  for (const [id, x] of outlineIndex(o)) if (x.kind === 'group' && !id.startsWith(`${x.area.id}-`)) s.warnings.push(`${id}: placed under ${x.area.id} (moved; IDs are never renumbered)`);
   return { ok: !s.errors.length, catalog: !!placement, errors: s.errors, warnings: s.warnings };
 }
 
@@ -190,7 +189,7 @@ const packetFile = (t) => path.join(t.dir, t.id === 'root' ? 'overview-packet.md
 
 /** The sections of a spec the overview writer needs (its 概要 and 処理の流れ), without the rest. */
 function specExcerpt(specPath, ids = ['overview', 'flow']) {
-  if (!exists(specPath)) return '（仕様書なし）';
+  if (!specPath || !exists(specPath)) return '（仕様書なし）';
   const secs = parseSections(parseFrontmatter(readText(specPath)).body);
   return secs.filter((s) => ids.includes(s.id)).map((s) => s.body.trim()).join('\n\n') || '（概要・処理の流れの章なし）';
 }
@@ -201,6 +200,7 @@ function packetCmd(p, o, id) {
   const catalog = loadCatalog(p);
   const byGroup = featuresByGroup(catalog);
   const feats = new Map(allFeatures(p).map((f) => [f.id, f]));
+  const specOf = (id) => feats.get(id)?.spec ?? '';
   const dws = loadDeferred(p).items.filter((d) => d.status !== 'resolved');
   const L = [];
   if (t.id === 'root') {
@@ -226,8 +226,7 @@ function packetCmd(p, o, id) {
       L.push('');
       for (const f of list) {
         ids.push(f.id);
-        const r = feats.get(f.id);
-        L.push(`### ${f.id} ${f.title}（仕様書: \`${r ? p.rel(path.join(r.dir, 'spec.md')) : '—'}\`）`, '', specExcerpt(r ? path.join(r.dir, 'spec.md') : ''), '');
+        L.push(`### ${f.id} ${f.title}（仕様書: \`${specOf(f.id) ? p.rel(specOf(f.id)) : '—'}\`）`, '', specExcerpt(specOf(f.id)), '');
       }
     }
     const cross = catalog.features.filter((f) => active(f) && ids.includes(f.id) && (f.depends_on ?? []).some((d) => !ids.includes(d)));
@@ -308,8 +307,7 @@ function stampCmd(p, o, id, flags) {
     if (v !== 'pass') throw new SgError(`${t.id}: review verdict is "${v}", not pass`);
     if (fs.statSync(rv).mtimeMs < fs.statSync(t.file).mtimeMs) throw new SgError(`${t.id}: the overview changed after its review — review it again`);
   }
-  const st = overviewStates(p, o, allFeatures(p));
-  const stamp = t.id === 'root' ? st.root.stamp : st.areas.find((x) => x.id === t.id).stamp;
+  const stamp = t.id === 'root' ? rootStamp(p, o) : areaStamp(t.area, loadCatalog(p), new Map(allFeatures(p).map((f) => [f.id, f])));
   writeText(t.file, updateFrontmatter(readText(t.file), { stamp, stamped_at: nowIso() }));
   console.log(`${t.id}: stamped ${stamp}`);
   return 0;

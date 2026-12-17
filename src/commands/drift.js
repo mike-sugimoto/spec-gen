@@ -192,7 +192,7 @@ export function analyze(p, { all = false } = {}) {
   // outline nodes (大項目 / 中項目) built on a changed document: the skeleton is reviewed again
   const outlineNodes = [];
   for (const [id, x] of outlineIndex(loadOutline(p))) {
-    const cited = [...String(JSON.stringify(x.node.evidence ?? [])).matchAll(/ev:src:([^\s`'",\])#]+)/g)].map((m) => m[1]);
+    const cited = [...JSON.stringify(x.node.evidence ?? []).matchAll(/ev:src:([^\s`'",\])#]+)/g)].map((m) => m[1]);
     const hit = [...new Set(cited.filter((s) => changedIds.has(s)))];
     if (hit.length) outlineNodes.push({ id, kind: x.kind, title: x.node.title, sources: hit });
   }
