@@ -69,9 +69,15 @@ export const DEFAULT_CONFIG = {
   sources: {
     fetch_max_pages: 30,
   },
+  // the outline (骨子) of the functional spec: 大項目 → 中項目, drafted from the documents and filled from the code
+  outline: {
+    max_groups_per_area: 8, // more 中項目 in one 大項目 → `outline check` suggests a split
+    max_features_per_group: 12, // more features in one 中項目 → `outline check` suggests a split
+  },
   survey: {
     lenses: ['functional-spec', 'user-manual', 'ui', 'external-api', 'code'],
-    coverage_reviewers: ['docs-to-catalog', 'cross-check'], // entry-unit coverage is `coverage --gate catalog`
+    // entry-unit coverage is `coverage --gate catalog`; the outline placement is `outline check`
+    coverage_reviewers: ['docs-to-catalog', 'cross-check', 'structure'],
     merge_max_tokens: 60000, // extracts above this (estimated) are merged in shards by `spec-gen catalog plan`
   },
   drift: {
@@ -144,6 +150,7 @@ export function loadProject(start) {
     features: path.join(ws, 'features'),
     design: path.join(ws, 'design'),
     modules: path.join(ws, 'design', 'modules.yaml'),
+    outline: path.join(ws, 'outline', 'outline.yaml'),
     inventory: path.join(ws, 'sources', 'code', 'inventory.json'),
     scope: path.join(ws, 'sources', 'code', 'scope.yaml'),
     log: path.join(ws, 'sessions', 'log.md'),
@@ -157,7 +164,9 @@ export function loadProject(start) {
 
 export const PHASES = {
   init: ['product', 'documents', 'code', 'site', 'templates'],
-  design: ['inventory', 'outline', 'modules', 'modules_approved'],
+  // the outline (骨子) first: hypotheses from the documents → 大項目・中項目 → human approval (G1c)
+  outline: ['hypothesis', 'skeleton', 'skeleton_approved'],
+  design: ['inventory', 'modules', 'modules_approved'],
   survey: ['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved'],
   build: [],
   publish: [],

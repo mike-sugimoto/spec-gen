@@ -27,6 +27,7 @@ import { DEFAULT_CONFIG } from '../src/lib/project.js';
 import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
 import { hamming, pairImages, similarity, verdict } from '../src/lib/pages.js';
 
+const MERMAID = '```mermaid\nflowchart TB\n    A --> B\n```\n\n';
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'spec-gen.js');
 const sg = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, encoding: 'utf8' });
 const sgRaw = (cwd, ...args) => spawnSync('node', [BIN, ...args], { cwd, encoding: 'utf8' });
@@ -99,7 +100,7 @@ test('end-to-end: install → sources → catalog → spec check → reviews →
   const tpl = fs.readFileSync(path.join(root, '.spec-gen', 'templates', 'feature-spec.md'), 'utf8');
   const sections = parseSections(tpl).filter((s) => s.required);
   const body = sections
-    .map((s) => `<!-- sg:section id="${s.id}" required${s.claims ? ' claims' : ''} -->\n## ${s.id}\n\n- 【確定】 shipped orders cannot be cancelled \`ev:code:cancel.py#L2-L3\`\n`)
+    .map((s) => `<!-- sg:section id="${s.id}" required${s.claims ? ' claims' : ''} -->\n## ${s.id}\n\n${s.diagram ? MERMAID : ''}- 【確定】 shipped orders cannot be cancelled \`ev:code:cancel.py#L2-L3\`\n`)
     .join('\n');
   const spec = path.join(root, 'sg-workspace', 'features', 'F-001-cancel', 'spec.md');
   fs.writeFileSync(spec, `---\nfeature: F-001\n---\n\n${body}`);
@@ -145,7 +146,7 @@ test('catalog basis is validated; inventory cannot be skipped while code is regi
   const r = sgRaw(root, 'state', 'set', 'design.inventory', 'skipped');
   assert.equal(r.status, 1);
   assert.match(r.stderr + r.stdout, /cannot be skipped/);
-  sg(root, 'state', 'set', 'design.outline', 'skipped');
+  sg(root, 'state', 'set', 'design.modules', 'skipped');
   sg(root, 'state', 'set', 'design.inventory', 'skipped', '--force');
 });
 
@@ -635,7 +636,7 @@ test('design phase: inventory → modules gate → packets → module check → 
   const sections = parseSections(tpl).filter((x) => x.required);
   const doc = (extra) =>
     `---\nmodule: M-001\n---\n\n${sections
-      .map((x) => `<!-- sg:section id="${x.id}" required${x.claims ? ' claims' : ''} -->\n## ${x.id}\n\n- 【確定】 order routing \`ev:code:orders/routes.js#L1\`\n`)
+      .map((x) => `<!-- sg:section id="${x.id}" required${x.claims ? ' claims' : ''} -->\n## ${x.id}\n\n${x.diagram ? MERMAID : ''}- 【確定】 order routing \`ev:code:orders/routes.js#L1\`\n`)
       .join('\n')}${extra}`;
   const design = path.join(dir, 'design.md');
   fs.writeFileSync(design, doc(''));
@@ -669,8 +670,8 @@ test('design phase: inventory → modules gate → packets → module check → 
   assert.equal(sgRaw(root, 'coverage', '--gate', 'catalog').status, 0, sgRaw(root, 'coverage', '--gate', 'catalog').stdout);
 
   // status routes to /sg-plan (design stage) while module designs remain
-  for (const st of ['inventory', 'outline', 'modules', 'modules_approved']) sg(root, 'state', 'set', `design.${st}`, 'done');
-  for (const ph of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates']) sg(root, 'state', 'set', ph, 'skipped');
+  for (const st of ['inventory', 'modules', 'modules_approved']) sg(root, 'state', 'set', `design.${st}`, 'done');
+  for (const ph of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates', 'outline.hypothesis', 'outline.skeleton', 'outline.skeleton_approved']) sg(root, 'state', 'set', ph, 'skipped');
   {
     const n = JSON.parse(sg(root, 'next', '--json'));
     assert.equal(n.command, '/sg-plan', 'M-002 is still drafting');
@@ -691,7 +692,8 @@ test('next routes human-pending work to the /sg-run judgement mode', () => {
   const s = {
     steps: {
       init: done(['product', 'documents', 'code', 'site', 'templates']),
-      design: done(['inventory', 'outline', 'modules', 'modules_approved']),
+      outline: done(['hypothesis', 'skeleton', 'skeleton_approved']),
+      design: done(['inventory', 'modules', 'modules_approved']),
       survey: done(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']),
     },
     modules: {},
@@ -711,25 +713,30 @@ test('next picks drift / design / survey for /sg-plan, and plan → approve → 
   const st = (keys, v = 'done') => Object.fromEntries(keys.map((k) => [k, v]));
   const init = st(['product', 'documents', 'code', 'site', 'templates']);
   const base = { modules: {}, scaffolded: 1, stuck: [], deferredOpen: 0, features: {} };
-  const at = (steps, extra = {}) => recommend({ ...base, steps: { init, ...steps }, ...extra });
+  const outline = st(['hypothesis', 'skeleton', 'skeleton_approved']);
+  const at = (steps, extra = {}) => recommend({ ...base, steps: { init, outline, ...steps }, ...extra });
 
-  let n = at({ design: { inventory: 'pending' } });
+  // the skeleton of the spec comes first: hypothesis from the documents → 大項目・中項目 → approval
+  let n = recommend({ ...base, steps: { init, outline: { hypothesis: 'pending' } } });
+  assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'outline', 'hypothesis']);
+  n = recommend({ ...base, steps: { init, outline: { hypothesis: 'skipped', skeleton: 'done', skeleton_approved: 'pending' } } });
+  assert.deepEqual([n.stage, n.step], ['outline', 'skeleton_approved'], 'the human approves the skeleton before any code is read');
+
+  n = at({ design: { inventory: 'pending' } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'inventory']);
   assert.equal(n.resume, false, 'a new step waits for the human');
   n = at({ design: { inventory: 'in-progress' } });
   assert.equal(n.resume, true, 'a step started in an earlier session continues without asking');
-  n = at({ design: { inventory: 'done', outline: 'pending' } });
-  assert.deepEqual([n.stage, n.step], ['design', 'outline'], 'document hypothesis comes before the module partition');
-  n = at({ design: { inventory: 'done', outline: 'skipped', modules: 'pending' } });
+  n = at({ design: { inventory: 'done', modules: 'pending' } });
   assert.deepEqual([n.stage, n.step], ['design', 'modules']);
-  n = at({ design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0 } });
+  n = at({ design: st(['inventory', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0 } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'design', 'run'], 'module designs still to write');
   assert.equal(n.resume, false, 'the first wave waits for the human');
-  n = at({ design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0, done: 2 } });
+  n = at({ design: st(['inventory', 'modules', 'modules_approved']), survey: { extract: 'pending' } }, { modules: { approved: 1, drafting: 0, reviewing: 0, revising: 0, done: 2 } });
   assert.equal(n.resume, true, 'later waves continue');
-  n = at({ design: st(['inventory', 'outline', 'modules', 'modules_approved'], 'skipped'), survey: { extract: 'done', merge: 'pending' } });
+  n = at({ design: st(['inventory', 'modules', 'modules_approved'], 'skipped'), survey: { extract: 'done', merge: 'pending' } });
   assert.deepEqual([n.command, n.stage, n.step], ['/sg-plan', 'survey', 'merge'], 'design skipped → survey');
-  const closed = { design: st(['inventory', 'outline', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']) };
+  const closed = { design: st(['inventory', 'modules', 'modules_approved']), survey: st(['extract', 'merge', 'coverage_review', 'catalog_approved', 'pages', 'pages_approved']) };
   n = at(closed, { features: { identified: 2 } });
   assert.deepEqual([n.command, n.args, n.stage], ['/sg-run', undefined, 'build'], 'a feature without a plan starts with planning inside /sg-run');
   n = at(closed, { features: { planned: 1, identified: 2 } });
@@ -764,7 +771,7 @@ function driftProject() {
   sg(root, 'feature', 'status', 'F-001', 'done', '--force');
   sg(root, 'feature', 'status', 'F-002', 'approved', '--force');
   for (const st of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates']) sg(root, 'state', 'set', st, 'skipped');
-  for (const st of ['design.inventory', 'design.outline', 'design.modules', 'design.modules_approved', 'survey.extract', 'survey.merge', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']) sg(root, 'state', 'set', st, 'done');
+  for (const st of ['outline.hypothesis', 'outline.skeleton', 'outline.skeleton_approved', 'design.inventory', 'design.modules', 'design.modules_approved', 'survey.extract', 'survey.merge', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']) sg(root, 'state', 'set', st, 'done');
 
   return { root, app, ws, snap, fdir };
 }
@@ -1020,6 +1027,130 @@ test('document drift: a changed document is re-read; features citing it reopen; 
   assert.equal(JSON.parse(sg(root, 'drift', '--json')).documents.untracked.length, 0);
 });
 
+/** driftProject with an outline (A-01 orders / A-02 users) whose nodes cite two documents, all approved. */
+function outlineDriftProject() {
+  const pr = driftProject();
+  const { root, ws } = pr;
+  writeTree(path.join(ws, 'inbox', 'design-docs'), { 'orders.md': '# Orders\ncancel within 24h\n', 'users.md': '# Users\n' });
+  const add = (title, file) => sg(root, 'source', 'add', '--type', 'design-doc', '--title', title, '--location', `sg-workspace/inbox/design-docs/${file}`).trim().split('\n').at(-1);
+  const orders = add('Orders spec', 'orders.md');
+  const users = add('Users spec', 'users.md');
+  for (const id of [orders, users]) {
+    sg(root, 'source', 'set', id, '--status', 'digested');
+    sg(root, 'source', 'set', id, '--status', 'confirmed');
+  }
+  fs.writeFileSync(path.join(ws, 'outline', 'outline.yaml'), [
+    'areas:',
+    '  - id: A-01',
+    '    title: 注文',
+    '    summary: 注文',
+    `    evidence: [ev:src:${orders}#orders]`,
+    '    groups:',
+    `      - { id: A-01-01, title: 注文受付, summary: 注文する, evidence: [ev:src:${orders}#cancel] }`,
+    '      - { id: A-01-02, title: スキーマ, summary: データ }',
+    '  - id: A-02',
+    '    title: 会員',
+    '    summary: 会員',
+    `    evidence: [ev:src:${users}]`,
+    '    groups:',
+    '      - { id: A-02-01, title: 会員一覧, summary: 一覧 }',
+  ].join('\n'));
+  const cat = path.join(ws, 'survey', 'features.yaml');
+  fs.writeFileSync(cat, 'features:\n  - { id: F-001, title: Orders, outline: A-01-01 }\n  - { id: F-002, title: Users, outline: A-02-01 }\n  - { id: F-003, title: Schema, outline: A-01-02 }\n');
+  sg(root, 'outline', 'approve');
+  return { ...pr, orders, users, cat, outline: path.join(ws, 'outline', 'outline.yaml') };
+}
+
+test('outline drift: a changed document the skeleton cites reopens the skeleton review before the catalog', () => {
+  const { root, ws, orders, users, outline } = outlineDriftProject();
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).stage, 'build');
+  assert.equal(JSON.parse(sg(root, 'status', '--json')).outline_health.review, false);
+
+  fs.writeFileSync(path.join(ws, 'inbox', 'design-docs', 'orders.md'), '# Orders\ncancel within 48h\nreturns\n');
+  const d = JSON.parse(sg(root, 'drift', '--json'));
+  assert.deepEqual(d.outline.map((x) => `${x.id}:${x.sources.join('+')}`), [`A-01:${orders}`, `A-01-01:${orders}`], 'only the nodes citing the changed document');
+  assert.match(sg(root, 'drift'), /outline\s+2 node\(s\) cite a changed document/);
+
+  // --only: the outline can be left out (the baseline moves past it), or picked alone
+  const out = JSON.parse(sg(root, 'drift', 'apply', '--json'));
+  assert.deepEqual(out.reopened_steps, ['init.documents', 'outline.hypothesis', 'outline.skeleton_approved', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']);
+  assert.equal(out.followup.inline, false, 'the skeleton needs its own review session');
+  assert.equal(out.followup.outline, true);
+  assert.match(out.followup.reason, /outline/);
+  const note = fs.readFileSync(path.join(ws, 'outline', 'drift.md'), 'utf8');
+  assert.match(note, new RegExp(`\\| A-01-01 \\| 中項目 \\| 注文受付 \\| ${orders} \\|`));
+  assert.ok(!note.includes(users));
+
+  // documents are re-read first, then the outline stage (hypothesis), before the catalog
+  sg(root, 'source', 'set', orders, '--status', 'digested');
+  sg(root, 'state', 'set', 'init.documents', 'done');
+  let n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.stage, n.step], ['outline', 'hypothesis']);
+  sg(root, 'state', 'set', 'outline.hypothesis', 'done');
+  assert.match(sg(root, 'status', '--plan'), /\| 骨子 \| 骨子の承認 \| ◀ 骨子の承認 \|/);
+
+  // the reviewed skeleton gains a 中項目 the catalog has not filled yet: approvable as a skeleton, not as a catalog
+  fs.writeFileSync(outline, fs.readFileSync(outline, 'utf8').replace('      - { id: A-01-02,', '      - { id: A-01-03, title: 返品, summary: 返品する, origin: docs }\n      - { id: A-01-02,'));
+  assert.match(sgRaw(root, 'outline', 'approve').stderr, /A-01-03 返品: no feature/);
+  assert.equal(sgRaw(root, 'outline', 'approve', '--skeleton').status, 0);
+  sg(root, 'state', 'set', 'outline.skeleton_approved', 'done');
+  assert.ok(!fs.existsSync(path.join(ws, 'outline', 'drift.md')), 'the note goes once the skeleton is approved again');
+  n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.stage, n.step], ['survey', 'coverage_review']);
+});
+
+test('outline drift: --only picks or leaves the skeleton review', () => {
+  const { root, ws, orders, users } = outlineDriftProject();
+  assert.match(sgRaw(root, 'drift', 'apply', '--only', 'outline').stderr, /--only outline: nothing to reopen/);
+  fs.writeFileSync(path.join(ws, 'inbox', 'design-docs', 'users.md'), '# Users\nadmins too\n');
+  const out = JSON.parse(sg(root, 'drift', 'apply', '--only', `${users},catalog`, '--json'));
+  assert.ok(!out.reopened_steps.some((x) => x.startsWith('outline.')));
+  assert.ok(out.skipped.includes('outline'));
+  assert.ok(!fs.existsSync(path.join(ws, 'outline', 'drift.md')));
+  assert.ok(orders);
+});
+
+test('outline health: after the catalog approval, structure DWs and unapproved changes call for a review beside /sg-run; placement errors stop it', () => {
+  const { root, cat, outline } = outlineDriftProject();
+  // a structure finding from a spec writer: /sg-run keeps building, the review is offered beside it
+  sg(root, 'defer', 'add', '--type', 'structure', '--title', 'F-003 belongs to its own 大項目', '--feature', 'F-003', '--by', 'sg-spec-writer');
+  let n = JSON.parse(sg(root, 'next', '--json'));
+  assert.equal(n.command, '/sg-run');
+  assert.deepEqual([n.also.command, n.also.args, n.also.stage, n.also.step], ['/sg-plan', 'outline review', 'outline', 'review']);
+  assert.match(n.also.reason, /structure DW）1 件/);
+  assert.match(sg(root, 'status', '--plan'), /\| 骨子 \| 骨子の見直し（指摘 1） \| ◀ 骨子の見直し（指摘 1） \|/);
+
+  // an edit without approval counts too
+  fs.writeFileSync(outline, fs.readFileSync(outline, 'utf8').replace('title: 会員一覧', 'title: 会員の一覧'));
+  assert.equal(JSON.parse(sg(root, 'status', '--json')).outline_health.changes, 1);
+
+  // a feature outside the skeleton holds up the build
+  fs.writeFileSync(cat, fs.readFileSync(cat, 'utf8').replace('outline: A-01-02', 'outline: A-09-01'));
+  n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.command, n.args], ['/sg-plan', 'outline review']);
+  assert.match(n.reason, /検査エラー 2 件/);
+  fs.writeFileSync(cat, fs.readFileSync(cat, 'utf8').replace('outline: A-09-01', 'outline: A-01-02'));
+
+  // an outline.yaml that does not parse is a check error too, not a crash of status / next
+  const good = fs.readFileSync(outline, 'utf8');
+  fs.writeFileSync(outline, 'areas: [\n  - bad: : :\n');
+  n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.command, n.args], ['/sg-plan', 'outline review']);
+  assert.match(JSON.parse(sg(root, 'status', '--json')).outline_health.error, /^outline\.yaml: /);
+  fs.writeFileSync(outline, good);
+
+  // nothing left to build: the review comes before the overviews and the open decisions
+  for (const id of ['F-002', 'F-003']) sg(root, 'feature', 'status', id, 'needs-info', '--force');
+  n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.command, n.args], ['/sg-plan', 'outline review']);
+
+  // decided and approved: healthy again
+  sg(root, 'defer', 'resolve', 'DW-001', '--resolution', 'kept in A-01');
+  sg(root, 'outline', 'approve');
+  assert.equal(JSON.parse(sg(root, 'status', '--json')).outline_health.review, false);
+  assert.notEqual(JSON.parse(sg(root, 'next', '--json')).args, 'outline review');
+});
+
 test('loop: headless runs while there is something to build, then stops for human work', () => {
   const { root, fdir } = driftProject();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-fake-claude-'));
@@ -1224,9 +1355,10 @@ test('bash guard: prompt-prone shell is sent back inside sg-* subagents only; in
 
 test('planTable lists remaining planning work and marks where /sg-plan starts', () => {
   const done = { product: 'done', documents: 'done', code: 'done', site: 'done', templates: 'done' };
-  const design = { inventory: 'done', outline: 'skipped', modules: 'done', modules_approved: 'pending' };
+  const design = { inventory: 'done', modules: 'done', modules_approved: 'pending' };
+  const outline = { hypothesis: 'done', skeleton: 'done', skeleton_approved: 'done' };
   const features = Object.fromEntries(FEATURE_STATUSES.map((k) => [k, 0]));
-  const base = { steps: { init: done, design, survey: {} }, features, modules: { total: 0, ...features }, scaffolded: 0, stuck: [], deferredOpen: 0, drift: null };
+  const base = { steps: { init: done, outline, design, survey: {} }, features, modules: { total: 0, ...features }, scaffolded: 0, stuck: [], deferredOpen: 0, drift: null };
 
   const rows = planTable(base).split('\n');
   assert.equal(rows.length, 4);
@@ -1236,7 +1368,7 @@ test('planTable lists remaining planning work and marks where /sg-plan starts', 
   // per-feature plans belong to /sg-run: nothing left for /sg-plan once the catalog is approved
   const all = (phase) => Object.fromEntries(Object.keys(phase).map((k) => [k, 'done']));
   const survey = all({ extract: 1, merge: 1, coverage_review: 1, catalog_approved: 1, pages: 1, pages_approved: 1 });
-  const planned = { ...base, steps: { init: done, design: all(design), survey }, scaffolded: 3, features: { ...features, identified: 1, planned: 2 } };
+  const planned = { ...base, steps: { init: done, outline, design: all(design), survey }, scaffolded: 3, features: { ...features, identified: 1, planned: 2 } };
   assert.equal(planTable(planned), '/sg-plan の残り作業はありません。');
 
   // pages left beside the build: /sg-plan starts there, marked with ◀
@@ -1248,7 +1380,8 @@ test('pages never block /sg-run or the loop: next shows them as also, and as the
   const st = (keys, v = 'done') => Object.fromEntries(keys.map((k) => [k, v]));
   const steps = {
     init: st(['product', 'documents', 'code', 'site', 'templates']),
-    design: st(['inventory', 'outline', 'modules', 'modules_approved']),
+    outline: st(['hypothesis', 'skeleton', 'skeleton_approved']),
+    design: st(['inventory', 'modules', 'modules_approved']),
     survey: { ...st(['extract', 'merge', 'coverage_review', 'catalog_approved']), pages: 'pending', pages_approved: 'pending' },
   };
   const base = { steps, modules: {}, scaffolded: 2, stuck: [], deferredOpen: 1, features: { identified: 2 } };
@@ -1274,7 +1407,7 @@ test('pages never block /sg-run or the loop: next shows them as also, and as the
   // approving the catalog advances the phase to build even though pages are open
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-side-'));
   sg(root, 'install', '--yes', '--name', 'T');
-  for (const [ph, keys] of Object.entries({ init: Object.keys(steps.init), design: Object.keys(steps.design), survey: ['extract', 'merge', 'coverage_review', 'catalog_approved'] })) {
+  for (const [ph, keys] of Object.entries({ init: Object.keys(steps.init), outline: Object.keys(steps.outline), design: Object.keys(steps.design), survey: ['extract', 'merge', 'coverage_review', 'catalog_approved'] })) {
     for (const k of keys) sg(root, 'state', 'set', `${ph}.${k}`, ph === 'design' ? 'skipped' : 'done', ...(ph === 'design' ? ['--force'] : []));
   }
   assert.equal(JSON.parse(sg(root, 'state', 'get')).phase, 'build');
@@ -1456,4 +1589,172 @@ test('self-check: docs may only name shipped skills and existing CLI commands', 
     'README.md: unknown skill /sg-nope',
     'docs/a.md: unknown CLI command spec-gen frobnicate',
   ]);
+});
+
+// ---------------------------------------------------------------- outline (骨子) → fill → roll-up
+
+test('check: diagram sections need a Mermaid diagram (required always, optional unless 該当なし)', async () => {
+  const { checkDiagrams } = await import('../src/commands/check.js');
+  const tpl = parseSections('<!-- sg:section id="flow" required diagram -->\n## f\n<!-- sg:section id="states" diagram claims -->\n## s\n');
+  assert.equal(tpl[0].diagram, true);
+  const run = (doc) => {
+    const errors = [];
+    checkDiagrams(tpl, parseSections(doc), { errors, stats: {} });
+    return errors;
+  };
+  const flow = (body) => `<!-- sg:section id="flow" required diagram -->\n## f\n${body}\n`;
+  const states = (body) => `<!-- sg:section id="states" diagram claims -->\n## s\n${body}\n`;
+  assert.match(run(flow('利用者が申請する') + states('- 該当なし（状態を持たない）'))[0], /"flow" needs a Mermaid diagram/);
+  assert.deepEqual(run(flow(MERMAID) + states('- 該当なし（状態を持たない）')), []);
+  assert.match(run(flow(MERMAID) + states('- 【確定】 申請 → 承認 `ev:code:a#L1`'))[0], /"states" needs a Mermaid diagram/);
+});
+
+test('outline: skeleton → placement gate → diff since approval → summary by 中項目 → plan header', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-outline-'));
+  sg(root, 'install', '--yes', '--name', 'T');
+  const ws = path.join(root, 'sg-workspace');
+  const outline = path.join(ws, 'outline', 'outline.yaml');
+  fs.writeFileSync(outline, [
+    'areas:',
+    '  - id: A-01',
+    '    title: 会員',
+    '    summary: 会員の登録と認証',
+    '    groups:',
+    '      - { id: A-01-01, title: 会員登録, summary: 登録と退会 }',
+    '      - { id: A-01-02, title: ログイン, summary: ログインとログアウト }',
+    '  - id: A-02',
+    '    title: 注文',
+    '    summary: 注文の受付から取消まで',
+    '    groups:',
+    '      - { id: A-02-01, title: 注文受付, summary: 注文する }',
+  ].join('\n'));
+  assert.equal(sgRaw(root, 'outline', 'check').status, 0, sgRaw(root, 'outline', 'check').stdout);
+  sg(root, 'outline', 'approve');
+
+  // the catalog fills the skeleton: unplaced features and empty 中項目 fail the gate
+  const cat = path.join(ws, 'survey', 'features.yaml');
+  fs.writeFileSync(cat, 'features:\n  - { id: F-001, title: 登録, outline: A-01-01 }\n  - { id: F-002, title: 注文, outline: A-02-01 }\n  - { id: F-003, title: 管理画面 }\n');
+  let r = JSON.parse(sgRaw(root, 'outline', 'check', '--json').stdout);
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => /F-003 .*no 中項目/.test(e)));
+  assert.ok(r.errors.some((e) => /A-01-02 ログイン: no feature/.test(e)));
+  assert.equal(sgRaw(root, 'outline', 'approve').status, 1, 'an inconsistent outline cannot be approved');
+
+  // the code reshapes the skeleton: a new 中項目 from code, the undocumented-in-code one dropped with a reason
+  fs.writeFileSync(outline, fs.readFileSync(outline, 'utf8')
+    .replace('{ id: A-01-02, title: ログイン, summary: ログインとログアウト }', '{ id: A-01-02, title: ログイン, summary: ログインとログアウト, out_of_scope: true, note: SSO に移行済み }')
+    .replace('      - { id: A-02-01, title: 注文受付, summary: 注文する }', '      - { id: A-02-01, title: 注文受付, summary: 注文する }\n      - { id: A-02-02, title: 管理, summary: 管理者の操作, origin: code }'));
+  fs.writeFileSync(cat, fs.readFileSync(cat, 'utf8').replace('title: 管理画面 }', 'title: 管理画面, outline: A-02-02 }'));
+  r = JSON.parse(sgRaw(root, 'outline', 'check', '--json').stdout);
+  assert.equal(r.ok, true, r.errors.join('\n'));
+  const d = JSON.parse(sg(root, 'outline', 'diff', '--json'));
+  assert.deepEqual(d.added.map((x) => x.id), ['A-02-02']);
+  assert.deepEqual(d.removed.map((x) => [x.id, x.note]), [['A-01-02', 'SSO に移行済み']]);
+  const s = sg(root, 'outline', 'summary');
+  assert.match(s, /flowchart TB/);
+  assert.match(s, /追加 A-02-02 管理（由来: code）/);
+  assert.match(sg(root, 'outline', 'diagram', 'A-02'), /F-003/);
+
+  // the catalog summary and the plans speak in the outline's terms
+  const fsum = sg(root, 'feature', 'summary');
+  assert.match(fsum, /\| 大項目 > 中項目 \|/);
+  assert.match(fsum, /A-02 注文 > A-02-02 管理/);
+  sg(root, 'feature', 'scaffold');
+  const plan = fs.readFileSync(path.join(ws, 'features', fs.readdirSync(path.join(ws, 'features')).find((x) => x.startsWith('F-003')), 'plan.md'), 'utf8');
+  assert.match(plan, /位置づけ（骨子の大項目 > 中項目）: A-02 注文 > A-02-02 管理/);
+  assert.deepEqual(JSON.parse(sg(root, 'feature', 'list', '--json')).map((f) => f.category), ['会員', '注文', '注文']);
+  assert.match(validateCatalog({ features: [{ id: 'F-001', title: 'x', outline: 'A-01' }] })[0], /must name a 中項目/);
+});
+
+test('roll-up: a 大項目 overview is due once its features are done; review + stamp; stale when a child changes; then the system', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-rollup-'));
+  sg(root, 'install', '--yes', '--name', 'T');
+  const ws = path.join(root, 'sg-workspace');
+  fs.writeFileSync(path.join(ws, 'outline', 'outline.yaml'), 'areas:\n  - id: A-01\n    title: 注文\n    slug: order\n    summary: 注文\n    groups:\n      - { id: A-01-01, title: 注文受付, summary: 注文する }\n  - id: A-02\n    title: 会員\n    summary: 会員\n    groups:\n      - { id: A-02-01, title: 登録, summary: 登録 }\n');
+  fs.writeFileSync(path.join(ws, 'survey', 'features.yaml'), 'features:\n  - { id: F-001, title: 注文, outline: A-01-01 }\n  - { id: F-002, title: 登録, outline: A-02-01 }\n');
+  sg(root, 'feature', 'scaffold');
+  for (const st of ['init.product', 'init.documents', 'init.code', 'init.site', 'init.templates', 'outline.hypothesis', 'outline.skeleton', 'outline.skeleton_approved', 'design.modules', 'design.modules_approved', 'survey.extract', 'survey.merge', 'survey.coverage_review', 'survey.catalog_approved', 'survey.pages', 'survey.pages_approved']) sg(root, 'state', 'set', st, 'skipped');
+  sg(root, 'state', 'set', 'design.inventory', 'skipped');
+  const fdir = (id) => path.join(ws, 'features', fs.readdirSync(path.join(ws, 'features')).find((x) => x.startsWith(id)));
+  fs.writeFileSync(path.join(fdir('F-001'), 'spec.md'), '---\nfeature: F-001\n---\n<!-- sg:section id="overview" required -->\n## 1\n注文を受け付ける\n');
+  sg(root, 'feature', 'status', 'F-001', 'done', '--force');
+
+  let st = JSON.parse(sg(root, 'outline', 'status', '--json'));
+  assert.deepEqual(st.areas.map((a) => [a.id, a.state]), [['A-01', 'ready'], ['A-02', 'waiting']]);
+  assert.deepEqual(st.pending, ['A-01']);
+  // building comes first; once nothing is buildable the overview is next
+  sg(root, 'feature', 'status', 'F-002', 'planned', '--force');
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).args, undefined);
+  sg(root, 'feature', 'status', 'F-002', 'needs-info', '--force');
+  let n = JSON.parse(sg(root, 'next', '--json'));
+  assert.deepEqual([n.command, n.args, n.mode], ['/sg-run', '--overview', 'overview']);
+
+  // the packet carries the children's summaries; the check wants diagrams and every child by ID
+  sg(root, 'outline', 'packet', 'A-01');
+  const dir = path.join(ws, 'outline', 'A-01-order');
+  assert.match(fs.readFileSync(path.join(dir, 'packet.md'), 'utf8'), /注文を受け付ける/);
+  const ov = path.join(dir, 'overview.md');
+  const sections = parseSections(fs.readFileSync(path.join(root, '.spec-gen', 'templates', 'area-overview.md'), 'utf8')).filter((x) => x.required);
+  const body = (withIds) => `---\narea: A-01\n---\n${sections.map((x) => `<!-- sg:section id="${x.id}" required${x.diagram ? ' diagram' : ''} -->\n## ${x.id}\n\n${x.diagram ? MERMAID : ''}${withIds ? 'A-01-01 注文受付: F-001 注文' : '注文を扱う'}\n`).join('\n')}`;
+  fs.writeFileSync(ov, body(false));
+  const bad = JSON.parse(sgRaw(root, 'outline', 'check', 'A-01', '--json').stdout);
+  assert.ok(bad.errors.some((e) => /F-001 .*not mentioned/.test(e)));
+  fs.writeFileSync(ov, body(true));
+  assert.equal(sgRaw(root, 'outline', 'check', 'A-01').status, 0, sgRaw(root, 'outline', 'check', 'A-01').stdout);
+  assert.equal(sgRaw(root, 'outline', 'stamp', 'A-01').status, 1, 'no review yet');
+  fs.writeFileSync(path.join(dir, 'review.md'), '---\nverdict: pass\n---\n');
+  sg(root, 'outline', 'stamp', 'A-01');
+  st = JSON.parse(sg(root, 'outline', 'status', '--json'));
+  assert.equal(st.areas[0].state, 'current');
+
+  // a child spec changes → the overview is stale again
+  fs.appendFileSync(path.join(fdir('F-001'), 'spec.md'), '取消もできる\n');
+  st = JSON.parse(sg(root, 'outline', 'status', '--json'));
+  assert.equal(st.areas[0].state, 'stale');
+  assert.equal(st.root.state, 'waiting', 'the system overview waits for every 大項目');
+
+  // site: specs under 大項目 → 中項目, the 大項目 page from the overview, the feature page knows its place
+  sg(root, 'site', 'init');
+  sg(root, 'site', 'sync');
+  const docs = path.join(root, 'docs-site', 'src', 'content', 'docs');
+  const site = JSON.parse(fs.readFileSync(path.join(root, 'docs-site', 'sg-site.json'), 'utf8'));
+  const featuresSection = site.sidebar.find((x) => x.label === '機能仕様');
+  assert.deepEqual(featuresSection.items.slice(1).map((x) => x.label), ['A-01 注文', 'A-02 会員']);
+  assert.equal(featuresSection.items[1].items[1].label, 'A-01-01 注文受付');
+  assert.match(fs.readFileSync(path.join(docs, 'features', 'a-01-order.md'), 'utf8'), /F-001 注文/);
+  assert.match(fs.readFileSync(path.join(docs, 'features', 'a-02-a-02.md'), 'utf8'), /概要書はまだありません[\s\S]*flowchart TB/);
+  assert.match(fs.readFileSync(path.join(docs, 'features', path.basename(fdir('F-001')).toLowerCase() + '.md'), 'utf8'), /位置づけ: \[A-01 注文\]/);
+  assert.match(fs.readFileSync(path.join(docs, 'features', 'index.md'), 'utf8'), /flowchart TB/);
+});
+
+test('design export: fixed-column tables become design.json and design/index.json', async () => {
+  const { sectionItems } = await import('../src/lib/designdata.js');
+  const items = sectionItems('| ユニット | 種別 | 入口 | 処理の概要 | 中項目 | 確度・根拠 |\n|---|---|---|---|---|---|\n| U-1234abcd | route | `GET /orders` | 一覧 | A-01-01 | 【確定】 `ev:code:orders.js#L1` |\n', DEFAULT_CONFIG.labels);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].row['入口'], '`GET /orders`');
+  assert.deepEqual([items[0].label, items[0].units, items[0].outline, items[0].refs], ['confirmed', ['U-1234abcd'], ['A-01-01'], ['ev:code:orders.js#L1']]);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-export-'));
+  sg(root, 'install', '--yes', '--name', 'T');
+  const ws = path.join(root, 'sg-workspace');
+  fs.writeFileSync(path.join(ws, 'design', 'modules.yaml'), 'modules:\n  - { id: M-001, title: Orders, slug: orders, paths: ["orders/**"], outline: [A-01-01] }\n  - { id: M-002, title: Users, slug: users, paths: ["users/**"] }\n');
+  sg(root, 'design', 'scaffold');
+  const mdir = path.join(ws, 'design', fs.readdirSync(path.join(ws, 'design')).find((x) => x.startsWith('M-001')));
+  assert.match(fs.readFileSync(path.join(mdir, 'packet.md'), 'utf8'), /関係する中項目（modules.yaml の outline）: A-01-01/);
+  fs.writeFileSync(path.join(mdir, 'design.md'), [
+    '---', 'module: M-001', '---',
+    '<!-- sg:section id="overview" required -->', '## 1', '注文を扱う。', '',
+    '<!-- sg:section id="data" required claims -->', '## 5',
+    '| データ | 種別 | 操作 (C/R/U/D) | 主な項目・制約 | 確度・根拠 |', '|---|---|---|---|---|',
+    '| `orders` | テーブル | CRU | id | 【確定】 `ev:code:db.sql#L1` |', '',
+    '<!-- sg:section id="dependencies" required claims -->', '## 7',
+    '| 依存先 | 種別 | 用途 | 確度・根拠 |', '|---|---|---|---|',
+    '| M-002 | モジュール | 会員の参照 | 【推定】 `ev:code:orders.js#L3` |', '',
+  ].join('\n'));
+  sg(root, 'design', 'export');
+  const idx = JSON.parse(fs.readFileSync(path.join(ws, 'design', 'index.json'), 'utf8'));
+  assert.deepEqual(idx.modules.map((m) => [m.id, m.outline, m.summary]), [['M-001', ['A-01-01'], '注文を扱う。']]);
+  assert.equal(idx.tables.orders[0].module, 'M-001');
+  assert.deepEqual(idx.dependencies.map((e) => [e.from, e.to]), [['M-001', 'M-002']]);
+  assert.ok(fs.existsSync(path.join(mdir, 'design.json')));
 });

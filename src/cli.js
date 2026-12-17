@@ -14,6 +14,7 @@ export const COMMANDS = {
   page: () => import('./commands/page.js'),
   design: () => import('./commands/feature.js'),
   coverage: () => import('./commands/coverage.js'),
+  outline: () => import('./commands/outline.js'),
   catalog: () => import('./commands/catalog.js'),
   drift: () => import('./commands/drift.js'),
   loop: () => import('./commands/loop.js'),
@@ -40,10 +41,12 @@ Setup
 
 Session state (used by /sg-* skills)
   status [--brief] [--json]                Phase / step / feature overview (--brief: without the step table)
-  status --plan                            Remaining design / survey work and where /sg-plan starts (Markdown table)
+  status --plan                            Remaining outline / design / survey work and where /sg-plan starts (Markdown table);
+                                           after the catalog approval, also the outline health (structure DWs, changes
+                                           since approval, check errors) → /sg-plan outline review
   next [--json]                            Recommend the next slash command
   paths [--json]                           Resolved directories
-  state set <phase>.<step> <status>        Mark an init/design/survey step (pending|in-progress|done|skipped)
+  state set <phase>.<step> <status>        Mark an init/outline/design/survey step (pending|in-progress|done|skipped)
   state phase <phase>                      Force the current phase
   log "<message>" [--session <name>]       Append a handoff note to sessions/log.md
 
@@ -64,8 +67,9 @@ Sources (原本)
                                            affected modules / features, new entry units, whether the catalog is stale
   drift apply [--all] [--only <list>]      Reopen only the affected work (modules/features → revising, plans →
                                            re-approval, design/survey steps → pending), then move the baseline;
-                                           changed documents → re-read in /sg-init;
-                                           --all re-investigates everything; --only M-001,F-012,SRC-003,modules,catalog
+                                           changed documents → re-read in /sg-init; outline nodes citing them →
+                                           skeleton review (outline hypothesis + skeleton_approved → pending);
+                                           --all re-investigates everything; --only M-001,F-012,SRC-003,modules,outline,catalog
                                            reopens just those (the rest is treated as no update needed)
   drift accept                             Adopt the current code and documents as the baseline without reopening anything
 
@@ -74,13 +78,28 @@ Headless runner (run in a terminal, not inside Claude Code)
        [--claude <bin>] [--claude-args "<args>"] [--dry-run] [--json]
                                            Run \`claude -p "/sg-run N --headless"\` in fresh sessions while a feature
                                            can be built (approved, or in progress and idle); stops when init /
-                                           drift / design / survey must come first, when nothing is buildable,
+                                           drift / outline / design / survey must come first, when nothing is buildable,
                                            on the limits, a failed run, or a run that changed nothing.
                                            Each run is logged to sessions/loop.jsonl
+
+Outline (骨子: 大項目 A-01 → 中項目 A-01-01 → features)
+  outline check [--json]                   Validate outline/outline.yaml; once features exist, also their placement:
+                                           every feature in one active 中項目, no empty 中項目, sizes readable
+  outline summary [--json]                 Tree with feature counts / bases, system diagram, changes since approval
+  outline diff [--json]                    Added / removed / renamed / moved nodes since the last approval
+  outline approve [--skeleton]             Record the current outline as approved (the next diff base);
+                                           --skeleton checks the structure only (skeleton approval before the catalog)
+  outline diagram [A-xx]                   Mermaid: the system map, or one 大項目 with its 中項目 and features
+  outline status [--json]                  Roll-up overviews: waiting | ready | stale | current (大項目, then system)
+  outline packet <A-xx|root>               Write the overview writer's packet (children's summaries and flows)
+  outline check <A-xx|root> [--json]       Check an overview: sections, diagrams, every child mentioned, refs
+  outline stamp <A-xx|root> [--force]      After a passing check and review: mark the overview current
 
 Detailed design (modules, M-xxx)
   design scaffold [--refresh]              Validate design/modules.yaml, create design/M-xxx/packet.md
                                            (--refresh regenerates the unit list after a new inventory)
+  design export [--json]                   Machine-readable designs: design/M-xxx/design.json and design/index.json
+                                           (entries, interfaces, data, dependencies with labels and refs; unit → module)
   design list | show | status | ready | claim
                                            Same lifecycle commands as \`feature\` (modules start approved)
   coverage [--gate design|catalog] [--json]
@@ -108,7 +127,7 @@ Features
                                            Atomically take approved features (→ drafting) for building
 
 Deferred work / decisions
-  defer add --title s [--type question|gap|conflict|todo] [--feature F-ID] [--source ref] [--by agent]
+  defer add --title s [--type question|gap|conflict|todo|structure] [--feature F-ID] [--source ref] [--by agent]
   defer list [--status open|resolved] [--json]
   defer resolve <DW-ID> --resolution s [--decision DEC-ID]
   decision add --title s --decision s [--rationale s] [--by s] [--refs DW-xxx,F-xxx]

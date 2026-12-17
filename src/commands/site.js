@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { satisfiesMin, siteNodeRequirement } from '../lib/env.js';
-import { ASSETS, featureDirs, loadDeferred, loadProject, loadRegistry, resolveTemplate, SgError } from '../lib/project.js';
+import { ASSETS, loadCatalog, loadDeferred, loadProject, loadRegistry, resolveTemplate, SgError } from '../lib/project.js';
 import { exists, listFiles, readJson, readText, writeJson, writeText, writeBinary } from '../lib/fsutil.js';
 import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures } from '../lib/features.js';
 import { loadPages, pageDir, shotsOf } from '../lib/pages.js';
+import { active, areaDiagram, areaOverviewFile, areaSlug, featuresByGroup, loadOutline, outlineIndex, systemDiagram } from '../lib/outline.js';
+import { exportDesigns, moduleDiagram } from '../lib/designdata.js';
 
 export async function run(_cmd, { positionals, flags }) {
   const p = loadProject();
@@ -84,16 +86,26 @@ function sync(p, flags) {
     if (section.generate === 'features' || section.generate === 'modules') {
       const kind = section.generate === 'modules' ? 'module' : 'feature';
       const base = kind === 'module' ? 'design' : 'features';
-      const { pages, groups } = featurePages(p, includeDrafts, section.group_by, kind, pageLinks, siteBase);
-      emit(`${base}/index.md`, section.index_title ?? (kind === 'module' ? 'モジュール一覧' : '機能一覧'), featureIndex(pages, kind));
+      const outline = kind === 'feature' && section.group_by === 'outline' ? loadOutline(p) : null;
+      // group_by: outline without an outline.yaml falls back to the categories
+      const groupBy = section.group_by === 'outline' ? 'category' : section.group_by;
+      const { pages, groups } = featurePages(p, includeDrafts, groupBy, kind, pageLinks, siteBase, outline);
+      let intro = '';
+      if (kind === 'module') intro = designIntro(p, siteBase);
+      if (outline) intro = `${systemDiagram(outline, outline.title ?? p.config.project.name, featuresByGroup(loadCatalog(p)))}\n\n`;
+      emit(`${base}/index.md`, section.index_title ?? (kind === 'module' ? 'モジュール一覧' : '機能一覧'), intro + featureIndex(pages, kind, !!outline));
       for (const pg of pages) {
         emit(pg.rel, pg.title, pg.body, pg.draft ? { sidebar: { badge: { text: 'draft', variant: 'caution' } } } : {});
       }
       if (kind === 'feature') featureCount = pages.length;
       items.push({ slug: base });
-      for (const [label, list] of groups) {
-        if (label === null) items.push(...list.map((pg) => ({ slug: pg.slug })));
-        else items.push({ label, collapsed: false, items: list.map((pg) => ({ slug: pg.slug })) });
+      if (outline) {
+        for (const area of outlineSidebar(p, outline, pages, includeDrafts, siteBase, emit)) items.push(area);
+      } else {
+        for (const [label, list] of groups) {
+          if (label === null) items.push(...list.map((pg) => ({ slug: pg.slug })));
+          else items.push({ label, collapsed: false, items: list.map((pg) => ({ slug: pg.slug })) });
+        }
       }
     }
     for (const page of section.pages ?? []) {
@@ -136,23 +148,30 @@ function sync(p, flags) {
   return 0;
 }
 
-function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = new Map(), siteBase = '/') {
+function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = new Map(), siteBase = '/', outline = null) {
   const feats = allFeatures(p, kind).filter((f) => f.hasSpec && (f.status === 'done' || includeDrafts));
+  const idx = outlineIndex(outline);
   const pages = feats.map((f) => {
-    const { body } = parseFrontmatter(readText(featureDirs(p, kind).find((x) => x.id === f.id).spec));
+    const { body } = parseFrontmatter(readText(f.spec));
     const slug = `${kind === 'module' ? 'design' : 'features'}/${f.name.toLowerCase()}`;
     const draft = f.status !== 'done';
     const what = kind === 'module' ? '詳細設計書' : '機能仕様';
     const banner = draft ? `:::caution[ドラフト（${f.status}）]\nこの${what}はレビュー完了前の下書きです。\n:::\n\n` : '';
+    // where the feature sits in the outline, linked to its 大項目 page
+    const hit = f.outline ? idx.get(f.outline) : null;
+    const crumb = hit?.kind === 'group'
+      ? `> 位置づけ: [${hit.area.id} ${hit.area.title}](${siteBase}features/${areaSlug(hit.area).toLowerCase()}/) > ${hit.node.id} ${hit.node.title}\n\n`
+      : '';
     return {
       id: f.id,
       slug,
       rel: `${slug}.md`,
       title: `${f.id} ${f.title}`,
+      outline: f.outline ?? null,
       category: f.category ?? null,
       status: f.status,
       draft,
-      body: banner + linkEvidence(p, stripHead(body, f.title)) + usedOnPages(pageLinks.get(f.id), siteBase),
+      body: crumb + banner + linkEvidence(p, stripHead(body, f.title)) + usedOnPages(pageLinks.get(f.id), siteBase),
     };
   });
   const groups = new Map();
@@ -164,11 +183,60 @@ function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = n
   return { pages, groups };
 }
 
-function featureIndex(pages, kind = 'feature') {
+function featureIndex(pages, kind = 'feature', byOutline = false) {
   const what = kind === 'module' ? '詳細設計書' : '機能仕様';
   if (!pages.length) return `:::note\n公開できる${what}はまだありません（status が done のものだけが公開されます）。\n:::`;
-  const rows = pages.map((pg) => `| [${pg.id}](./${pg.slug.split('/').pop()}/) | ${pg.title.replace(`${pg.id} `, '')} | ${pg.category ?? ''} | ${pg.status} |`);
-  return [`| ID | ${kind === 'module' ? 'モジュール' : '機能名'} | カテゴリ | 状態 |`, '|---|---|---|---|', ...rows].join('\n');
+  const rows = pages.map((pg) => `| [${pg.id}](./${pg.slug.split('/').pop()}/) | ${pg.title.replace(`${pg.id} `, '')} | ${(byOutline ? pg.outline : pg.category) ?? ''} | ${pg.status} |`);
+  return [`| ID | ${kind === 'module' ? 'モジュール' : '機能名'} | ${byOutline ? '中項目' : 'カテゴリ'} | 状態 |`, '|---|---|---|---|', ...rows].join('\n');
+}
+
+/**
+ * Functional specs under the outline: one page per 大項目 (its reviewed overview, or a generated stub with the structure
+ * diagram until the overview is written), then its 中項目 with their features. Returns the sidebar entries.
+ */
+function outlineSidebar(p, outline, pages, includeDrafts, siteBase, emit) {
+  const byGroup = new Map();
+  for (const pg of pages) if (pg.outline) (byGroup.get(pg.outline) ?? byGroup.set(pg.outline, []).get(pg.outline)).push(pg);
+  const catalogByGroup = featuresByGroup(loadCatalog(p));
+  const pageById = new Map(pages.map((pg) => [pg.id, pg]));
+  const out = [];
+  for (const a of outline.areas.filter(active)) {
+    const slug = `features/${areaSlug(a).toLowerCase()}`;
+    const file = areaOverviewFile(p, a);
+    const written = exists(file) ? parseFrontmatter(readText(file)) : null;
+    let body;
+    if (written && (written.data.stamp || includeDrafts)) {
+      body = (written.data.stamp ? '' : ':::caution[ドラフト]\nこの概要書はレビュー完了前の下書きです。\n:::\n\n') + linkEvidence(p, stripHead(written.body, a.title));
+    } else {
+      const groups = a.groups.filter(active).map((g) => {
+        const list = (catalogByGroup.get(g.id) ?? []).map((f) => {
+          const pg = pageById.get(f.id);
+          return `- ${pg ? `[${f.id} ${f.title}](${siteBase}${pg.slug}/)` : `${f.id} ${f.title}（作成中）`}`;
+        });
+        return `### ${g.id} ${g.title}\n\n${g.summary ?? ''}\n\n${list.join('\n') || '- （機能なし）'}`;
+      });
+      body = `:::note\nこの大項目の概要書はまだありません。骨子と機能の一覧を示します。\n:::\n\n${a.summary ?? ''}\n\n${areaDiagram(a, catalogByGroup)}\n\n${groups.join('\n\n')}`;
+    }
+    emit(`${slug}.md`, `${a.id} ${a.title}`, body);
+    const items = [{ slug }];
+    for (const g of a.groups.filter(active)) {
+      const list = byGroup.get(g.id) ?? [];
+      if (list.length) items.push({ label: `${g.id} ${g.title}`, collapsed: true, items: list.map((pg) => ({ slug: pg.slug })) });
+    }
+    out.push({ label: `${a.id} ${a.title}`, collapsed: false, items });
+  }
+  const unplaced = pages.filter((pg) => !pg.outline);
+  if (unplaced.length) out.push({ label: 'その他', collapsed: true, items: unplaced.map((pg) => ({ slug: pg.slug })) });
+  return out;
+}
+
+/** Design index intro: the module dependency diagram and the machine-readable index (also published as JSON). */
+function designIntro(p, siteBase) {
+  const r = exportDesigns(p);
+  if (!r.data.modules.length) return '';
+  const out = path.join(p.site, 'public', 'sg-data', 'design-index.json');
+  writeJson(out, r.data);
+  return `${moduleDiagram(r.data)}\n\nAI エージェントやツール向けに、全モジュールの入口・インターフェース・データ・依存関係を [JSON](${siteBase}sg-data/design-index.json) でも公開しています。\n\n`;
 }
 
 // ---------------------------------------------------------------- pages (screens / external interfaces)

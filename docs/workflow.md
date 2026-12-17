@@ -6,10 +6,30 @@
 
 ```mermaid
 flowchart LR
-    INIT["/sg-init<br/>原本・セットアップ"] --> PLAN["/sg-plan<br/>drift → design<br/>→ survey"]
-    PLAN --> RUN["/sg-run<br/>プラン・生成・判断"]
+    INIT["/sg-init<br/>原本・セットアップ"] --> PLAN["/sg-plan<br/>drift → outline<br/>→ design → survey"]
+    PLAN --> RUN["/sg-run<br/>プラン・生成・<br/>概要書・判断"]
     RUN --> PUB["/sg-publish<br/>公開"]
     PUB -->|次のサイクル| PLAN
+```
+
+仕様書は **上から下へ書き、下から上へ確かめます**。資料から骨子（大項目・中項目）を先に作り、コードで機能を埋めながら骨子を直し、
+機能仕様が揃った所から大項目の概要書・システム全体の概要へ積み上げます。
+
+```mermaid
+flowchart TB
+    subgraph TD["上から下へ（/sg-plan）"]
+        direction TB
+        SK["① 骨子<br/>資料・製品概要から<br/>大項目 → 中項目（承認）"] --> MD["② 詳細設計<br/>コードをモジュールで読み切る<br/>モジュール ↔ 中項目"]
+        MD --> CT["③ 機能一覧<br/>機能を中項目に配置<br/>骨子を増減（承認・差分）"]
+    end
+    subgraph BU["下から上へ（/sg-run）"]
+        direction TB
+        FS["④ 機能仕様書<br/>図解つき・中項目の範囲で"] --> AO["⑤ 大項目の概要書<br/>子の仕様書だけから"]
+        AO --> SO["⑥ システム全体の概要"]
+    end
+    CT --> FS
+    FS -.->|"骨子が合わない<br/>DW（structure）"| CT
+    AO -.->|"子と食い違う<br/>DW（structure）"| CT
 ```
 
 段階・ウェーブ・判断の区切りごとに `/clear` し、同じコマンドを打てば続きから再開します。
@@ -81,10 +101,10 @@ npm install -D github:mike-sugimoto/spec-gen#v0.5.0 && npx spec-gen install
 
 product〜code で「原本」（registry に登録され、人が確認したソース一式）ができ、site・templates で公開サイトと仕様書の形を決めます。資料が多いときは documents の途中で区切れます（どこまで読んだかはソースごとの status で registry に残るので、`/sg-init` で続きから再開します）。
 
-## 2. `/sg-plan` — 計画（コード・資料の変更の反映 → 詳細設計 → 機能一覧）
+## 2. `/sg-plan` — 計画（コード・資料の変更の反映 → 骨子 → 詳細設計 → 機能一覧）
 
-`/sg-plan` は計画の段階（コード・資料の変更の反映・詳細設計・機能一覧）を 1 つのコマンドで受け持ちます。機能ごとのプランは `/sg-run` が作ります（3.0）。どこから始めるかは CLI（`npx spec-gen next --json` の `stage`）が状態から決めるので、
-人は段階ごとに `/clear` → `/sg-plan` と打つだけです。段階は手順ファイル（`.claude/skills/sg-plan/stages/{drift,design,survey}.md`）に分かれており、
+`/sg-plan` は計画の段階（コード・資料の変更の反映・骨子・詳細設計・機能一覧）を 1 つのコマンドで受け持ちます。機能ごとのプランは `/sg-run` が作ります（3.0）。どこから始めるかは CLI（`npx spec-gen next --json` の `stage`）が状態から決めるので、
+人は段階ごとに `/clear` → `/sg-plan` と打つだけです。段階は手順ファイル（`.claude/skills/sg-plan/stages/{drift,outline,design,survey}.md`）に分かれており、
 メインセッションは判定した段階のファイルだけを読みます。1 セッションで扱うのは 1 段階です。
 
 始める前に、`/sg-plan` は残りの対応と次に取り組む場所（◀）を表（`npx spec-gen status --plan`）で示します。
@@ -93,22 +113,25 @@ product〜code で「原本」（registry に登録され、人が確認した�
 
 | 段階 | 残りの対応 | 次に取り組む |
 |---|---|---|
-| 詳細設計 | 分割の承認 → 設計書の作成 | ◀ 分割の承認 |
+| 骨子 | 骨子の承認 | ◀ 骨子の承認 |
+| 詳細設計 | インベントリ → モジュール分割 → 分割の承認 → 設計書の作成 | |
 | 機能一覧 | 機能の抽出 → 統合 → 網羅性レビュー → 機能一覧の承認 → ページ整理 → ページの承認 | |
 
 機能一覧の承認後に残っているのがページ層（ページ整理・ページの承認）だけなら、`/sg-run` と並行して進める作業として ◀ が付きます。
+機能一覧の承認後に骨子が揺らいだとき（structure DW・承認後の骨子の変更・`outline check` のエラー）は「骨子」の行に「骨子の見直し」が出て、ページ層より先に ◀ が付きます（2.1）。
 
 ```mermaid
 flowchart LR
     S["/sg-plan"] --> N{"next --json<br/>stage"}
     N -->|drift| DR["2.0 drift<br/>コード・資料の変更の反映"]
     DR -.戻った段階から.-> N
-    N -->|design| D["2.1 design<br/>詳細設計"]
-    N -->|survey| V["2.2 survey<br/>機能一覧"]
+    N -->|outline| O["2.1 outline<br/>骨子"]
+    N -->|design| D["2.2 design<br/>詳細設計"]
+    N -->|survey| V["2.3 survey<br/>機能一覧"]
     N -->|build / publish| X["/sg-run・/sg-publish を案内"]
 ```
 
-段階を明示することもできます: `/sg-plan drift`、`/sg-plan design [step | run N]`、`/sg-plan survey [step]`、（`F-xxx` や `--approve` は `/sg-run` に移りました）。
+段階を明示することもできます: `/sg-plan drift`、`/sg-plan outline [step]`、`/sg-plan design [step | run N]`、`/sg-plan survey [step]`、（`F-xxx` や `--approve` は `/sg-run` に移りました）。
 
 ### 2.0 drift 段階 — コード・資料の変更の反映（2 回目以降のサイクル）
 
@@ -118,30 +141,90 @@ flowchart LR
 | ステップ | 人がすること | spec-gen がすること |
 |---|---|---|
 | 確認 | 影響範囲を見て、全部戻すか（apply）、一部だけ戻すか（apply --only）、見直し不要か（accept）を決める | `drift`: 追加・削除・変更、判定の単位（git があれば行単位）、影響するモジュール・機能、位置だけずれた根拠、新しい入口・消えた入口、内容が変わった資料とそれを根拠にする機能、機能一覧の更新要否 |
-| 反映 | — | `drift apply [--only <ID・modules・catalog>]`: 影響するもの（または選んだもの）だけを戻し（モジュール・機能は revising、承認済みプランは planned、変わった資料は registered と init.documents を pending、design / survey のステップは pending）、位置だけずれた根拠の行番号を付け替え、`drift.md` を置き、ベースラインを前へ |
+| 反映 | — | `drift apply [--only <ID・modules・outline・catalog>]`: 影響するもの（または選んだもの）だけを戻し（モジュール・機能は revising、承認済みプランは planned、変わった資料は registered と init.documents を pending、骨子が根拠にする資料が変わったら outline の hypothesis・skeleton_approved を pending、design / survey のステップは pending）、位置だけずれた根拠の行番号を付け替え、`drift.md` を置き、ベースラインを前へ |
 
 **小さな drift はそのセッションで続けます。** `drift apply` は戻した作業の量から、続きをこのセッションで済ませられるか（`followup.inline`）を決めます。
-読み直す資料が `drift.inline_max_documents`（既定 5）件以内、更新するモジュールが 1 ウェーブ（`build.parallel`）以内で、モジュール分割の見直しが無ければ、
+読み直す資料が `drift.inline_max_documents`（既定 5）件以内、更新するモジュールが 1 ウェーブ（`build.parallel`）以内で、骨子とモジュール分割の見直しが無ければ、
 人の了承のあと同じセッションで、資料の読み直し → モジュールの詳細設計の更新 → 機能一覧の軽い更新（`next` の順）まで進め、`/clear` → `/sg-run` に引き渡します（手順は `sg-plan/stages/drift-followup.md`）。
 これを超えるとき（または `drift.inline: false`）は、次のように段階ごとに区切ります。
 
-戻ったあとは `/clear` → `/sg-plan` で、戻った段階から通常どおり進みます（資料を読み直す場合は先に `/sg-init` が案内され、変わった資料だけを読み直して前回からの変化を確認します。モジュール分割の見直しは未割り当てファイルだけ、機能一覧は新しい入口と変わった資料だけ、プランは再承認）。
+戻ったあとは `/clear` → `/sg-plan` で、戻った段階から通常どおり進みます（資料を読み直す場合は先に `/sg-init` が案内され、変わった資料だけを読み直して前回からの変化を確認します。骨子は変わった資料の観点だけ仮説を作り直して人が承認し直し、モジュール分割の見直しは未割り当てファイルだけ、機能一覧は新しい入口と変わった資料だけ、プランは再承認）。
+
+**骨子も資料の変更に追従します。** 骨子の大項目・中項目は根拠にした資料を `evidence`（`ev:src:SRC-xxx`）に持っています。その資料の内容が変わると、
+`drift` は該当する項目を示し（`outline`）、`drift apply` は `outline.hypothesis` と `outline.skeleton_approved` を pending に戻して `outline/drift.md`（変わった資料と項目）を置きます。
+資料の読み直し → 変わった資料の観点だけ仮説を作り直す → sg-outline-architect が骨子を直す → 人が差分を承認（G1c）→ 機能一覧の更新、の順に進み、骨子を確かめないまま機能一覧を直すことはありません。
+骨子の見直しは人の判断が要るので、小さな drift でもこのセッションでは続けません（`followup.inline: false`）。
+
+```mermaid
+flowchart LR
+    DC["資料が変わる<br/>SRC-xxx"] --> RD["/sg-init<br/>読み直し"]
+    RD --> HY["outline hypothesis<br/>変わった資料の観点だけ"]
+    HY --> AP{{"skeleton_approved<br/>差分を人が承認（G1c）<br/>outline approve --skeleton"}}
+    AP --> CR["survey coverage_review<br/>docs-to-catalog・structure"]
+    CR --> CA{{"catalog_approved（G2）"}}
+```
 revising に戻った仕様書は `/sg-run` が `drift.md` を書き手に渡して更新します。ベースラインの無い古いワークスペースでは、`drift accept`（いまのコードを基準にする）か `drift apply --all`（全体を再調査）を選びます。
 
-### 2.1 design 段階 — 詳細設計（システム構造）
+### 2.1 outline 段階 — 骨子（大項目・中項目）
+
+コードを読む前に、**機能仕様書の目次** を資料と製品概要から作ります。大項目（A-01）は公開サイトの章、中項目（A-01-01）は
+2〜12 件ほどの機能をまとめる節です。業務の見え方で切り、コードの構造（それはモジュールの役目）では切りません。
+
+```mermaid
+flowchart LR
+    DOC[("資料のダイジェスト<br/>製品概要")] --> H["hypothesis<br/>観点別に機能の仮説<br/>sg-feature-extractor（並列）"]
+    H --> S["skeleton<br/>大項目 → 中項目<br/>sg-outline-architect"]
+    CM[("code-map<br/>（上位の構成だけ）")] -.照合.-> S
+    S --> C{"outline check"}
+    C -->|NG| S
+    C -->|OK| AP{{"skeleton_approved<br/>人が承認（G1c）<br/>outline approve"}}
+```
+
+| ステップ | 内容 | 成果物 |
+|---|---|---|
+| hypothesis | **資料から機能の仮説を立てる**（functional-spec / user-manual / ui / external-api の観点だけ。コードは読まない）。資料が無ければ `skipped`。drift では変わった資料の観点だけ再実行 | `survey/extracts/<lens>.md` |
+| skeleton | sg-outline-architect が仮説と製品概要から大項目・中項目を作る（各項目に概要・含む／含まない・由来・根拠）。`outline check` が通るまで | `outline/outline.yaml`, `outline/outline-notes.md` |
+| skeleton_approved | 人が名前・境界・順序・過不足を確認（G1c）。`outline summary` の全体図と表で示す。承認で `outline approve --skeleton` が `outline/approved.yaml` を記録（構造だけを検査。新しい中項目の機能は機能一覧で埋める）。drift で戻ったときは、先に sg-outline-architect が変わった資料の分だけ骨子を直し、承認済みの骨子からの差分を示す | `outline/approved.yaml` |
+| （review） | 機能一覧の承認後、骨子が揺らいだときの見直し（G1d、下記）。状態のステップではなく `next` の行き先 | `outline/approved.yaml`, `outline/changes.md` |
+
+骨子は **仮説** です。機能一覧（2.3）でコードから分かったことを反映して項目が増減し、その差分を人が機能一覧の承認で確認します。
+資料が無い製品では、製品概要と code-map の上位構成から骨子を作ります（由来 `brief` / `code`）。
+
+**途中で骨子を確かめ直す（outline review）。** 機能一覧の承認（G2）の後も、生成や概要書の作成で骨子の誤りが見つかることがあります。
+`status --plan` と `next` は承認後の骨子の状態を見て、次のどれかがあれば「骨子の見直し」（`/sg-plan outline review`）を示します。
+
+| 見るもの | 例 | `/sg-run` |
+|---|---|---|
+| `outline check` のエラー | 機能の `outline:` が存在しない中項目を指す、中項目が空になった | **止める**（仕様書が位置づけを書けないため） |
+| 未解決の structure DW | 書き手・レビュアーの「この機能は別の中項目」「この中項目は 2 つに分かれる」 | 止めない（`also` で併記） |
+| 承認後の骨子の変更 | `outline.yaml` を承認なしに直した（`outline diff` が空でない） | 止めない（`also` で併記） |
+
+生成できる機能が残っている間は `/sg-run` と並行し、無くなれば概要書（3.2）や判断（4）より先に見直します（上位の概要書は骨子が確定してから書くため）。
+見直しでは、差分・エラー・指摘を 1 つの表で示し、項目ごとに判断材料（選択肢と推奨）を添えて人が決め（G1d）、sg-outline-architect がまとめて反映し、
+`outline approve`（配置の検査つき）で新しい比較元にします。位置づけが変わった完了済みの機能は revising に戻します。
+
+```mermaid
+flowchart LR
+    H["骨子の状態<br/>status --plan / next"] -->|検査エラー| B["/sg-plan outline review<br/>/sg-run は待つ"]
+    H -->|structure DW・承認後の変更| A["also: /sg-plan outline review<br/>/sg-run と並行"]
+    B --> R["人が決める（G1d）<br/>sg-outline-architect が反映"]
+    A --> R
+    R --> AP["outline approve<br/>DW を解決"]
+```
+
+**なぜ骨子を最初に置くか**（外側から仮説 → 内側から事実 → 突き合わせ → 下から積み上げ）は [README の「分析のアプローチ」](../README.md#分析のアプローチ-骨子から書きコードで埋めて直し積み上げて確かめる) にまとめています。
+
+### 2.2 design 段階 — 詳細設計（システム構造）
 
 機能仕様を抽出する前に、コードを **構造の単位（モジュール）** で読み切ります。後の機能抽出とプラン作成はこの詳細設計書を出発点にするので、
 コードを最初から読み直す必要がなくなります。あわせて、コード単位のインベントリで「書き漏らしがない」ことを機械的に確かめます。
+各モジュールは主に支える中項目（`modules.yaml` の `outline`）を、各入口は属する中項目（設計書の「中項目」列）を持ち、機能一覧が骨子を埋める手がかりになります。
 
 ```mermaid
 flowchart TB
-    subgraph P0["仮説（外側から）"]
-        direction LR
-        OUT["outline<br/>資料の観点だけ抽出<br/>sg-feature-extractor"]
-    end
     subgraph P1["分割"]
         direction LR
-        INV["inventory<br/>コード単位"] --> MOD["modules<br/>sg-module-partitioner"] --> G1{"gate design<br/>全ファイルが<br/>ちょうど 1 モジュール"}
+        INV["inventory<br/>コード単位"] --> MOD["modules<br/>sg-module-partitioner<br/>（骨子の語彙・中項目）"] --> G1{"gate design<br/>全ファイルが<br/>ちょうど 1 モジュール"}
         G1 -->|NG| MOD
     end
     subgraph P2["承認"]
@@ -150,39 +233,31 @@ flowchart TB
     end
     subgraph P3["生成（並列）"]
         direction LR
-        W["sg-design-writer"] --> CK{"check M-xxx<br/>全ユニットを記載?"}
+        W["sg-design-writer"] --> CK{"check M-xxx<br/>全ユニット・図"}
         CK -->|NG| W
         CK -->|OK| RV["evidence /<br/>consistency"] --> DONE([done])
         RV -->|指摘| W
     end
-    P0 -.->|"機能の仮説（語彙・資料での記載）"| P1
-    P0 -.-> P3
     P1 -->|OK| P2 --> P3
+    P3 --> EX["design export<br/>design.json・index.json"]
 ```
 
 | ステップ | 内容 | 成果物 |
 |---|---|---|
 | inventory | `code inventory` でコード単位を抽出（初回はコードのベースラインも記録）。件数が不自然なら、パターンの追加（`inventory.patterns`）や対象外（`scope.yaml`、理由必須）を人と決める | `sources/code/inventory.{json,md}`, `sources/code/scope.yaml`, `sources/code/snapshot.json` |
-| outline | **資料から機能の仮説を立てる**（functional-spec / user-manual / ui / external-api の観点だけ。コードは読まない）。資料が無ければ `skipped`。drift では変わった資料の観点だけ再実行 | `survey/extracts/<lens>.md` |
-| modules | sg-module-partitioner がモジュールに分割。`coverage --gate design` が通るまで（未所属・重複 0）。drift で戻ったときは未割り当てのファイルだけを足す | `design/modules.yaml` |
+| modules | sg-module-partitioner がモジュールに分割し、各モジュールの中項目（`outline`）を付ける。`coverage --gate design` が通るまで（未所属・重複 0）。drift で戻ったときは未割り当てのファイルだけを足す | `design/modules.yaml` |
 | modules_approved | 人が分け方を承認（G1b）→ `design scaffold`（drift 後は `--refresh` で既存 packet のユニット一覧も更新） | `design/M-xxx-slug/packet.md` |
-| 生成 | `/sg-run` と同じパイプライン（claim → 書き手並列 → check → レビュアー並列 → 修正）をモジュールに適用 | `design/M-xxx-slug/design.md` |
+| 生成 | `/sg-run` と同じパイプライン（claim → 書き手並列 → check → レビュアー並列 → 修正）をモジュールに適用。終わったら `design export` | `design/M-xxx-slug/design.md`, `design.json`, `design/index.json` |
 
-**なぜ outline を設計の前に置くか（分析の流れ）**: コードだけからは「どう作られているか」は分かっても「利用者が何をするか」は分かりません。逆に資料だけの機能一覧は、古い・書かれていない・実装されていないものが混ざります。
-そこで **外側から仮説 → 内側から事実 → 突き合わせ** の順にします。
+詳細設計書は **人と AI の両方が読む** 文書です。人には概要・図（「6. 主要な処理フロー」は図が必須）を、AI には列を固定した表を用意し、
+`design export` が表を `design.json`（モジュールごと）と `design/index.json`（ユニット → モジュール、データ → モジュール、依存関係の索引）に書き出します。
 
-| 順 | 向き | 何をするか | 役割 |
-|---|---|---|---|
-| 1 | 外側 → 内側 | outline: 資料（機能仕様・マニュアル・画面・外部 API）から機能の仮説を立てる | 業務の語彙を与え、分割と設計の「探すもの」を決める。**仮説は【推定】止まり** |
-| 2 | 内側（事実） | modules / 設計: コードの構造で分割し、入口ユニットを全件書く。「9. 機能の手がかり」に資料での記載を対応づける | コードが事実。網羅は `coverage` で機械的に証明 |
-| 3 | 突き合わせ | survey の merge: 機能を `both` / `docs-only` / `code-only` に分類し、片側だけのものを DW にする | 資料にしかない＝未実装・廃止の疑い、コードにしかない＝隠れ機能・未記載 |
+モジュール分割そのものは **コードの構造で決め**、骨子は語彙と対応づけに使うだけです（資料や骨子に合わせてコードの記述を曲げない）。
 
-モジュール分割そのものは **コードの構造で決め**、仮説は語彙とチェックの材料に使うだけです（資料に合わせてコードの記述を曲げない）。
-
-小さなコードでは、ユーザーの了承を得て詳細設計書づくり（outline・modules・modules_approved）を `skipped` にできます。
+小さなコードでは、ユーザーの了承を得て詳細設計書づくり（modules・modules_approved）を `skipped` にできます。
 ただし **inventory は飛ばせません**（コードのベースラインを記録して drift を検知し、入口ユニットで網羅性を検査するため。コードのソースが登録されていれば CLI が skipped を拒否します）。
 
-### 2.2 survey 段階 — 機能一覧
+### 2.3 survey 段階 — 機能一覧（骨子をコードで埋める）
 
 ```mermaid
 flowchart TB
@@ -192,15 +267,31 @@ flowchart TB
     end
     subgraph CR["coverage_review（並列）"]
         direction LR
-        R1[docs-to-catalog] ~~~ R3[cross-check] ~~~ G{{"coverage --gate catalog<br/>全入口がいずれかの機能"}}
+        R1[docs-to-catalog] ~~~ R3[cross-check] ~~~ R4["structure<br/>骨子の整合"]
+        G{{"coverage --gate catalog<br/>全入口がいずれかの機能"}} ~~~ G2{{"outline check<br/>全機能が 1 つの中項目<br/>空の中項目なし"}}
     end
-    EX --> MG["merge<br/>sg-catalog-integrator → features.yaml<br/>fail の指摘もここで直す（最大 2 往復）"]
+    EX --> MG["merge<br/>sg-catalog-integrator → features.yaml<br/>機能を中項目に配置・骨子を増減<br/>fail の指摘もここで直す（最大 2 往復）"]
     MG --> CR
-    CR --> AP{{"catalog_approved<br/>人が承認"}} --> SC[feature scaffold]
+    CR --> AP{{"catalog_approved<br/>人が承認（骨子の差分も）<br/>outline approve"}} --> SC[feature scaffold]
     CR -.->|決まらないもの| DW[("deferred.yaml<br/>DW-xxx")]
 ```
 
-drift で coverage_review から戻ったときは、レビュアーを起動せず `coverage --gate catalog` から始め、新しい入口・消えた入口だけを反映します（既存の機能 ID は変えません）。
+**骨子を埋める**: sg-catalog-integrator は各機能に `outline:`（中項目）を付けます。コードが骨子と食い違えば骨子のほうを直します。
+
+| コードから分かったこと | 骨子の変更 | 記録 |
+|---|---|---|
+| どの中項目にも入らない機能がある | 適切な大項目に中項目を追加（`origin: code`）。大項目の追加は、まとまった機能群がどこにも入らないときだけ | `outline/changes.md` |
+| 資料にはあるがコードに無い中項目 | docs-only の機能として残す（DW）か、誤った仮説なら `out_of_scope: true` と理由 | 同上・DW |
+| 中項目に機能が多すぎる（目安 12 超） | 中項目を分ける（ID は振り直さず、新しい ID を足して機能を移す） | 同上 |
+| 大項目どうしを合わせる・分ける | 統合者は行わず、`merge-notes.md` に提案。承認で人が決める | — |
+
+網羅性レビューには **structure**（骨子の整合）の観点が加わります。大項目が業務の単位で重ならないか、機能の概要が中項目の範囲に合うか、
+中項目の重さの偏り、資料だけ・コードだけの機能しか無い中項目（片側だけで切った疑い）、承認後の変更に理由があるかを見ます。
+機械的な配置（全機能がちょうど 1 つの中項目、空の中項目なし）は `outline check` が検査します。
+承認（catalog_approved）では `outline summary` で **承認済みの骨子からの差分**（追加・対象外・改名・移動）を示し、承認時に `outline approve` で新しい比較元にします。
+
+drift で coverage_review から戻ったときは軽い手順にします。新しい入口・消えた入口は `coverage --gate catalog` から始めてそれだけを反映し、変わった資料は docs-to-catalog レビュアー 1 つでその資料だけを見ます（既存の機能 ID は変えません）。
+骨子があれば、どちらの場合も **structure レビュアーも起動** します（新しい入口や資料の変更で、機能が合わない中項目に置かれたままになるのを防ぐため）。
 
 大きなコードは code 観点を領域ごとに分割して並列化します。決まらないものは **必ず DW として記録** し、後で `/sg-run --resolve` でたどれます。
 
@@ -219,7 +310,7 @@ shard ごとの統合は並列で、ID の無い部分カタログ（`survey/cat
 shard をまたぐ重複の候補（同じ入口ユニット・同じ資料のアンカー・同じ名前）と、どの機能にも引用されていない資料の行を `survey/merge-candidates.md` に出します。
 最後の統合エージェントはこの候補だけを解消します。分割での統合は新しい機能一覧を作るときだけで、機能が scaffold された後は、従来どおり既存の features.yaml を少しずつ直します。
 
-資料の観点（functional-spec / user-manual / ui / external-api）の抽出は design 段階の outline で済んでいるため、ここで起動するのは code / design 観点だけです（outline を飛ばした場合は従来どおりここで起動）。
+資料の観点（functional-spec / user-manual / ui / external-api）の抽出は outline 段階の hypothesis で済んでいるため、ここで起動するのは code / design 観点だけです（hypothesis を飛ばした場合は従来どおりここで起動）。
 機能抽出の code 観点は、詳細設計書の「3. 入口」「9. 機能の手がかり」を出発点にします。コードの入口の網羅は LLM のレビュアーに任せず、
 sg-catalog-integrator が `coverage` の「どの機能にも対応していない入口ユニット」を全件割り当て、`coverage --gate catalog` で機械的に確認します。
 レビュアーは資料側の漏れ（docs-to-catalog）と、粒度・重複・インベントリの拾い漏れ（cross-check）に集中します。
@@ -278,12 +369,13 @@ flowchart LR
 
 | 打ち方 | モード |
 |---|---|
-| `/sg-run` | 一括。プランが無い・承認待ちの機能は先にプラン作成・承認（3.0）。生成できる機能（再開待ち・approved）がなく、人の判断待ちがあれば判断モード（4 章） |
+| `/sg-run` | 一括。プランが無い・承認待ちの機能は先にプラン作成・承認（3.0）。生成できる機能（再開待ち・approved）がなければ、書ける概要書があれば概要書モード（3.2）、人の判断待ちがあれば判断モード（4 章） |
 | `/sg-run --plan [N]` | プランの作成・レビュー・承認だけ（生成しない） |
 | `/sg-run N` / `--waves K` | 一括のみ（判断モードに入らない） |
 | `/sg-run N --headless` | 一括を無人で（質問しない。`spec-gen loop` が使う。下の「無人で回す」） |
 | `/sg-run F-xxx` | 1 機能ずつ、各ステップで報告（プランが無ければ先に作る） |
 | `/sg-run F-xxx --review [reviewer...]` | 手で直した仕様書・done の仕様書の再レビュー |
+| `/sg-run --overview [A-xx \| root]` | 概要書モード（3.2）。機能が揃った大項目の概要書 → システム全体の概要 |
 | `/sg-run --resolve [DW-xxx \| F-xxx]` | 判断モード（4 章） |
 
 一括モードでは、承認済みの機能を N 件ずつウェーブで処理します。
@@ -327,7 +419,7 @@ drift で `revising` に戻った仕様書も、再開対象として同じウ�
 
 ```mermaid
 flowchart TB
-    START["npx spec-gen loop --parallel N"] --> FIRST{"next が init・drift・<br/>design・survey?"}
+    START["npx spec-gen loop --parallel N"] --> FIRST{"next が init・drift・<br/>outline・design・survey?"}
     FIRST -->|はい: 先にやるべきことがある| STOP["停止（人の出番）"]
     FIRST -->|いいえ| WORK{"生成できる機能がある?<br/>承認済み（依存を満たす）・未計画・<br/>途中（別セッションが作業中でない）"}
     WORK -->|ない| STOP
@@ -358,10 +450,32 @@ flowchart TB
 - 同じワークスペースで loop は 1 つだけ動かせます（二重起動は拒否）。対話の `/sg-run` と同時に動いても、`feature claim` のロックで同じ機能は取り合いません
 - 止まった後は、`next` が示すコマンド（`/sg-run`、`/sg-run --resolve`、`/sg-plan` など）を人が実行します
 
+### 3.2 概要書（`/sg-run --overview`）— 下から上へ積み上げて確かめる
+
+大項目の機能がすべて done になると、その大項目の概要書を書きます。全大項目の概要書が揃うと、最後にシステム全体の概要を書きます。
+生成できる機能がなくなると `/sg-run`（引数なし）は自動でこのモードに入ります（`next` が `/sg-run --overview` を示します）。
+
+```mermaid
+flowchart TB
+    ST["outline status<br/>waiting / ready / stale / current"] --> PK["outline packet A-xx<br/>中項目・機能の一覧<br/>各仕様書の概要と処理の流れ<br/>構成図"]
+    PK --> W["sg-overview-writer<br/>子の仕様書が言うことだけ<br/>図が先、F-xxx で引用"]
+    W --> CK{"outline check A-xx<br/>必須の章・図<br/>全中項目・全機能に言及"}
+    CK -->|NG| W
+    CK -->|OK| RV["sg-reviewer-consistency<br/>（overview モード）<br/>子との食い違い・裏付けのない記述"]
+    RV -->|fail| W
+    RV -->|pass| SP["outline stamp A-xx<br/>current"]
+    SP -.->|"子の spec.md・骨子が変わる"| STALE["stale<br/>書き直し"]
+```
+
+- 概要書は子（機能仕様書、システム全体では大項目の概要書）が言うことだけをまとめ、コードは読みません。子どうしの食い違いや骨子の不整合は滑らかにせず、
+  「未解決事項」と DW（`structure`）にします。`next` が `/sg-plan outline review`（2.1）に案内し、人が決めます。決まった骨子の変更は sg-outline-architect が反映し、影響する概要書は自動で stale になります
+- 機能仕様書（`feature-spec@2`）は「1. 概要」に骨子での位置づけ、「3. 処理の流れ（図解）」に必須の図を持ちます（[file-formats.md](file-formats.md) の spec.md）。
+  サイトの「機能仕様」は大項目 → 中項目 → 機能の順に並び、大項目のページには概要書（未作成のあいだは構成図と機能の一覧）が載ります
+
 ## 4. `/sg-run --resolve` — 判断
 
 `/sg-run` を引数なしで起動して生成できる機能がないとき、または `/sg-run --resolve [DW-xxx | F-xxx]` で明示したときの判断モードです。
-DW（question / gap / conflict / todo。どのフェーズで登録されたものも対象）、`needs-info`、`blocked` を、判断材料（根拠・選択肢・推奨）付きで 1 件ずつ解消します。
+DW（question / gap / conflict / todo / structure。どのフェーズで登録されたものも対象）、`needs-info`、`blocked` を、判断材料（根拠・選択肢・推奨）付きで 1 件ずつ解消します。
 生成と判断は同じセッションで続けず、`/clear` → `/sg-run` で区切ります。数値付きの `/sg-run N`（無人ループの形）は判断モードに入りません。
 決定は `decisions.md`（DEC-xxx）に残り、影響する機能は状態を戻して再生成されます。
 

@@ -14,7 +14,7 @@ Repeat: run `npx spec-gen next --json` and act on it.
 | `stage: design`, `step: run` | B. Module designs |
 | `stage: survey`, `step: coverage_review` or `catalog_approved` | C. Catalog |
 | `stage: build` / `publish` | Done (below) |
-| anything else (`drift` again, `design` `modules`, `init` other steps) | stop: log, then "`/clear` → `/sg-plan`" (the stage files take over) |
+| anything else (`drift` again, `outline`, `design` `modules`, `init` other steps) | stop: log, then "`/clear` → `/sg-plan`" (the stage files take over) |
 
 If the conversation grows long, stop at a step boundary with a log line; `/clear` → `/sg-plan` resumes from the state
 (the stages pick up the same work one session each).

@@ -172,10 +172,13 @@ function selfCheck() {
     }
   }
   const spec = parseSections(readText(path.join(ASSETS, 'framework', 'templates', 'feature-spec.md')));
-  for (const t of ['feature-spec', 'module-design']) {
+  for (const t of ['feature-spec', 'module-design', 'area-overview', 'system-overview']) {
     const secs = parseSections(readText(path.join(ASSETS, 'framework', 'templates', `${t}.md`)));
     if (!secs.some((s) => s.required)) problems.push(`${t}.md: no required sections`);
-    if (!secs.some((s) => s.claims)) problems.push(`${t}.md: no claims sections`);
+    // overviews cite features, not code: they have no claims sections
+    if (!t.endsWith('-overview') && !secs.some((s) => s.claims)) problems.push(`${t}.md: no claims sections`);
+    // readable documents start from a picture: each template requires at least one diagram
+    if (!secs.some((s) => s.required && s.diagram)) problems.push(`${t}.md: no required diagram section`);
   }
   // pattern table sanity: ids unique, kinds known, regexes compile
   const ids = new Set();

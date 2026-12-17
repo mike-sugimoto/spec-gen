@@ -139,4 +139,6 @@ Place no file for anything that stays default (templates resolve `{{WS}}/outputs
    of the digests). This may be done right after step 3.
 3. Open questions: `npx spec-gen defer add --type question --title "..." --source "ev:src:SRC-xxx#..." --by sg-init`.
 4. `npx spec-gen log "sg-init done: sources=N, site=..., template=default|custom, concerns=..." --session sg-init`
-5. Tell the user: setup is complete; `/clear` → `/sg-plan` starts planning — first the code structure (module designs), then the feature catalog; then `/sg-run` plans and builds each feature.
+5. Tell the user: setup is complete; `/clear` → `/sg-plan` starts planning — first the skeleton of the specification
+   (大項目 / 中項目 from the documents, for their approval), then the code structure (module designs), then the feature
+   catalog that fills the skeleton; then `/sg-run` plans and builds each feature and rolls finished 大項目 up into overviews.

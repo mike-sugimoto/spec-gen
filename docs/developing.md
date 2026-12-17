@@ -38,15 +38,15 @@ spec-gen/
 flowchart LR
     NEXT{{"spec-gen next --json<br/>recommend() が command と stage を返す"}}
     NEXT -->|init| I["/sg-init<br/>product → documents → code → site → templates"]
-    NEXT -->|drift / design / survey| P["/sg-plan<br/>stages/&lt;stage&gt;.md だけを読む"]
-    NEXT -->|build| R["/sg-run<br/>modes/&lt;mode&gt;.md だけを読む<br/>batch・single・plan・review・resolve"]
+    NEXT -->|drift / outline / design / survey| P["/sg-plan<br/>stages/&lt;stage&gt;.md だけを読む"]
+    NEXT -->|build| R["/sg-run<br/>modes/&lt;mode&gt;.md だけを読む<br/>batch・single・plan・review・overview・resolve"]
     NEXT -->|publish| PB["/sg-publish"]
 ```
 
 - 段階の判定は `src/commands/status.js` の `recommend()` にあります。スキルはその `stage` を見て手順ファイルを選ぶだけです
-- `/sg-plan` の段階の手順は `assets/claude/skills/sg-plan/stages/{drift,design,survey}.md` にあります。SKILL.md は振り分けだけです
-- `/sg-run` のモードの手順は `assets/claude/skills/sg-run/modes/{batch,single,plan,review,resolve}.md` にあります。ウェーブの進め方（resume・claim・active の確認・ステージ A〜D）は `/sg-plan` の design 段階と共有するため `assets/framework/pipeline.md` に置いています
-- `/sg-run` の判断モード（`--resolve`）は、引数なしで生成対象が 0 件のときにも入ります。数値指定（`spec-gen loop` は `/sg-run N --headless` で呼ぶ）では入りません
+- `/sg-plan` の段階の手順は `assets/claude/skills/sg-plan/stages/{drift,outline,design,survey}.md` にあります。SKILL.md は振り分けだけです
+- `/sg-run` のモードの手順は `assets/claude/skills/sg-run/modes/{batch,single,plan,review,overview,resolve}.md` にあります。ウェーブの進め方（resume・claim・active の確認・ステージ A〜D）は `/sg-plan` の design 段階と共有するため `assets/framework/pipeline.md` に置いています
+- `/sg-run` の概要書モード（`--overview`）と判断モード（`--resolve`）は、引数なしで生成対象が 0 件のときにも、この順で入ります（`next --json` の `mode: overview`）。数値指定（`spec-gen loop` は `/sg-run N --headless` で呼ぶ）では入りません
 
 ## 開発コマンド
 

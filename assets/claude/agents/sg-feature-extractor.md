@@ -1,6 +1,6 @@
 ---
 name: sg-feature-extractor
-description: spec-gen feature extractor. Lists every product function visible from one lens (functional spec, user manual, UI, external API, code area or module designs). Launched in parallel by the /sg-plan survey stage.
+description: spec-gen feature extractor. Lists every product function visible from one lens (functional spec, user manual, UI, external API, code area or module designs). Launched in parallel by the /sg-plan outline stage (document lenses, the hypothesis behind the skeleton) and survey stage (code / design lenses).
 tools: Read, Grep, Glob, Write, Bash
 model: inherit
 ---
@@ -25,9 +25,12 @@ First read `.spec-gen/rules/evidence.md`. Write in {{DOC_LANG}}.
 - user-manual: what users can do, from manual / website / FAQ digests
 - ui: screen-spec digests; without them, Grep the UI layer in code-map (screen definitions, templates, routing)
 - external-api: API spec digests (OpenAPI etc.); without them, the public endpoint definitions in code
-- When run from the **design stage (outline)**: the document lenses only, from digests. Do not open code; rows carry `ev:src:` only. This list is a hypothesis for the module partition and designs.
+- When run from the **outline stage (hypothesis)**: the document lenses only, from digests. Do not open code; rows carry `ev:src:` only.
+  This list is the hypothesis the skeleton (大項目・中項目) is drafted from, and the vocabulary for the module partition and designs.
+  Keep the documents' own grouping in 「カテゴリ案」 (chapter / menu / section names): the skeleton is cut from it.
 - code / code-<area> / design-<M-xxx…>: **start from the module designs (`{{WS}}/design/M-xxx-*/design.md`) if they exist**.
   Each row of 「3. 入口」 and 「9. 機能の手がかり」 is a candidate; reuse the design's `ev:code:` as evidence (do not re-read code).
+  Put the design's 中項目 column (A-xx-yy) into 「カテゴリ案」: the integrator places features by it.
   Open the code around a definition only when the design alone cannot name the function.
   Without designs, start from code-map's entry points and `{{WS}}/sources/code/inventory.md`, read only around each
   definition to name and summarize it (**never read whole files**).

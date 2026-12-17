@@ -3,17 +3,18 @@
 ## sg-workspace/state.yaml
 
 ```yaml
-phase: survey            # init → design → survey → build → publish（ステップが全部閉じると自動で進む）
+phase: survey            # init → outline → design → survey → build → publish（ステップが全部閉じると自動で進む）
 steps:
   init:    { product: done, documents: done, code: done, site: done, templates: done }
-  design:  { inventory: done, outline: done, modules: done, modules_approved: done }
+  outline: { hypothesis: done, skeleton: done, skeleton_approved: done }
+  design:  { inventory: done, modules: done, modules_approved: done }
   survey:  { extract: done, merge: in-progress, coverage_review: pending, catalog_approved: pending }
 history:
   - { at: 2026-12-01T10:00:00Z, set: init.product, to: done }
   - { at: 2026-12-08T09:00:00Z, set: survey.coverage_review, to: pending, note: drift since 2026-12-01T10:00:00Z }
 ```
 
-- 更新: `npx spec-gen state set <phase>.<step> pending|in-progress|done|skipped`（phase は init / design / survey）
+- 更新: `npx spec-gen state set <phase>.<step> pending|in-progress|done|skipped`（phase は init / outline / design / survey）
 - `drift apply` は、影響するステップだけを `done` → `pending` に戻し、`phase` も戻した段階に合わせます（history に理由が残ります）
 - 以前の版の state.yaml にある `outputs: { site, templates }` と `phase: outputs` は、読み込み時に `init.site` / `init.templates` と `init` に読み替えます
 
@@ -25,15 +26,22 @@ history:
 { "command": "/sg-plan", "stage": "survey", "step": "merge", "phase": "survey", "reason": "survey 段階: 次は「機能一覧への統合」(merge)" }
 ```
 
+`stage: build` のときは、並行して進められる `/sg-plan` の作業を `also` に入れます（骨子の見直しがあればそれ、無ければ残っているページ層）。
+`step: review`（骨子の見直し）は state のステップではなく、`args: "outline review"` で示します。
+
 | `stage` | `command` | 条件（上から順に判定） |
 |---|---|---|
 | `init` | `/sg-init` | init のステップが残っている |
 | `drift` | `/sg-plan` | コードがベースラインから変わっている、またはベースラインが無いが解析済み |
+| `outline` | `/sg-plan` | outline（骨子）のステップが残っている |
 | `design` | `/sg-plan` | design のステップが残っている、または詳細設計書が未完了のモジュールがある（`step: run`） |
 | `survey` | `/sg-plan` | survey のステップが残っている、または機能フォルダが無い |
+| `outline`（`step: review`） | `/sg-plan outline review` | 機能一覧の承認後、`outline check` がエラー（機能が骨子の外にある）。`/sg-run` より先 |
 | `build` | `/sg-run F-xxx` | 途中（drafting / reviewing / revising）の機能がある |
 | `build` | `/sg-run` | approved の機能がある（プラン未作成の機能も続けて作る） |
 | `build` | `/sg-run` | 承認待ち（planned）またはプラン未作成（identified）の機能がある（プラン作成・承認から始める） |
+| `outline`（`step: review`） | `/sg-plan outline review` | 生成できる機能が無く、未解決の structure DW か承認後の骨子の変更がある（生成できる機能がある間は `also`） |
+| `build` | `/sg-run --overview` | 機能がすべて done になった大項目の概要書、またはシステム全体の概要が未作成・古い（`mode: "overview"`） |
 | `build` | `/sg-run --resolve` | 人の判断待ち（needs-info / blocked / open の DW）がある |
 | `publish` | `/sg-publish` | すべて done |
 
@@ -60,6 +68,71 @@ sources:
 - Word / PowerPoint / Excel は `sg-source-reader` が `sources/converted/<ID>.md` に Markdown 化してから読みます（変換結果も根拠として残す）。
 - `source add` は、そのソースをサブエージェントが確認なしで読めるよう Claude Code の許可を追加します。URL なら `.claude/settings.json` に `WebFetch(domain:<host>)` を、リポジトリ外のパスなら `.claude/settings.local.json` に `Read(//<絶対パス>/**)` を追加します。
 
+## outline/outline.yaml（骨子 — 機能仕様書の大項目・中項目）
+
+sg-outline-architect が資料と製品概要から作り（コードは読まない）、人が承認します（`outline approve` が `outline/approved.yaml` に記録）。
+機能一覧（survey）で各機能を中項目に配置し、コードと食い違う所は項目を足す・外す・分けます。サイトの「機能仕様」はこの順に並びます。
+
+```yaml
+title: "Foo 機能仕様書"
+areas:                      # 大項目
+  - id: A-02                # A-01 …。変えない・再利用しない
+    title: 注文
+    slug: order             # 省略可。フォルダ名 outline/A-02-order/
+    summary: 注文の受付から取消まで
+    origin: docs            # 項目を立てた根拠: docs（資料）| code（コードのみ）| brief（製品概要のみ）
+    evidence: [ev:src:SRC-002#order]
+    groups:                 # 中項目
+      - id: A-02-01         # A-02-01 …。移動しても ID はそのまま
+        title: 注文受付
+        summary: 利用者がカートから注文を確定する
+        includes: 支払い方法の選択
+        excludes: 注文後の変更（A-02-02）
+        origin: docs
+        evidence: [ev:src:SRC-002#checkout]
+      - id: A-02-03
+        title: 一括取込
+        summary: CSV で注文を取り込む
+        origin: code        # 資料に無く、コードで見つかった
+      - id: A-02-04
+        title: ギフト注文
+        out_of_scope: true  # 消さずに外す
+        note: 資料のみ。2024 年に廃止済み（DEC-007）
+```
+
+`npx spec-gen outline check` が検査すること:
+
+| 対象 | エラー | 警告 |
+|---|---|---|
+| 骨子そのもの | ID の形式・重複、title なし、中項目の無い大項目、3 階層目 | summary なし、大項目の中項目が `outline.max_groups_per_area`（既定 8）超 |
+| 機能を配置した後（features.yaml に機能がある） | 中項目の無い機能、存在しない・対象外・大項目の ID を指す `outline:`、**機能の無い中項目** | 中項目の機能が `outline.max_features_per_group`（既定 12）超、別の大項目へ移動した中項目 |
+
+関連するファイル:
+
+| ファイル | 書き手 | 内容 |
+|---|---|---|
+| `outline/approved.yaml` | `outline approve` | 最後に人が承認した骨子（G1c・G2・G1d の見直し）。`outline diff` / `summary` の比較元。編集しない。G1c では `--skeleton`（構造だけを検査） |
+| `outline/drift.md` | `drift apply` | 骨子が根拠にする資料が変わったときの見直しの理由（変わった資料と、それを `evidence` に持つ大項目・中項目）。`state set outline.skeleton_approved done` で CLI が消す |
+| `outline/outline-notes.md` | sg-outline-architect | 骨子の切り方の理由・未決の論点 |
+| `outline/changes.md` | sg-catalog-integrator / sg-outline-architect | 承認後に骨子を変えた理由（日付・項目・変更・理由・きっかけ） |
+| `outline/A-xx-slug/overview.md` | sg-overview-writer | 大項目の概要書（テンプレート `area-overview`）。frontmatter の `stamp` はレビュー後に `outline stamp` が付ける |
+| `outline/A-xx-slug/packet.md` | `outline packet A-xx` | 概要書の作業パケット（中項目・機能の一覧、各仕様書の「概要」「処理の流れ」、構成図、関係する DW） |
+| `outline/A-xx-slug/review.md` | sg-reviewer-consistency（overview モード） | 概要書のレビュー（`verdict: pass` で stamp できる） |
+| `outline/overview.md`・`overview-packet.md`・`overview-review.md` | 同上（`root`） | システム全体の概要（テンプレート `system-overview`） |
+
+概要書の状態（`npx spec-gen outline status`）:
+
+```mermaid
+stateDiagram-v2
+    [*] --> waiting
+    waiting --> ready: 大項目の機能がすべて done
+    ready --> current: check → review pass → outline stamp
+    current --> stale: 子の spec.md・骨子の項目が変わった
+    stale --> current: 書き直し → review → stamp
+```
+
+`stamp` は、概要書がまとめた内容（大項目・中項目の名前と概要、配下の機能の spec.md）のハッシュです。システム全体の概要は、大項目の概要書がすべて `current` になってから `ready` になり、大項目の概要書の本文のハッシュで同じように判定します。
+
 ## survey/features.yaml（機能一覧 — 機能の唯一の正）
 
 ```yaml
@@ -67,7 +140,8 @@ features:
   - id: F-012               # 変えない・再利用しない
     title: 注文取消
     slug: order-cancel      # 英数字。フォルダ名 features/F-012-order-cancel/
-    category: 注文
+    outline: A-02-02        # 骨子の中項目（骨子があれば必須。`outline check` が検査）
+    category: 注文           # 骨子が無いときだけ使う（骨子があれば大項目の名前になる）
     priority: P1            # P0〜P3（ready の並び順に使う）
     summary: 確定済みの注文を利用者が取り消す
     found_in: [user-manual, code]
@@ -188,9 +262,10 @@ exclude:
 | 機能（plan.md / spec.md の `ev:code:` 根拠が変わった。git があれば行単位） | `done` → `revising`（iteration 0 から）、`approved` → `planned`（再承認） |
 | 内容が変わった資料 | registry の status を `registered` に戻し、state の `init.documents` を `pending`（skipped でも）。`/sg-init` で読み直す |
 | 機能（plan.md / spec.md の `ev:src:SRC-xxx` 根拠の資料が変わった） | `done` → `revising`（iteration 0 から）、`approved` → `planned`（再承認） |
+| 骨子の大項目・中項目（`evidence` の `ev:src:SRC-xxx` の資料が変わった） | state の `outline.hypothesis` / `outline.skeleton_approved` を `pending`、`outline/drift.md` を置く |
 | 機能一覧があり、資料が変わった | state の `survey.coverage_review` / `survey.catalog_approved` を `pending` |
 
-`drift apply --only M-001,F-012,SRC-003,catalog` は、指定したモジュール・機能・資料と、キーワードで指定したステップ（`modules` = design の 2 ステップ、`catalog` = survey の 2 ステップ）だけを戻します。
+`drift apply --only M-001,F-012,SRC-003,outline,catalog` は、指定したモジュール・機能・資料と、キーワードで指定したステップ（`modules` = design の 2 ステップ、`outline` = outline の 2 ステップ、`catalog` = survey の 2 ステップ）だけを戻します。
 選ばなかったものは見直し不要として扱い、ベースラインはそれも含めて前へ進みます（選ばなかった資料は、いまの内容がベースラインになります）。影響範囲に無い ID や、戻すものが無いキーワードはエラーになり、何も変更しません。
 
 ## survey/drift.md（機能一覧を見直す理由）
@@ -212,6 +287,7 @@ modules:
     summary: 注文の登録・変更・取消と、その状態管理
     paths: ["src/order/**", "SRC-002:batch/order*.cbl"]
     depends_on: [M-002]     # 参考情報（作成順は制約しない）
+    outline: [A-02-01, A-02-02]  # 主に支える骨子の中項目（共通基盤なら省略）
 ```
 
 ## design/M-xxx-slug/packet.md と design.md（詳細設計書）
@@ -222,6 +298,28 @@ modules:
   加えて `npx spec-gen check M-xxx` が、packet.md のユニットが **すべて** 本文に現れることを検査する
   （その行を含む `ev:code:` 範囲、ユニット ID、またはバッククォートで囲んだ名前 `` `GET /orders` ``）
 - レビュー・状態遷移・`done` の条件は機能と同じ（`spec-gen design status / claim / ready`、`review summary M-xxx`）
+- 読み手は 2 種類: 人（散文と図。「6. 主要な処理フロー」は図が必須）と AI エージェント（表）。表の列はテンプレートのまま固定し、
+  1 行 1 項目、ID（`U-`・`M-`・`F-`・`A-xx-yy`）は専用の列に書きます
+
+### design/M-xxx-slug/design.json と design/index.json（詳細設計のデータ）
+
+`npx spec-gen design export`（`site sync` も実行）が design.md の表を読み取って書き出します。LLM は使いません。
+
+```json
+{
+  "module": "M-003", "title": "注文管理", "status": "done", "outline": ["A-02-01"],
+  "summary": "注文の登録・変更・取消と、その状態管理を担う。",
+  "entries": [
+    { "row": { "ユニット": "U-5e205693", "種別": "route", "入口": "`POST /orders/:id/cancel`", "処理の概要": "注文を取り消す", "中項目": "A-02-02", "確度・根拠": "【確定】 `ev:code:src/orders/routes.js#L40-L52`" },
+      "label": "confirmed", "refs": ["ev:code:src/orders/routes.js#L40-L52"], "units": ["U-5e205693"], "outline": ["A-02-02"], "modules": [], "features": [], "dw": [] }
+  ],
+  "interfaces": [], "data": [], "dependencies": [], "structure": [], "crosscutting": [], "feature_hints": []
+}
+```
+
+`design/index.json` は全モジュールの要約（`modules`: ID・名前・状態・概要・中項目・依存・関係する機能・件数）と、
+ユニット → モジュール（`units`）、データ → それを扱うモジュール（`tables`）、モジュール間の依存（`dependencies`）の索引です。
+サイトでは `sg-data/design-index.json` として公開し、詳細設計の一覧ページに依存関係の図を載せます。
 
 ## survey/catalog-parts/ と survey/merge-candidates.md（分割した統合）
 
@@ -311,11 +409,12 @@ frontmatter の `spec_sha` は生成したときの spec.md のハッシュで�
 
 ## features/F-xxx-slug/spec.md（機能仕様書）
 
-テンプレートの **章マーカー** を残したまま書きます。
+テンプレート（`feature-spec@2`）の **章マーカー** を残したまま書きます。読み手は業務を知っていてコードを知らない人が先、開発者が後です。
+「1. 概要」に骨子での位置づけ（大項目 > 中項目。plan.md から写す）を書き、「3. 処理の流れ（図解）」の図で全体をつかめるようにします。
 
 ```markdown
 <!-- sg:section id="rules" required claims -->
-## 5. 処理・業務ルール
+## 6. 処理・業務ルール
 
 1. 【確定】 出荷済みの注文は取り消せない `ev:code:src/orders/cancel.py#L9-L10`
 2. 【推定】 取消時に在庫が戻る（名前からの推定） `ev:code:src/stock/restore.py#L3`
@@ -329,6 +428,18 @@ frontmatter の `spec_sha` は生成したときの spec.md のハッシュで�
 | `id="..."` | 章の ID（英小文字・ハイフン） | テンプレートの required 章がすべてある |
 | `required` | 空にしてはいけない | 見出し・表ヘッダ・（例文）以外の内容がある |
 | `claims` | 主張の章 | 箇条書きの先頭レベルと表の各行に確度ラベル、【確定】にはコード根拠、【不明】には DW |
+| `diagram` | 図の章 | Mermaid の図（` ```mermaid `）が 1 つ以上ある。`required` と併せれば常に、そうでなければ「該当なし（理由）」以外の内容があるとき |
+
+既定のテンプレートで図が必要な章:
+
+| 文書 | 必須の図 | 内容があれば図 |
+|---|---|---|
+| 機能仕様書（feature-spec） | 3. 処理の流れ | 8. 状態の変化、10. 画面・操作の流れ |
+| 詳細設計書（module-design） | 6. 主要な処理フロー | — |
+| 大項目の概要書（area-overview） | 2. 機能の構成、3. 業務の流れ | 5. 共有するデータと状態 |
+| システム全体の概要（system-overview） | 2. 全体構成、3. 利用者と主な業務の流れ | 5. 外部システムとの関係 |
+
+図は主張ではありません（確度ラベルは付けない）。図に描いた手順・状態は、同じ文書のどこかに確度ラベル付きの主張として書きます。
 
 ## 根拠参照（evidence refs）
 
@@ -390,7 +501,7 @@ pages/P-001-order-list/
 ```yaml
 items:
   - id: DW-004
-    type: conflict          # question | gap | conflict | todo
+    type: conflict          # question | gap | conflict | todo | structure（骨子の大項目・中項目が合わない）
     title: 取消可能時間: マニュアル 48h / コード 24h
     status: open            # open | resolved
     features: [F-012]
@@ -427,7 +538,7 @@ sections:
       - { slug: overview/product, title: 製品概要, from: sources/product-brief.md }
   - label: 機能仕様
     generate: features      # done の spec.md を展開（--include-drafts でドラフトも）
-    group_by: category
+    group_by: outline       # 大項目 → 中項目 → 機能。大項目ごとに概要書のページ（未作成なら構成図と一覧）。骨子が無ければ category
   - label: 付録
     pages:
       - { slug: appendix/deferred, title: 未解決事項, generate: deferred }

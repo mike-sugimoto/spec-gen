@@ -22,8 +22,10 @@ First read `.spec-gen/rules/context.md`. Only you write `{{WS}}/design/modules.y
 
 ## Partitioning
 
-0. If `{{WS}}/survey/extracts/*.md` exist (the documented function list), use their names and categories as vocabulary and as a sanity check
-   (functions of one document section usually belong together). **Code structure decides the cut**; the list is a hint, not a constraint.
+0. If `{{WS}}/outline/outline.yaml` exists (the approved skeleton: 大項目 → 中項目 of the functional spec), use its names as
+   vocabulary for module titles, and give each module `outline:` — the 中項目 it mainly serves (a shared foundation may
+   serve none: leave it out). The extracts `{{WS}}/survey/extracts/*.md` are a further hint. **Code structure decides the
+   cut**: the skeleton is the business view, a module is the code's view; never bend paths to mirror the skeleton.
 1. A module is "a cohesive responsibility readable as one design document". Prefer business domains (orders, members,
    billing, ...); cut by technical layer (controller / service / repository) only when each layer has its own readers.
 2. Size: about 10–80 source files and up to ~30 entry units per module; split larger ones.
@@ -32,7 +34,7 @@ First read `.spec-gen/rules/context.md`. Only you write `{{WS}}/design/modules.y
 4. Run `npx spec-gen coverage --gate design` and fix paths until `unassigned` and `overlapping` are 0.
    - Tests, generated code, samples and anything not worth documenting: leave out of modules.yaml and write
      "exclusion proposals (glob and reason)" in `{{WS}}/design/partition-notes.md` (the human decides on scope.yaml).
-5. Give each module a `summary` (1–2 sentences) and `depends_on` where known.
+5. Give each module a `summary` (1–2 sentences), `depends_on` where known, and `outline` (step 0).
 
 ## Reply (≤ 10 lines)
 

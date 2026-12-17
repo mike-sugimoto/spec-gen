@@ -19,7 +19,10 @@ Talk to the user in {{COMM_LANG}}.
 1. Confirm the scope: done specs only (default) or drafts too (`--include-drafts` in `$ARGUMENTS`). If pages are not
    approved yet (`also` / `next` points to `/sg-plan survey pages…`), say the page list is incomplete; publishing may go ahead.
    Open DW items do not block publishing; tell the user they appear in the appendix 「未解決事項」.
+   With an outline, `npx spec-gen outline status`: a 大項目 without a current overview is published with a generated
+   page (its structure diagram and feature list); offer `/sg-run --overview` first.
 2. Check all specs: `npx spec-gen check --all`. List features with errors and ask whether to exclude or fix them.
+   Then `npx spec-gen design export` (machine-readable designs; `site sync` also publishes them as JSON).
 3. Sync: `npx spec-gen site sync [--include-drafts]`
 4. Ask the user to build (or run it with their permission): `cd {{SITE}} && npm install && npm run build`
    (local preview: `npm run dev`). On `Node.js vX is not supported by Astro`, show the required version from

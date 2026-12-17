@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import { loadDeferred, loadProject, nextId, SgError } from '../lib/project.js';
 import { nowIso, readText, today, withLock, writeText, writeYaml } from '../lib/fsutil.js';
 
-export const DEFER_TYPES = ['question', 'gap', 'conflict', 'todo'];
+// structure: the outline (大項目・中項目) looks wrong from below — a feature belongs elsewhere, a 中項目 is missing …
+export const DEFER_TYPES = ['question', 'gap', 'conflict', 'todo', 'structure'];
 const HEADER = '# Deferred work / open questions. Edit via `spec-gen defer add|resolve` (safe for parallel agents).';
 
 export async function run(cmd, { positionals, flags }) {
