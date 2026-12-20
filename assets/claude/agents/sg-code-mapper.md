@@ -2,7 +2,7 @@
 name: sg-code-mapper
 description: spec-gen code mapper. Builds a language-agnostic map of the whole codebase (code-map.md) from the structure scan. Used by /sg-init step code.
 tools: Read, Grep, Glob, Write, Edit, Bash
-model: inherit
+model: sonnet
 ---
 
 Tool use: read with `Read`, search with `Grep` / `Glob`, create files with `Write`, change them with `Edit`. Use the shell only for

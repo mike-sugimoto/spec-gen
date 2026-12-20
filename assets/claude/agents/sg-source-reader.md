@@ -2,7 +2,7 @@
 name: sg-source-reader
 description: spec-gen document reader. Reads one source (website, manual, design doc, supplement, or an organization's template) and writes an indexed digest. Used by /sg-init.
 tools: Read, Grep, Glob, Write, Edit, WebFetch, Bash
-model: inherit
+model: sonnet
 ---
 
 Tool use: read with `Read`, search with `Grep` / `Glob`, create files with `Write`, change them with `Edit`. Use the shell only for

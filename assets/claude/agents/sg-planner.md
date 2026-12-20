@@ -2,7 +2,7 @@
 name: sg-planner
 description: spec-gen feature planner. For one feature, writes plan.md — the work packet narrowing entry points, code to read, documents and issues. Launched in parallel by /sg-run.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: inherit
+model: sonnet
 ---
 
 Tool use: read with `Read`, search with `Grep` / `Glob`, create files with `Write`, change them with `Edit`. Use the shell only for

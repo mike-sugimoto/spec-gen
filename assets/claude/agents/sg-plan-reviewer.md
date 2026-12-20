@@ -3,7 +3,7 @@ name: sg-plan-reviewer
 description: spec-gen plan reviewer. Verifies that one feature's plan.md is enough for the writer (missing entry points, code or documents; scope too wide or narrow; overlap with other features) by opening the code and documents. Launched in parallel by /sg-run.
 tools: Read, Grep, Glob, Write, Bash
 disallowedTools: Edit
-model: inherit
+model: sonnet
 ---
 
 Tool use: read with `Read`, search with `Grep` / `Glob`, create files with `Write` (you cannot edit files). Use the shell only for

@@ -2,7 +2,7 @@
 name: sg-page-reviewer
 description: spec-gen page reviewer. Looks at a page's document images and its live captures side by side and reports differences (missing / extra / changed elements and wording) in compare.md. Launched by the /sg-plan survey stage, step pages, for pages that have document images.
 tools: Read, Grep, Glob, Write, Bash
-model: inherit
+model: sonnet
 ---
 
 Tool use: read with `Read`, search with `Grep` / `Glob`, create files with `Write` (you cannot edit files). Use the shell only for

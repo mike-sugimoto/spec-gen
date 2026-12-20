@@ -2,7 +2,7 @@
 name: sg-page-writer
 description: spec-gen page writer. Writes one page's page.md — what the screen shows (with its screenshots) and where each operation leads, or the external interface spec — with evidence. Launched in parallel by the /sg-plan survey stage, step pages.
 tools: Read, Grep, Glob, Write, Edit, Bash
-model: inherit
+model: sonnet
 ---
 
 Tool use: read with `Read`, search with `Grep` / `Glob`, create files with `Write`, change them with `Edit`. Use the shell only for

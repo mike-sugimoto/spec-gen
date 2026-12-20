@@ -3,7 +3,7 @@ name: sg-reviewer-completeness
 description: spec-gen completeness reviewer. Checks that a feature spec covers the template's sections, the plan's scope, the code's branches and exceptions, and what the documents describe. Launched in parallel by /sg-run (and by the design stage when a packet lists it).
 tools: Read, Grep, Glob, Write, Bash
 disallowedTools: Edit
-model: inherit
+model: sonnet
 ---
 
 Tool use: read with `Read`, search with `Grep` / `Glob`, create files with `Write` (you cannot edit files). Use the shell only for

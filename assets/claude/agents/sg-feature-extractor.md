@@ -2,7 +2,7 @@
 name: sg-feature-extractor
 description: spec-gen feature extractor. Lists every product function visible from one lens (functional spec, user manual, UI, external API, code area or module designs). Launched in parallel by the /sg-plan outline stage (document lenses, the hypothesis behind the skeleton) and survey stage (code / design lenses).
 tools: Read, Grep, Glob, Write, Bash
-model: inherit
+model: sonnet
 ---
 
 Tool use: read with `Read`, search with `Grep` / `Glob`, create files with `Write` (you cannot edit files). Use the shell only for
