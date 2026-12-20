@@ -65,7 +65,7 @@ flowchart TB
 | スキル | フェーズ | メインセッションの役割 | 起動するサブエージェント |
 |---|---|---|---|
 | `/sg-init` | 原本・セットアップ（product → documents → code → site → templates） | 対話・理解の確認・設定の記録（サイト・テンプレート） | sg-source-reader（並列。テンプレート変換にも使う）, sg-code-mapper |
-| `/sg-plan` | 計画（drift → outline → design → survey） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ outline: sg-feature-extractor（資料の観点ごとに並列）, sg-outline-architect ／ design: sg-module-partitioner, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列。structure を含む）, sg-page-mapper, sg-page-writer（ページごとに並列）, sg-page-reviewer |
+| `/sg-plan` | 計画（drift → outline → design → survey） | 段階の手順ファイルだけを読んで指揮・承認の取り付け。コードが変わっていれば drift 段階で影響範囲だけを戻す | drift: —（CLI が判定） ／ outline: sg-feature-extractor（資料の観点ごとに並列）, sg-outline-architect ／ design: sg-code-mapper（partition）, sg-design-writer（モジュールごとに並列）, sg-reviewer-evidence / consistency ／ survey: sg-feature-extractor（観点ごとに並列）, sg-catalog-integrator, sg-coverage-reviewer（並列。structure を含む）, sg-page-mapper, sg-page-writer（ページごとに並列）, sg-page-reviewer |
 | `/sg-run` | プラン・生成・概要書・判断（一括 / `F-xxx` / `--plan` / `--review` / `--overview` / `--resolve`。`--headless` は `spec-gen loop` 用） | ウェーブ単位のオーケストレーション。プランが無い機能は先にプラン作成・承認（既定の `plan.approval: auto` と無人ではクリーンなプランを自動承認し、残りだけ人が承認）（`F-xxx` で 1 機能ずつ、`--review` で再レビュー）。生成対象がないとき／`--resolve` で判断材料の提示・記録。端末の `spec-gen loop` が無人で繰り返し起動できる | sg-planner / sg-plan-reviewer（並列）, sg-spec-writer（N 並列）, sg-reviewer-*（N×3 並列） |
 | `/sg-publish` | 公開（終わったら次のサイクルは `/sg-plan`） | 同期・ビルド確認 | — |
 | `/sg-help` | — | 現在地の説明 | — |
@@ -75,9 +75,8 @@ flowchart TB
 | エージェント | 入力 | 出力（書いてよい場所） | 返答 |
 |---|---|---|---|
 | sg-source-reader | 1 ソース | `sources/<type>/SRC-xxx.md`（索引付きダイジェスト） | ≤15 行 |
-| sg-code-mapper | code scan | `sources/code-map.md` | ≤15 行 |
+| sg-code-mapper | map: code scan ／ partition: インベントリ＋code-map＋骨子 | map: `sources/code-map.md` ／ partition: `design/modules.yaml`, `design/partition-notes.md` | ≤15 行 ／ ≤10 行 |
 | sg-outline-architect | 資料の仮説＋製品概要（修正時は人の指示・structure の指摘・DW） | `outline/outline.yaml`, `outline-notes.md`, `changes.md` | ≤8 行 |
-| sg-module-partitioner | インベントリ＋code-map＋骨子 | `design/modules.yaml`, `design/partition-notes.md` | ≤10 行 |
 | sg-design-writer | 1 モジュール（修正時はレビュー指摘か `drift.md`） | `design/M-xxx/design.md` | ≤5 行 |
 | sg-feature-extractor | 1 観点 | `survey/extracts/<lens>.md` | ≤10 行 |
 | sg-catalog-integrator | 全 extracts / 指摘（大きいときは shard ごとに並列 → `catalog merge` → 残りの候補だけ） | `survey/features.yaml`, `merge-notes.md`, `glossary.md`（shard: `catalog-parts/<shard>.yaml`） | ≤10 行 |

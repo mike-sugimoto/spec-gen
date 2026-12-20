@@ -1,6 +1,6 @@
 ---
 name: sg-planner
-description: spec-gen feature planner. For one feature, writes plan.md — the work packet narrowing entry points, code to read, documents and issues. Launched in parallel by /sg-run.
+description: spec-gen feature planner (one feature's plan.md). Launched only by /sg-run; not for ad-hoc requests.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 ---

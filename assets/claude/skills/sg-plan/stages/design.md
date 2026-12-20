@@ -30,10 +30,10 @@ baseline for drift and the entry units for the coverage gates; the CLI refuses t
 ## Step 2: modules — partition
 
 **Reopened by drift** (modules.yaml exists and some code files are in no module): do not rebuild. Tell
-`sg-module-partitioner` to "add only the unassigned files from `npx spec-gen coverage` to existing or new modules;
+`sg-code-mapper` (task partition) to "add only the unassigned files from `npx spec-gen coverage` to existing or new modules;
 keep existing IDs and splits". In Step 3 show only the changes and run `npx spec-gen design scaffold --refresh`.
 
-1. Launch the `sg-module-partitioner` subagent (tell it whether `{{WS}}/outline/outline.yaml` and `{{WS}}/survey/extracts/*.md` exist — its vocabulary and the `outline:` of each module) to write `{{WS}}/design/modules.yaml` (until `npx spec-gen coverage --gate design` passes).
+1. Launch the `sg-code-mapper` subagent with task **partition** (tell it whether `{{WS}}/outline/outline.yaml` and `{{WS}}/survey/extracts/*.md` exist — its vocabulary and the `outline:` of each module) to write `{{WS}}/design/modules.yaml` (until `npx spec-gen coverage --gate design` passes).
 2. Show its summary and the `npx spec-gen coverage` summary. For each exclusion proposed in `{{WS}}/design/partition-notes.md`,
    ask the user; add accepted ones to scope.yaml.
 3. `npx spec-gen state set design.modules done`.
@@ -44,7 +44,7 @@ keep existing IDs and splits". In Step 3 show only the changes and run `npx spec
    Name the 中項目 no module serves (they may be documented only — the catalog will tell).
    Use plain words: *source file* = one analysed file, *unit* = a screen / route / job / table found inside files, *module* = one design document.
    Tokens are a rough estimate (±30%) of what one subagent must read; flag modules marked ⚠ (over budget) and say the split rationale in terms of tokens and units.
-2. Ask whether any split, granularity or name should change. Have `sg-module-partitioner` apply changes; re-check `--gate design`.
+2. Ask whether any split, granularity or name should change. Have `sg-code-mapper` (task partition) apply changes; re-check `--gate design`.
 3. On approval: `npx spec-gen design scaffold` (creates `design/M-xxx-slug/packet.md` with its units) →
    `npx spec-gen state set design.modules_approved done`.
 

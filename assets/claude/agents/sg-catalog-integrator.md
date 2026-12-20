@@ -1,6 +1,6 @@
 ---
 name: sg-catalog-integrator
-description: spec-gen catalog integrator. Merges per-lens extracts into the ID'd feature catalog (features.yaml) and applies coverage findings. Used by the /sg-plan survey stage.
+description: spec-gen catalog integrator (survey/features.yaml). Launched only by /sg-plan; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: inherit
 ---

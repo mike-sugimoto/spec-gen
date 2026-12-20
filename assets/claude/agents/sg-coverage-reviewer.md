@@ -1,6 +1,6 @@
 ---
 name: sg-coverage-reviewer
-description: spec-gen catalog coverage reviewer. Checks features.yaml for missing, duplicated or uneven features from one viewpoint (docs-to-catalog, cross-check, or structure — the outline's 大項目・中項目 against the features placed in them). Entry-unit coverage is checked by the CLI instead. Launched in parallel by the /sg-plan survey stage.
+description: spec-gen catalog coverage reviewer (one viewpoint). Launched only by /sg-plan; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Bash
 model: inherit
 ---

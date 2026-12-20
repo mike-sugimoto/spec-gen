@@ -1,6 +1,6 @@
 ---
 name: sg-spec-writer
-description: spec-gen feature spec writer. Within an approved plan.md, reads the code and documents and writes spec.md from the template with evidence; also applies review fixes. Launched by /sg-run.
+description: spec-gen feature spec writer (one feature's spec.md). Launched only by /sg-run; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: inherit
 ---

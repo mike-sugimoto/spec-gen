@@ -95,7 +95,7 @@ npm install -D github:mike-sugimoto/spec-gen#v0.6.1 && npx spec-gen install
 |---|---|---|---|
 | product | 製品について答える | 製品概要を作成し確認を取る | `sources/product-brief.md` |
 | documents | 外部公開資料 → 既存設計書 → 補足資料の順に、URL・ファイルを渡す（`inbox/<区分>/`。無い／古いも申告） | 登録 →（Web は `source fetch` で原文を保存）→ sg-source-reader を並列起動 → 区分ごとに要約を確認 | `sources/{public-docs,design-docs,supplements}/SRC-xxx.md`, `sources/converted/SRC-xxx/` |
-| code | ソースの場所を教える・対象外を指定 | `code scan`（言語非依存）→ sg-code-mapper | `sources/code/SRC-xxx-scan.md`, `sources/code-map.md` |
+| code | ソースの場所を教える・対象外を指定 | `code scan`（言語非依存）→ sg-code-mapper（map） | `sources/code/SRC-xxx-scan.md`, `sources/code-map.md` |
 | site | 公開先の URL・base、コードへのリンク、公開範囲を決める。`npm install` を実行 | GitHub Pages + Astro/Starlight の確認 → `site init` | `.spec-gen/custom/config.yaml`, `docs-site/`, `.github/workflows/deploy-docs.yml` |
 | templates | 社内テンプレートがあれば渡す。必須章を決める。章立ての変更希望を伝える | 機能仕様書テンプレート（Office 文書は変換して章に `sg:section` マーカーを付ける）とサイトの章立て。既定のままなら何も置かない | （変更したときだけ）`outputs/templates/feature-spec.md`, `outputs/templates/root-structure.yaml` |
 
@@ -224,7 +224,7 @@ flowchart LR
 flowchart TB
     subgraph P1["分割"]
         direction LR
-        INV["inventory<br/>コード単位"] --> MOD["modules<br/>sg-module-partitioner<br/>（骨子の語彙・中項目）"] --> G1{"gate design<br/>全ファイルが<br/>ちょうど 1 モジュール"}
+        INV["inventory<br/>コード単位"] --> MOD["modules<br/>sg-code-mapper（partition）<br/>（骨子の語彙・中項目）"] --> G1{"gate design<br/>全ファイルが<br/>ちょうど 1 モジュール"}
         G1 -->|NG| MOD
     end
     subgraph P2["承認"]
@@ -245,7 +245,7 @@ flowchart TB
 | ステップ | 内容 | 成果物 |
 |---|---|---|
 | inventory | `code inventory` でコード単位を抽出（初回はコードのベースラインも記録）。件数が不自然なら、パターンの追加（`inventory.patterns`）や対象外（`scope.yaml`、理由必須）を人と決める | `sources/code/inventory.{json,md}`, `sources/code/scope.yaml`, `sources/code/snapshot.json` |
-| modules | sg-module-partitioner がモジュールに分割し、各モジュールの中項目（`outline`）を付ける。`coverage --gate design` が通るまで（未所属・重複 0）。drift で戻ったときは未割り当てのファイルだけを足す | `design/modules.yaml` |
+| modules | sg-code-mapper（partition）がモジュールに分割し、各モジュールの中項目（`outline`）を付ける。`coverage --gate design` が通るまで（未所属・重複 0）。drift で戻ったときは未割り当てのファイルだけを足す | `design/modules.yaml` |
 | modules_approved | 人が分け方を承認（G1b）→ `design scaffold`（drift 後は `--refresh` で既存 packet のユニット一覧も更新） | `design/M-xxx-slug/packet.md` |
 | 生成 | `/sg-run` と同じパイプライン（claim → 書き手並列 → check → レビュアー並列 → 修正）をモジュールに適用。終わったら `design export` | `design/M-xxx-slug/design.md`, `design.json`, `design/index.json` |
 

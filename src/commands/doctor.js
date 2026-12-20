@@ -131,6 +131,8 @@ function selfCheck() {
     const dir = f.split('/')[0];
     if (data.name !== dir) problems.push(`skill ${f}: name "${data.name}" != folder "${dir}"`);
     if (!data.description) problems.push(`skill ${f}: description missing`);
+    // skills are typed by the human; a model-invocable skill puts its description in every context and gets picked by mistake
+    if (String(data['disable-model-invocation']) !== 'true') problems.push(`skill ${f}: needs disable-model-invocation: true`);
   }
   const agents = listFiles(path.join(ASSETS, 'claude', 'agents')).filter((f) => f.endsWith('.md'));
   const agentNames = new Set();
@@ -138,6 +140,11 @@ function selfCheck() {
     const { data } = parseFrontmatter(readText(path.join(ASSETS, 'claude', 'agents', f)));
     if (!data.name || !data.description) problems.push(`agent ${f}: name/description missing`);
     if (data.name !== path.basename(f, '.md')) problems.push(`agent ${f}: name "${data.name}" != file name`);
+    // agent descriptions sit in every main-session context: one short line, and only the sg-* skills launch them
+    const desc = String(data.description ?? '');
+    if (desc.length > 160 || !/Launched only by .*not for ad-hoc requests\.$/.test(desc)) {
+      problems.push(`agent ${f}: description must be ≤160 chars and end with "Launched only by /sg-…; not for ad-hoc requests."`);
+    }
     // an agent that cannot use Edit must not be told to change files with it
     const has = (v, t) => String(v ?? '').split(/[\s,]+/).includes(t);
     const canEdit = has(data.tools, 'Edit') && !has(data.disallowedTools, 'Edit');

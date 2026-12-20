@@ -1,6 +1,6 @@
 ---
 name: sg-reviewer-evidence
-description: spec-gen evidence reviewer (hallucination check). Opens the cited code and documents for each claim of a spec or module design and checks they say what is written. Launched in parallel by /sg-run and the /sg-plan design stage.
+description: spec-gen evidence reviewer (one spec or design). Launched only by /sg-run and /sg-plan; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Bash
 disallowedTools: Edit
 model: sonnet

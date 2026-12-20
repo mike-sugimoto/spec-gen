@@ -1,6 +1,6 @@
 ---
 name: sg-plan-reviewer
-description: spec-gen plan reviewer. Verifies that one feature's plan.md is enough for the writer (missing entry points, code or documents; scope too wide or narrow; overlap with other features) by opening the code and documents. Launched in parallel by /sg-run.
+description: spec-gen plan reviewer (one feature's plan.md). Launched only by /sg-run; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Bash
 disallowedTools: Edit
 model: sonnet

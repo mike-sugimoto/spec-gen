@@ -1,6 +1,6 @@
 ---
 name: sg-reviewer-consistency
-description: spec-gen consistency reviewer. Checks a spec or module design against the glossary, decisions, other specs, documents and its place in the outline, and its readability; also reviews 大項目 / system overviews against their children. Launched in parallel by /sg-run (also --overview) and the /sg-plan design stage.
+description: spec-gen consistency reviewer (one spec, design or overview). Launched only by /sg-run and /sg-plan; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Bash
 disallowedTools: Edit
 model: inherit

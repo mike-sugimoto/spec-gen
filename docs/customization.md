@@ -178,8 +178,8 @@ Claude Code のサンドボックス（OS レベルの隔離）を使うと、�
 
 | `model:` | エージェント | 理由 |
 |---|---|---|
-| `inherit` | sg-spec-writer, sg-design-writer, sg-overview-writer, sg-outline-architect, sg-module-partitioner, sg-catalog-integrator, sg-page-mapper, sg-coverage-reviewer, sg-reviewer-consistency | 最終成果物を書く／全体の構造や網羅性を判断する |
-| `sonnet` | sg-source-reader, sg-code-mapper, sg-feature-extractor, sg-planner, sg-plan-reviewer, sg-page-writer, sg-page-reviewer, sg-reviewer-evidence, sg-reviewer-completeness | 1 件ずつ範囲が決まった読み取り・抽出・照合で、件数が多い（後段でレビューされる） |
+| `inherit` | sg-spec-writer, sg-design-writer, sg-overview-writer, sg-outline-architect, sg-code-mapper, sg-catalog-integrator, sg-page-mapper, sg-coverage-reviewer, sg-reviewer-consistency | 最終成果物を書く／全体の構造や網羅性を判断する |
+| `sonnet` | sg-source-reader, sg-feature-extractor, sg-planner, sg-plan-reviewer, sg-page-writer, sg-page-reviewer, sg-reviewer-evidence, sg-reviewer-completeness | 1 件ずつ範囲が決まった読み取り・抽出・照合で、件数が多い（後段でレビューされる） |
 
 レビュアーを書き手と別のモデルにすると、異なる視点も得られます。すべてを同じモデルにしたいときは `model:` を
 `inherit`（または `opus` / `sonnet`）に書き換えます。書き換えたファイルは更新時に上書きされず、新版が `*.sg-new` として並びます。

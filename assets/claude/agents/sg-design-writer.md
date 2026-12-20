@@ -1,6 +1,6 @@
 ---
 name: sg-design-writer
-description: spec-gen module design writer. For one module, reads every code unit in packet.md and writes design.md (structure, entry points, interfaces, data, flows, dependencies) with evidence; also applies review fixes. Launched in parallel by the /sg-plan design stage.
+description: spec-gen module design writer (one module's design.md). Launched only by /sg-plan; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: inherit
 ---

@@ -76,7 +76,7 @@ Then point to `/clear` → `/sg-plan` (site / templates are done; init ends here
    **read-only**.
 2. `npx spec-gen source add --type code --title "<repository>" --location <path>`
 3. Language-agnostic structure scan: `npx spec-gen code scan <path> --id SRC-xxx` → `{{WS}}/sources/code/SRC-xxx-scan.md`
-4. Launch the `sg-code-mapper` subagent to build `{{WS}}/sources/code-map.md` from the scan (several repositories:
+4. Launch the `sg-code-mapper` subagent with task **map** to build `{{WS}}/sources/code-map.md` from the scan (several repositories:
    one per repository in parallel, then merge their overviews into one 「全体像」 in code-map.md yourself).
 5. Present: stack, roles of main directories, entry-point kinds and counts, cross-cutting mechanisms, concerns
    (generated code, apparently dead code, config-dependent behavior). Ask whether this is right and which directories are

@@ -1,5 +1,5 @@
 # モジュール一覧（システム構造の単位。詳細設計書 1 冊 = 1 モジュール）。
-# sg-module-partitioner が作り、人が承認する。承認後 `spec-gen design scaffold` で design/M-xxx-slug/ を作成する。
+# sg-code-mapper（partition）が作り、人が承認する。承認後 `spec-gen design scaffold` で design/M-xxx-slug/ を作成する。
 # paths: コードルートからの相対 glob（複数ルートなら "SRC-001:glob"）。
 # すべてのソースファイルがちょうど 1 つのモジュールに属するようにする（`spec-gen coverage --gate design` で検査）。
 modules:

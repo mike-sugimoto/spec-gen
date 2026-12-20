@@ -1,6 +1,6 @@
 ---
 name: sg-reviewer-completeness
-description: spec-gen completeness reviewer. Checks that a feature spec covers the template's sections, the plan's scope, the code's branches and exceptions, and what the documents describe. Launched in parallel by /sg-run (and by the design stage when a packet lists it).
+description: spec-gen completeness reviewer (one spec or design). Launched only by /sg-run and /sg-plan; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Bash
 disallowedTools: Edit
 model: sonnet

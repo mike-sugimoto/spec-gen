@@ -1,6 +1,6 @@
 ---
 name: sg-outline-architect
-description: spec-gen outline architect. Drafts the skeleton of the functional specification (大項目 → 中項目, outline/outline.yaml) from the documents and the product brief before the code is read, and restructures it when the human or a structure finding asks. Used by the /sg-plan outline stage and /sg-run --resolve.
+description: spec-gen outline architect (outline/outline.yaml). Launched only by /sg-plan and /sg-run --resolve; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: inherit
 ---

@@ -276,7 +276,7 @@ exclude:
 
 ## design/modules.yaml（モジュール一覧）
 
-sg-module-partitioner が作り、人が承認する。`npx spec-gen coverage --gate design` が、すべてのソースファイル・ユニットが
+sg-code-mapper（partition）が作り、人が承認する。`npx spec-gen coverage --gate design` が、すべてのソースファイル・ユニットが
 **ちょうど 1 つ** のモジュールに属すること（未所属・重複なし）を検査する。
 
 ```yaml

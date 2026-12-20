@@ -1,6 +1,6 @@
 ---
 name: sg-overview-writer
-description: spec-gen overview writer. Rolls finished feature specs up into the overview of one 大項目 (outline/A-xx-*/overview.md), or the area overviews up into the system overview — readable, diagram-first, citing features by ID. Launched by /sg-run --overview.
+description: spec-gen overview writer (大項目 / system overview). Launched only by /sg-run --overview; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: inherit
 ---

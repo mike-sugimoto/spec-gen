@@ -1,6 +1,6 @@
 ---
 name: sg-page-mapper
-description: spec-gen page mapper. Groups the approved feature catalog into pages (one screen, or one external API / command group) and writes survey/pages.yaml; for products without UI it bases the external spec on an existing API/command spec, else derives it from the code. Used by the /sg-plan survey stage, step pages.
+description: spec-gen page mapper (survey/pages.yaml). Launched only by /sg-plan; not for ad-hoc requests.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: inherit
 ---

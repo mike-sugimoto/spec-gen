@@ -1,6 +1,7 @@
 ---
 name: sg-help
-description: spec-gen の現在地と次にやることを示す。「次は何をすればいい？」「spec-gen の進捗は？」と聞かれたときに使う。
+description: spec-gen の現在地と次にやることを示す。
+disable-model-invocation: true
 allowed-tools: Bash(npx spec-gen *) Read
 ---
 
