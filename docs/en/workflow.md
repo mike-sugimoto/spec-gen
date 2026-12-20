@@ -1,6 +1,6 @@
 # Workflow — how sessions run
 
-[日本語](../workflow.md) | **English**
+**English** | [日本語](../ja/workflow.md)
 
 You type four commands (plus `/sg-help`) and go round the cycle below. Each command takes **one or more sessions**, and
 one session handles one stage (one mode). At the end of a session the state is always in files, so `/clear` and the same command continue from there.
@@ -216,7 +216,7 @@ flowchart LR
     R --> AP["outline approve<br/>resolve the DWs"]
 ```
 
-**Why the outline comes first** (hypotheses from outside → facts from inside → reconcile → build up) is explained under [Approach in the README](../../README.en.md#approach-outline-first-fill-in-and-correct-from-code-then-build-up-and-verify).
+**Why the outline comes first** (hypotheses from outside → facts from inside → reconcile → build up) is explained under [Approach in the README](../../README.md#approach-outline-first-fill-in-and-correct-from-code-then-build-up-and-verify).
 
 ### 2.2 design stage — module designs (system structure)
 

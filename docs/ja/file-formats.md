@@ -1,6 +1,6 @@
 # File formats
 
-**日本語** | [English](en/file-formats.md)
+[English](../en/file-formats.md) | **日本語**
 
 ## sg-workspace/state.yaml
 

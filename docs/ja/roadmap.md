@@ -1,6 +1,6 @@
 # Roadmap
 
-**日本語** | [English](en/roadmap.md)
+[English](../en/roadmap.md) | **日本語**
 
 ## v0.1（このリポジトリ）
 
@@ -33,7 +33,7 @@
 ## v0.7（配布と英語ドキュメント）
 
 - [x] APM（Agent Package Manager）での配布: `apm install mike-sugimoto/spec-gen --target claude` で入口のスキル `/sg-setup` を入れる
-- [x] 英語版の README・ドキュメント（`README.en.md`、`docs/en/`）
+- [x] 英語版の README・ドキュメント（`README.md`、`docs/en/`。日本語は `README.ja.md`、`docs/ja/` に移動）
 
 ## 次の版の候補
 

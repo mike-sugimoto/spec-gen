@@ -1,6 +1,6 @@
 # CLI — the deterministic processing behind the skills
 
-[日本語](../cli.md) | **English**
+**English** | [日本語](../ja/cli.md)
 
 In spec-gen, everything that should not be left to an LLM is done by the CLI (`npx spec-gen`): state transitions, numbering,
 deciding what is next, checking that evidence exists, measuring coverage, comparing code and documents with their baselines,

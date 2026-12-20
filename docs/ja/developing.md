@@ -1,6 +1,6 @@
 # Developing spec-gen
 
-**日本語** | [English](en/developing.md)
+[English](../en/developing.md) | **日本語**
 
 ## リポジトリ構成
 
@@ -27,7 +27,7 @@ spec-gen/
 ├── apm.yml                    APM（Agent Package Manager）のマニフェスト
 ├── .apm/skills/sg-setup/      APM で配る入口のスキル（CLI を入れて install を実行する）
 ├── test/                      node:test（e2e・並列ロック・段階の判定・drift）
-└── docs/                      日本語。英語版は docs/en/
+└── docs/                      en/（メイン）と ja/
 ```
 
 `assets/` 内のテキストは install 時に `{{WS}} {{SITE}} {{DOC_LANG}} {{COMM_LANG}} {{PROJECT}} {{VERSION}}` が置換されます（補助ファイルも同じ）。
@@ -99,8 +99,8 @@ README やドキュメントだけの修正は、版を上げずに `develop` �
 - 補助ファイルでは `` !`command` `` の自動実行と `$ARGUMENTS` の置換が効かない。「最初に `npx spec-gen ...` を実行する」と明示的に書く
 - サブエージェントの返答は短く、成果物はファイルへ。メインセッションの文脈を守る。1 セッションで扱うのは 1 段階（1 モード）
 - 共有ファイルを更新する新しい操作を作るときは `withLock` を使い、並列テストを追加する
-- 仕様書の形式を変えたら `assets/framework/templates/feature-spec.md`、`src/commands/check.js`、`assets/framework/rules/evidence.md`、`docs/file-formats.md` とテストを同時に更新する
-- ドキュメントは日本語（`README.md`、`docs/`）と英語（`README.en.md`、`docs/en/`）の両方を保守する。同じ変更で両方を更新する
+- 仕様書の形式を変えたら `assets/framework/templates/feature-spec.md`、`src/commands/check.js`、`assets/framework/rules/evidence.md`、`docs/{en,ja}/file-formats.md` とテストを同時に更新する
+- ドキュメントは英語（`README.md`、`docs/en/`。メイン）と日本語（`README.ja.md`、`docs/ja/`）の両方を保守する。同じ変更で両方を更新する
 - フレームワーク固有の知識（入口・データ定義の書き方）は `src/lib/inventory-patterns.js` のパターン表にだけ足す。各パターンにはテスト（`test/cli.test.js` の inventory テスト）に 1 例を追加する
 - コードの走査対象（既定で除外するディレクトリなど）を変えるときは、`code scan`・`code inventory`・スナップショット（`src/lib/snapshot.js`）が同じ規則を使っていることを保つ。ずれると drift が誤検知する
 - 機能・モジュールの状態を自動で戻す処理を足すときは `src/lib/features.js` の `TRANSITIONS` に従う。done / blocked / needs-info から出る遷移は自動で新しいサイクル（iteration 0、前のレビューは `reviews/cycle-<k>/` へ退避）になる。それ以外の状態から新しいサイクルとして戻すなら `setFeatureStatus(..., { newCycle: true })`
@@ -117,7 +117,7 @@ README やドキュメントだけの修正は、版を上げずに `develop` �
 | フェーズのステップ名を変える場合 | `src/lib/project.js` の `PHASES`、`src/commands/status.js` の `STEP_HINT` |
 | 案内文 | `sg-help` の地図、`assets/claude-md-block.md`、各スキルの「次は `/clear` → …」、エージェントの description |
 | ルール | `assets/framework/rules/hil.md`（人の関与点）、`assets/framework/pipeline.md` |
-| ドキュメント | `README.md`、`docs/workflow.md`、`docs/architecture.md`（スキルの表）、`docs/roadmap.md` と、それぞれの英語版 |
+| ドキュメント | `README.md`、`docs/en/workflow.md`、`docs/en/architecture.md`（スキルの表）、`docs/en/roadmap.md` と、それぞれの日本語版 |
 
 削除したスキルは、利用者が `npx spec-gen install` を再実行するとマニフェストに基づいて自動で消えます（利用者が編集していれば残して報告します）。
 最後に `npm run lint:assets` で、参照しているエージェント・フレームワークのファイル・補助ファイルが実在することを確認します。
@@ -132,4 +132,4 @@ README やドキュメントだけの修正は、版を上げずに `develop` �
 
 ## Claude Code での開発の進め方（このリポジトリ自体）
 
-このリポジトリの `CLAUDE.md` に開発ルールがあります。設計の全体像は `docs/architecture.md` を、セッションの流れは `docs/workflow.md` を参照してください。
+このリポジトリの `CLAUDE.md` に開発ルールがあります。設計の全体像は [architecture.md](architecture.md) を、セッションの流れは [workflow.md](workflow.md) を参照してください。

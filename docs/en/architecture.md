@@ -1,6 +1,6 @@
 # Architecture
 
-[日本語](../architecture.md) | **English**
+**English** | [日本語](../ja/architecture.md)
 
 spec-gen takes the way BMAD-METHOD works (separate sessions, with context passed through files) and applies it
 **in reverse: code and documents → specifications**.

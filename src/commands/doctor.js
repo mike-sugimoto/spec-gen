@@ -124,7 +124,7 @@ export function referenceProblems(skillNames, root = PKG_ROOT) {
   const known = new Set(skillNames);
   const files = [
     'README.md',
-    'README.en.md',
+    'README.ja.md',
     ...listFiles(path.join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`),
     ...listFiles(path.join(root, 'assets')).filter((f) => f.endsWith('.md')).map((f) => `assets/${f}`),
     APM_SKILL,

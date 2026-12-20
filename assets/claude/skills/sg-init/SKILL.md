@@ -132,7 +132,7 @@ Place no file for anything that stays default (templates resolve `{{WS}}/outputs
    付録（参照資料・コード網羅性・未解決事項・決定事項）. **Only if** the user wants changes, copy the default to
    `{{WS}}/outputs/templates/root-structure.yaml` and edit it. `from:` is relative to the workspace; missing pages show as 「未作成」.
 3. Other documents the user wants (screen list, API list, batch list, report list, ...): record each with
-   `npx spec-gen defer add --type todo --title "追加文書: <name>" --by sg-init` (v0.1 generates feature specs only; see `docs/roadmap.md`).
+   `npx spec-gen defer add --type todo --title "追加文書: <name>" --by sg-init` (v0.1 generates feature specs only; see `docs/en/roadmap.md`).
 4. Show the resolved templates with `npx spec-gen template list` → `npx spec-gen state set init.templates done`
 5. Optional preview: `npx spec-gen site sync`, then the user runs `cd {{SITE}} && npm run dev`.
 

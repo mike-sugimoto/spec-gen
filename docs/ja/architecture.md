@@ -1,6 +1,6 @@
 # Architecture
 
-**日本語** | [English](en/architecture.md)
+[English](../en/architecture.md) | **日本語**
 
 spec-gen は「BMAD-METHOD の運び方（セッションを区切り、成果物ファイルで文脈を渡す）」を、
 **逆向き（コード＋資料 → 仕様書）** に適用したフレームワークです。

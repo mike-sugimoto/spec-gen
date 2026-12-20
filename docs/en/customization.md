@@ -1,6 +1,6 @@
 # Customization
 
-[日本語](../customization.md) | **English**
+**English** | [日本語](../ja/customization.md)
 
 `npx spec-gen install` (including running it again to update) touches only the following.
 

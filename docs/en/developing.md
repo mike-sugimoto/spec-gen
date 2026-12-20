@@ -1,6 +1,6 @@
 # Developing spec-gen
 
-[日本語](../developing.md) | **English**
+**English** | [日本語](../ja/developing.md)
 
 ## Repository layout
 
@@ -27,7 +27,7 @@ spec-gen/
 ├── apm.yml                    APM (Agent Package Manager) manifest
 ├── .apm/skills/sg-setup/      entry-point skill distributed through APM (installs the CLI and runs install)
 ├── test/                      node:test (e2e, parallel locks, choosing the stage, drift)
-└── docs/                      Japanese; English versions in docs/en/
+└── docs/                      en/ (primary) and ja/
 ```
 
 On install, `{{WS}} {{SITE}} {{DOC_LANG}} {{COMM_LANG}} {{PROJECT}} {{VERSION}}` are replaced in the text files under `assets/` (supporting files too).
@@ -99,8 +99,8 @@ Instead, only `/sg-setup` is distributed and deployment is left to `npx spec-gen
 - Automatic execution of `` !`command` `` and replacement of `$ARGUMENTS` do not work in supporting files. Say explicitly "first run `npx spec-gen ...`"
 - Subagents reply briefly and write deliverables to files. Protect the main session's context. One session handles one stage (one mode)
 - When adding an operation that updates a shared file, use `withLock` and add a parallel test
-- When the spec format changes, update `assets/framework/templates/feature-spec.md`, `src/commands/check.js`, `assets/framework/rules/evidence.md`, `docs/file-formats.md` and the tests together
-- Documentation is maintained in Japanese (`README.md`, `docs/`) and English (`README.en.md`, `docs/en/`). Update both in the same change
+- When the spec format changes, update `assets/framework/templates/feature-spec.md`, `src/commands/check.js`, `assets/framework/rules/evidence.md`, `docs/{en,ja}/file-formats.md` and the tests together
+- Documentation is maintained in English (`README.md`, `docs/en/`, primary) and Japanese (`README.ja.md`, `docs/ja/`). Update both in the same change
 - Add framework-specific knowledge (how entry points and data definitions are written) only to the pattern table in `src/lib/inventory-patterns.js`. Add one example per pattern to the tests (the inventory test in `test/cli.test.js`)
 - When changing what is scanned (default excluded directories and so on), keep `code scan`, `code inventory` and the snapshot (`src/lib/snapshot.js`) on the same rules; otherwise drift reports false changes
 - When adding something that returns a feature or module to an earlier state automatically, follow `TRANSITIONS` in `src/lib/features.js`. Transitions out of done / blocked / needs-info start a new cycle automatically (iteration 0, previous reviews moved to `reviews/cycle-<k>/`). To start a new cycle from another state, use `setFeatureStatus(..., { newCycle: true })`
@@ -117,7 +117,7 @@ When adding or merging skills (for example sg-resolve → `/sg-run --resolve`, s
 | If the step names of a phase change | `PHASES` in `src/lib/project.js`, `STEP_HINT` in `src/commands/status.js` |
 | Guidance text | The map in `sg-help`, `assets/claude-md-block.md`, "next: `/clear` → …" in each skill, agent descriptions |
 | Rules | `assets/framework/rules/hil.md` (where people are involved), `assets/framework/pipeline.md` |
-| Documentation | `README.md`, `docs/workflow.md`, `docs/architecture.md` (table of skills), `docs/roadmap.md`, and their English versions |
+| Documentation | `README.md`, `docs/en/workflow.md`, `docs/en/architecture.md` (table of skills), `docs/en/roadmap.md`, and their Japanese versions |
 
 A deleted skill disappears when users run `npx spec-gen install` again, based on the manifest (if they edited it, it is kept and reported).
 Finally, run `npm run lint:assets` to confirm that every agent, framework file and supporting file referred to exists.

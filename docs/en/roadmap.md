@@ -1,6 +1,6 @@
 # Roadmap
 
-[日本語](../roadmap.md) | **English**
+**English** | [日本語](../ja/roadmap.md)
 
 ## v0.1
 
@@ -33,7 +33,7 @@
 ## v0.7 (distribution and English documentation)
 
 - [x] Distribution through APM (Agent Package Manager): `apm install mike-sugimoto/spec-gen --target claude` adds the entry-point skill `/sg-setup`
-- [x] English README and documentation (`README.en.md`, `docs/en/`)
+- [x] English README and documentation (`README.md`, `docs/en/`; Japanese moved to `README.ja.md`, `docs/ja/`)
 
 ## Candidates for the next versions
 
