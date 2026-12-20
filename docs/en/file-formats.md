@@ -571,7 +571,7 @@ Generated pages are recorded in `.sg-generated.json`, and the next sync replaces
 Written by `npx spec-gen install`. Neither people nor agents edit it.
 
 ```json
-{ "version": "0.8.0", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", ".spec-gen/pipeline.md": "<sha256>" } }
+{ "version": "0.8.1", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", ".spec-gen/pipeline.md": "<sha256>" } }
 ```
 
 On reinstall, the hash at installation, the current hash and the hash of the new version are compared for each file.

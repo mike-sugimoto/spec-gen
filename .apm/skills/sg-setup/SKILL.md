@@ -16,7 +16,7 @@ Talk to the user in the language they use. If a step fails, show the error and s
 
 1. Run `node --version`. spec-gen needs Node.js 22 or later; if it is older or missing, say so and stop.
 2. Read `.spec-gen/config.yaml`. If it exists this is an **update**, otherwise a **new installation**.
-3. Read `node_modules/spec-gen/package.json` if it exists. If its `version` is newer than 0.8.0, do not downgrade:
+3. Read `node_modules/spec-gen/package.json` if it exists. If its `version` is newer than 0.8.1, do not downgrade:
    tell the user to run `apm update` to refresh this skill, skip step 3 and continue with the installed version.
 4. New installation only: if this directory looks like the product's source code rather than a repository for the specs,
    say that a separate repository is recommended and ask whether to continue here.
@@ -37,7 +37,7 @@ To choose different languages for conversation and specs, or other folder names,
 ## 3. Install the CLI as a local dependency
 
 ```bash
-npm install -D github:mike-sugimoto/spec-gen#v0.8.0
+npm install -D github:mike-sugimoto/spec-gen#v0.8.1
 ```
 
 The local dependency is required. Never run `npx spec-gen` before this succeeds: npx would look the name up on the npm

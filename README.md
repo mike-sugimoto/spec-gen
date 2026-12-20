@@ -105,7 +105,7 @@ add `--yes` to skip the questions and use the defaults and flags.
 
 spec-gen is not published on npm. **Install it from GitHub.**
 
-- `github:mike-sugimoto/spec-gen` installs the latest release (the `main` branch). To pin a version, add a tag: `github:mike-sugimoto/spec-gen#v0.8.0`.
+- `github:mike-sugimoto/spec-gen` installs the latest release (the `main` branch). To pin a version, add a tag: `github:mike-sugimoto/spec-gen#v0.8.1`.
   Either way the installed commit is recorded in package-lock.json, so everyone using the same lock file gets the same version.
 - **Always install it as a local dependency.** With `npx spec-gen` alone, npx looks for the package every time a skill calls it, and if
   someone publishes an unrelated package under the same name on npm, that package could be run. `npx spec-gen doctor` shows ✖ when it is not a local dependency.

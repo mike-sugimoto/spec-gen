@@ -39,6 +39,7 @@
 
 - [x] **Built-in English**: templates, confidence labels, section names in the instructions, workspace and site files, CLI tables and messages follow `document_language` / `communication_language`.
       Existing Japanese-labelled specs stay valid
+- [x] v0.8.1: overview packets list every open DW the specs cite, reopened features can be built at once, `check` verifies the number of cells in table rows
 
 ## Candidates for the next versions
 

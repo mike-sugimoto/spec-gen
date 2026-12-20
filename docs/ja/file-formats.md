@@ -570,7 +570,7 @@ sections:
 `npx spec-gen install` が書きます。人もエージェントも編集しません。
 
 ```json
-{ "version": "0.8.0", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", ".spec-gen/pipeline.md": "<sha256>" } }
+{ "version": "0.8.1", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", ".spec-gen/pipeline.md": "<sha256>" } }
 ```
 
 再インストール時は、ファイルごとに「インストールしたときのハッシュ」「いまのハッシュ」「新しい版のハッシュ」を比べます。
