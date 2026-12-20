@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import YAML from 'yaml';
 import { parseArgs } from '../src/lib/args.js';
 import { nextId, normalizeFeatureId } from '../src/lib/project.js';
 import { parseSections, checkCodeRef } from '../src/commands/check.js';
@@ -274,6 +275,37 @@ function buildFixture(n = 1) {
   }
   return root;
 }
+
+test('state from before v0.6: design.outline moves to the outline phase; an approved catalog skips the skeleton', () => {
+  const root = buildFixture(1);
+  const file = path.join(root, 'sg-workspace', 'state.yaml');
+  const v05 = (catalog) => [
+    'phase: build',
+    'steps:',
+    '  init: { product: done, documents: done, code: done, site: done, templates: done }',
+    '  design: { inventory: done, outline: done, modules: done, modules_approved: done }',
+    `  survey: { extract: done, merge: done, coverage_review: done, catalog_approved: ${catalog}, pages: skipped, pages_approved: skipped }`,
+    'history: []',
+    '',
+  ].join('\n');
+
+  // mid-build: keep building with the categories, no outline stage in the way
+  fs.writeFileSync(file, v05('done'));
+  const n = JSON.parse(sg(root, 'next', '--json'));
+  assert.equal(n.command, '/sg-run');
+  sg(root, 'state', 'set', 'init.product', 'done'); // the next write persists the migration
+  const saved = YAML.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(saved.steps.outline, { hypothesis: 'done', skeleton: 'skipped', skeleton_approved: 'skipped' });
+  assert.equal(saved.steps.design.outline, undefined);
+  assert.ok(saved.history.some((h) => /migrated to v0\.6/.test(h.note ?? '')));
+
+  // before the catalog approval: the skeleton comes first, the hypothesis is kept
+  fs.writeFileSync(file, v05('pending'));
+  const s = JSON.parse(sg(root, 'status', '--json'));
+  assert.deepEqual(s.steps.outline, { hypothesis: 'done', skeleton: 'pending', skeleton_approved: 'pending' });
+  assert.equal(s.steps.design.outline, undefined);
+  assert.equal(JSON.parse(sg(root, 'next', '--json')).stage, 'outline');
+});
 
 test('portableLocation keeps repo/sibling paths relative and far paths absolute', () => {
   const root = path.resolve('/work/team/spec');

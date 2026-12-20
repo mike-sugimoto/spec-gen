@@ -11,6 +11,10 @@ At each step start: `npx spec-gen state set outline.<step> in-progress`.
 stays done): documents the skeleton cites changed and were re-read. Step 1 re-runs only their lenses, Step 2 is skipped,
 Step 3 starts with the architect revising the skeleton from the new extracts. The catalog is updated after this (survey).
 
+**Adopted later** (`/sg-plan outline skeleton` while the catalog is already approved, e.g. a workspace from before v0.6
+whose skeleton steps were skipped): draft and approve as usual; the existing features have no 中項目 yet, so `next` then
+routes to `review`, where `sg-outline-architect` places them.
+
 **`review`** (`/sg-plan outline review`, the `step` of `next --json`) is not a state step: it is the re-check of an approved
 skeleton once the catalog exists. Go to "Review" below.
 

@@ -189,7 +189,34 @@ export function defaultState() {
 }
 
 export function loadState(p) {
-  return deepMerge(defaultState(), readYaml(p.state, {}));
+  return deepMerge(defaultState(), migrateState(readYaml(p.state, {})));
+}
+
+/**
+ * state.yaml from before v0.6 has no `outline` phase; its hypothesis step was `design.outline`. Move that step, and when
+ * the catalog is already approved skip the skeleton: features keep their categories and building goes on (an outline
+ * can still be adopted with `/sg-plan outline skeleton`). Before the catalog approval the skeleton comes first, as in a
+ * new workspace. Applied on every read; the next `state set` writes it back.
+ */
+export function migrateState(s) {
+  const steps = s?.steps;
+  if (!steps || steps.outline) return s;
+  const old = steps.design?.outline;
+  if (steps.design) delete steps.design.outline;
+  const approved = ['done', 'skipped'].includes(steps.survey?.catalog_approved);
+  if (old === undefined && !approved) return s;
+  const closed = (v) => ['done', 'skipped'].includes(v);
+  steps.outline = {
+    hypothesis: old ?? (approved ? 'skipped' : 'pending'),
+    skeleton: approved ? 'skipped' : 'pending',
+    skeleton_approved: approved ? 'skipped' : 'pending',
+  };
+  if (approved && !closed(steps.outline.hypothesis)) steps.outline.hypothesis = 'skipped';
+  (s.history ??= []).push({
+    at: new Date().toISOString(),
+    note: `migrated to v0.6: design.outline → outline.hypothesis${approved ? '; skeleton skipped (catalog already approved)' : ''}`,
+  });
+  return s;
 }
 
 // ---------------------------------------------------------------- registry & catalog

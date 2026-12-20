@@ -16,7 +16,7 @@ history:
 
 - 更新: `npx spec-gen state set <phase>.<step> pending|in-progress|done|skipped`（phase は init / outline / design / survey）
 - `drift apply` は、影響するステップだけを `done` → `pending` に戻し、`phase` も戻した段階に合わせます（history に理由が残ります）
-- 以前の版の state.yaml にある `outputs: { site, templates }` と `phase: outputs` は、読み込み時に `init.site` / `init.templates` と `init` に読み替えます
+- v0.6 より前の state.yaml（`outline` フェーズが無い）は、読み込み時に `design.outline` を `outline.hypothesis` に移します。機能一覧が承認済み（`survey.catalog_approved` が done / skipped）なら `outline.skeleton`・`skeleton_approved` を skipped にし、機能はカテゴリのまま生成を続けます（後から骨子を入れるときは `/sg-plan outline skeleton`）。未承認なら新しいワークスペースと同じく骨子から進みます。次の `state set` で書き戻され、history に記録されます
 
 ## next --json（次にやることの判定）
 
