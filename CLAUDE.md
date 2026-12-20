@@ -10,8 +10,10 @@ This repository is the **framework itself** (an npm package). It is installed in
 - Every command that read-modify-writes a shared workspace file must use `withLock` and be safe for parallel agents.
 - Keep the input-agnostic promise: no language- or framework-specific logic in the CLI except data tables
   (e.g. extension → language in `src/commands/code.js`).
-- Changing the spec format means updating together: `assets/framework/templates/feature-spec.md`,
+- Changing the spec format means updating together: `assets/framework/templates/feature-spec.md` and its English version under `assets/locales/en/`,
   `src/commands/check.js`, `assets/framework/rules/evidence.md`, `docs/{en,ja}/file-formats.md`, and tests.
+- Text for users exists in Japanese and English: templates in `assets/` + `assets/locales/en/`, terms quoted in skills / agents / rules in
+  `assets/locales/en/terms.yaml`, CLI text through `tr()` / `say()` (`src/lib/locale.js`). `npm run lint:assets` checks them.
 - Skills stay under 500 lines; move long procedures to supporting files next to SKILL.md.
 - Docs are in English (`README.md`, `docs/en/`, primary) and Japanese (`README.ja.md`, `docs/ja/`), with Mermaid diagrams; update both languages together; code and code comments in English.
 

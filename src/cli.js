@@ -50,7 +50,7 @@ Session state (used by /sg-* skills)
   state phase <phase>                      Force the current phase
   log "<message>" [--session <name>]       Append a handoff note to sessions/log.md
 
-Sources (原本)
+Sources
   source add --type <t> --title <s> --location <path|url> [--note <s>]
                                            t = product-brief|website|public-doc|design-doc|code|supplement
   source set <SRC-ID> [--status s] [--digest path] [--title s] [--location p]
@@ -82,15 +82,15 @@ Headless runner (run in a terminal, not inside Claude Code)
                                            on the limits, a failed run, or a run that changed nothing.
                                            Each run is logged to sessions/loop.jsonl
 
-Outline (骨子: 大項目 A-01 → 中項目 A-01-01 → features)
+Outline (areas A-01 → groups A-01-01 → features)
   outline check [--json]                   Validate outline/outline.yaml; once features exist, also their placement:
-                                           every feature in one active 中項目, no empty 中項目, sizes readable
+                                           every feature in one active group, no empty group, sizes readable
   outline summary [--json]                 Tree with feature counts / bases, system diagram, changes since approval
   outline diff [--json]                    Added / removed / renamed / moved nodes since the last approval
   outline approve [--skeleton]             Record the current outline as approved (the next diff base);
                                            --skeleton checks the structure only (skeleton approval before the catalog)
-  outline diagram [A-xx]                   Mermaid: the system map, or one 大項目 with its 中項目 and features
-  outline status [--json]                  Roll-up overviews: waiting | ready | stale | current (大項目, then system)
+  outline diagram [A-xx]                   Mermaid: the system map, or one area with its groups and features
+  outline status [--json]                  Roll-up overviews: waiting | ready | stale | current (areas, then system)
   outline packet <A-xx|root>               Write the overview writer's packet (children's summaries and flows)
   outline check <A-xx|root> [--json]       Check an overview: sections, diagrams, every child mentioned, refs
   outline stamp <A-xx|root> [--force]      After a passing check and review: mark the overview current
@@ -105,7 +105,7 @@ Detailed design (modules, M-xxx)
   coverage [--gate design|catalog] [--json]
                                            Unit coverage: module assignment, design docs, features
 
-Pages (画面・外部インターフェース単位のまとめ)
+Pages (screens / external interfaces)
   page scaffold                            Create pages/P-xxx-slug/page.md from survey/pages.yaml
   page list [--json]                       Pages with surface, features, screenshot count
   page check [--json]                      Validate pages.yaml: refs, entry-unit coverage, screenshots

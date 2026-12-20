@@ -63,6 +63,7 @@ flowchart TB
 `/sg-plan` の段階ごとの手順は補助ファイル（`.claude/skills/sg-plan/stages/{drift,outline,design,survey}.md`）、`/sg-run` のモードごとの手順は `.claude/skills/sg-run/modes/{batch,single,plan,review,overview,resolve}.md` にあり、判定した段階・モードのファイルだけを読みます。
 ウェーブの進め方と書き手 → チェック → レビュー → 修正の手順は `.spec-gen/pipeline.md` にまとめ、機能（`/sg-run`）とモジュール（`/sg-plan` の design 段階）で共有します。
 指示文（スキル・エージェント・pipeline・rules）は英語で、生成物は `document_language`、会話は `communication_language` で書かれます。
+指示文が引用する章名とラベルは、install 時に仕様書の言語に合わせて展開されます（[言語](customization.md#言語) を参照）。
 
 | スキル | フェーズ | メインセッションの役割 | 起動するサブエージェント |
 |---|---|---|---|

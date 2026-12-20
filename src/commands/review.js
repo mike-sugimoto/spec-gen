@@ -7,6 +7,7 @@ import { readText } from '../lib/fsutil.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures, DRIFT_FILE, readFeature, setFeatureStatus, specHash } from '../lib/features.js';
 import { withLock } from '../lib/fsutil.js';
+import { tr } from '../lib/locale.js';
 
 // Review reports live in features/F-xxx/reviews/<reviewer>-it<N>.md with frontmatter:
 //   reviewer: evidence | completeness | consistency
@@ -174,7 +175,7 @@ function sheet(p, flags) {
   const rows = planRows(p, flags.status);
   const take = rows.slice(0, limit);
   const out = [
-    '| # | 機能 | 状態 | スコープ | 入口・読む量 | 論点・リスク | 人への確認事項 | プランレビュー |',
+    tr('| # | 機能 | 状態 | スコープ | 入口・読む量 | 論点・リスク | 人への確認事項 | プランレビュー |', '| # | Feature | State | Scope | Entry points, reading | Issues, risks | Questions for you | Plan review |'),
     '|---|---|---|---|---|---|---|---|',
   ];
   take.forEach((r, i) => {
@@ -182,18 +183,18 @@ function sheet(p, flags) {
     const sec = fs.existsSync(f.plan) ? planSections(parseFrontmatter(readText(f.plan)).body) : {};
     const flagsCol = [
       r.check !== 'ok' && `check ${r.check}`,
-      r.oversize && 'OVERSIZE（分割を提案）',
-      fs.existsSync(path.join(f.dir, 'drift.md')) && 'コード変更',
+      r.oversize && tr('OVERSIZE（分割を提案）', 'OVERSIZE (propose a split)'),
+      fs.existsSync(path.join(f.dir, 'drift.md')) && tr('コード変更', 'code changed'),
     ].filter(Boolean);
-    const review = r.review !== 'missing' ? `${r.review}（critical ${r.findings.critical ?? 0} / major ${r.findings.major ?? 0}）` : r.review_needed ? 'なし（未実施）' : '不要（小さいプラン）';
+    const review = r.review !== 'missing' ? `${r.review} (critical ${r.findings.critical ?? 0} / major ${r.findings.major ?? 0})` : r.review_needed ? tr('なし（未実施）', 'none (not run)') : tr('不要（小さいプラン）', 'not needed (small plan)');
     out.push(
       `| ${i + 1} | ${cell([`${r.id} ${r.title}`])} | ${cell(flagsCol.length ? flagsCol : ['ok'])} | ${cell(items(sec['1']))} | ` +
-        `${cell([`入口 ${r.entry_points}`, `${r.read_files} ファイル（${fmtTokens(r.read_tokens)} トークン）`])} | ` +
+        `${cell([tr(`入口 ${r.entry_points}`, `${r.entry_points} entry points`), tr(`${r.read_files} ファイル（${fmtTokens(r.read_tokens)} トークン）`, `${r.read_files} files (${fmtTokens(r.read_tokens)} tokens)`)])} | ` +
         `${cell(items(sec['6']))} | ${cell(items(sec['8']))} | ${cell([review, ...majorFindings(f.dir)])} |`,
     );
   });
-  if (!rows.length) out.push('| — | 承認待ちのプランはありません | | | | | | |');
-  if (rows.length > take.length) out.push('', `残り ${rows.length - take.length} 件は次のセッションで扱います。`);
+  if (!rows.length) out.push(tr('| — | 承認待ちのプランはありません |', '| — | No plans are waiting for approval |') + ' | | | | | |');
+  if (rows.length > take.length) out.push('', tr(`残り ${rows.length - take.length} 件は次のセッションで扱います。`, `The remaining ${rows.length - take.length} are for the next session.`));
   console.log(out.join('\n'));
   return 0;
 }
@@ -220,6 +221,6 @@ function majorFindings(dir) {
 function cell(list) {
   const cut = (t) => (t.length > 60 ? `${t.slice(0, 59)}…` : t);
   const shown = list.slice(0, 3).map(cut);
-  if (list.length > 3) shown.push(`…他 ${list.length - 3} 件`);
+  if (list.length > 3) shown.push(tr(`…他 ${list.length - 3} 件`, `…${list.length - 3} more`));
   return (shown.join('<br>') || '—').replaceAll('|', '\\|');
 }

@@ -1,0 +1,8 @@
+{
+  "title": "{{PROJECT}} Specification",
+  "site": "",
+  "base": "/",
+  "lang": "en",
+  "localeLabel": "English",
+  "sidebar": [{ "label": "Home", "link": "/" }]
+}

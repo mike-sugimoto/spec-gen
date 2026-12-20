@@ -1,0 +1,65 @@
+# Root structure of the functional specification (chapters of the whole site)
+# `spec-gen site sync` makes the pages and the sidebar from this file.
+# For a structure of your own, put it in {{WS}}/outputs/templates/root-structure.yaml.
+#
+# page:    slug (URL), title, from (path relative to the workspace) or generate (sources | deferred)
+# section: generate: features expands the feature specs, generate: modules the module designs
+#          (group_by: outline bundles them by area → group of the skeleton, with an overview page per area;
+#           without a skeleton they are bundled by category, as with group_by: category)
+# section: generate: pages expands the pages per screen / external interface (with screen images), which link to the feature specs
+# page:    generate: coverage is the coverage report of code units (result of spec-gen coverage)
+
+title: "{{PROJECT}} Functional Specification"
+
+sections:
+  - label: Introduction
+    pages:
+      - slug: index
+        title: "{{PROJECT}} Functional Specification"
+        from: sources/product-brief.md
+      - slug: guide/how-to-read
+        title: How to read this specification
+        from: outputs/how-to-read.md
+
+  - label: Product overview
+    pages:
+      - slug: overview/system
+        title: System overview
+        from: outline/overview.md
+      - slug: overview/product
+        title: Product overview
+        from: sources/product-brief.md
+      - slug: overview/architecture
+        title: System structure
+        from: sources/code-map.md
+      - slug: overview/glossary
+        title: Glossary
+        from: glossary.md
+
+  - label: Screens and interfaces
+    generate: pages
+    index_title: Pages
+
+  - label: Module designs (system structure)
+    generate: modules
+    index_title: Modules
+
+  - label: Feature specs
+    generate: features
+    group_by: outline
+    index_title: Features
+
+  - label: Appendix
+    pages:
+      - slug: appendix/sources
+        title: Source documents
+        generate: sources
+      - slug: appendix/coverage
+        title: Code coverage
+        generate: coverage
+      - slug: appendix/deferred
+        title: Open items
+        generate: deferred
+      - slug: appendix/decisions
+        title: Decisions
+        from: decisions.md

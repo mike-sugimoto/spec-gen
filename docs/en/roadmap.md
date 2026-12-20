@@ -35,9 +35,13 @@
 - [x] Distribution through APM (Agent Package Manager): `apm install mike-sugimoto/spec-gen --target claude` adds the entry-point skill `/sg-setup`
 - [x] English README and documentation (`README.md`, `docs/en/`; Japanese moved to `README.ja.md`, `docs/ja/`)
 
+## v0.8 (built-in English)
+
+- [x] **Built-in English**: templates, confidence labels, section names in the instructions, workspace and site files, CLI tables and messages follow `document_language` / `communication_language`.
+      Existing Japanese-labelled specs stay valid
+
 ## Candidates for the next versions
 
-- [ ] **Built-in English templates**, confidence labels and CLI messages
 - [ ] **Detailed specifications** (how): templates and pipeline for sequence diagrams, class responsibilities, CRUD tables, state transitions
 - [ ] **Generated cross-cutting documents**: lists of screens, APIs and batches, and a table CRUD matrix (aggregated from features.yaml and the specs)
 - [ ] Extensions to `spec-gen check`: whether a quoted phrase exists on the evidence line (`ev:code:...#L10 "CANCEL_WINDOW"`), a minimum number of claims per section

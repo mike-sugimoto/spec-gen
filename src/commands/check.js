@@ -9,10 +9,13 @@ import { codeRoots } from './source.js';
 import { decisionIds } from './defer.js';
 import { loadPages, shotsOf } from '../lib/pages.js';
 import { renderBundle, writeBundle } from '../lib/bundle.js';
+import { GUIDANCE, LABELS, tr } from '../lib/locale.js';
 
 export const SECTION_RE = /<!--\s*sg:section\s+([^>]*?)\s*-->/g;
 export const EV_RE = /`ev:(code|src|run|decision):([^`\s]+)`/g;
 const DW_RE = /\bDW-\d{3,}\b/g;
+const GUIDANCE_RE = new RegExp(`^([-*+]|\\d+\\.)?\\s*${GUIDANCE}\\s*$`);
+const LEFT_GUIDANCE_RE = new RegExp(`^([-*+]|\\d+\\.)\\s*${GUIDANCE}\\s*$`); // left in a claims bullet
 
 export async function run(_cmd, { positionals, flags }) {
   const p = loadProject();
@@ -84,7 +87,7 @@ export function checkSpec(p, f) {
       continue;
     }
     const content = meaningfulLines(s.body).join('\n').trim();
-    if (!content) errors.push(`section "${t.id}" is empty (write 該当なし with a reason if nothing applies)`);
+    if (!content) errors.push(`section "${t.id}" is empty (write ${tr('該当なし', 'N/A')} with a reason if nothing applies)`);
   }
   if (/\{\{[^}]+\}\}/.test(body)) {
     const ln = body.split('\n').findIndex((l) => /\{\{[^}]+\}\}/.test(l)) + 1 + offset;
@@ -95,11 +98,11 @@ export function checkSpec(p, f) {
   // 2. claim lines in `claims` sections must carry a confidence label + matching evidence
   const claimSectionIds = new Set([...tplSections, ...specSections].filter((s) => s.claims).map((s) => s.id));
   for (const { ln, section, text: t } of claimLines(body, offset, claimSectionIds)) {
-    if (/^([-*+]|\d+\.)\s*（[^）]*）\s*$/.test(t)) {
-      errors.push(`L${ln} [${section}]: template guidance left in the spec — replace it or write 該当なし（理由）`);
+    if (LEFT_GUIDANCE_RE.test(t)) {
+      errors.push(`L${ln} [${section}]: template guidance left in the spec — replace it or write ${tr('該当なし（理由）', 'N/A (reason)')}`);
       continue;
     }
-    if (/該当なし|N\/A/.test(t) && !t.includes(labels.confirmed)) continue;
+    if (/該当なし|N\/A/.test(t) && claimKind(t, labels) !== 'confirmed') continue;
     const kind = claimKind(t, labels);
     if (!kind) {
       errors.push(`L${ln} [${section}]: claim without confidence label (${labels.confirmed}/${labels.inferred}/${labels.gap})`);
@@ -141,7 +144,7 @@ export function checkDiagrams(tplSections, docSections, { errors, stats }) {
     if (!s) continue; // a missing required section is reported elsewhere
     const content = meaningfulLines(s.body);
     if (!t.required && (!content.length || (content.length <= 2 && content.some((l) => /該当なし|N\/A/.test(l))))) continue;
-    if (!(s.body.match(MERMAID_RE)?.length)) errors.push(`section "${id}" needs a Mermaid diagram (\`\`\`mermaid … \`\`\`)${t.required ? '' : ' or 該当なし（理由）'}`);
+    if (!(s.body.match(MERMAID_RE)?.length)) errors.push(`section "${id}" needs a Mermaid diagram (\`\`\`mermaid … \`\`\`)${t.required ? '' : tr(' or 該当なし（理由）', ' or N/A (reason)')}`);
   }
 }
 
@@ -165,12 +168,13 @@ export function bundleFor(p, f) {
   return writeBundle(f.dir, renderBundle(f.id, raw, claims, ctx));
 }
 
-/** The confidence label a claim line carries (`confirmed` / `inferred` / `gap`), or null. */
+/**
+ * The confidence label a claim line carries (`confirmed` / `inferred` / `gap`), or null. The built-in labels of every
+ * language count besides the configured ones, so documents written before a language or label change stay valid.
+ */
 export function claimKind(text, labels) {
-  if (text.includes(labels.confirmed)) return 'confirmed';
-  if (text.includes(labels.inferred)) return 'inferred';
-  if (text.includes(labels.gap)) return 'gap';
-  return null;
+  const has = (kind) => [labels, LABELS.ja, LABELS.en].some((set) => set[kind] && text.includes(set[kind]));
+  return ['confirmed', 'inferred', 'gap'].find(has) ?? null;
 }
 
 /**
@@ -216,7 +220,7 @@ function checkPageShots(p, f, body, { errors, warnings, stats }) {
   stats.shots.embedded = embedded.size;
   for (const e of embedded) if (!shots.has(e)) errors.push(`image shots/${e} does not exist (capture it with \`spec-gen page capture ${f.id}\` or put the file there)`);
   if (page?.surface === 'screen') {
-    if (!embedded.size) (p.config.capture?.require_screenshots === false ? warnings : errors).push('screen page embeds no screenshot (`![状態](shots/<file>.png)` in 「画面イメージ」)');
+    if (!embedded.size) (p.config.capture?.require_screenshots === false ? warnings : errors).push('screen page embeds no screenshot (`![state](shots/<file>.png)` in the `screenshots` section)');
     for (const s of shots) if (!embedded.has(s)) warnings.push(`capture shots/${s} is not used in the page`);
   }
 }
@@ -267,8 +271,8 @@ export function checkPlan(p, f) {
   stats.entry_points = refsOf(sec['2'], 'code').length;
   const files = new Set(refsOf(sec['3'], 'code').map((r) => r.split('#')[0]));
   stats.read_files = files.size;
-  if (!files.size) errors.push('section 3 (読むべきコード) has no `ev:code:` reference — the writer would have to explore');
-  if (!stats.entry_points) warnings.push('section 2 (入口) has no `ev:code:` reference');
+  if (!files.size) errors.push('section 3 (code to read) has no `ev:code:` reference — the writer would have to explore');
+  if (!stats.entry_points) warnings.push('section 2 (entry points) has no `ev:code:` reference');
   const max = p.config.plan?.max_read_files ?? 20;
   if (files.size > max) warnings.push(`reading list has ${files.size} files (> ${max}) — consider splitting the feature`);
   // what the writer must read, in tokens (a line range counts only its lines): the split guide besides the file count
@@ -344,7 +348,7 @@ export function checkRefs(p, body, offset, { errors, warnings, stats }) {
   }
 }
 
-/** Lines that carry content: no headings, comments, table header/separator rows or （guidance） placeholders. */
+/** Lines that carry content: no headings, comments, table header/separator rows or unfilled template guidance. */
 export function meaningfulLines(body) {
   const out = [];
   let row = -1;
@@ -354,7 +358,7 @@ export function meaningfulLines(body) {
     else row = -1;
     if (!t || /^#{1,6}\s/.test(t)) continue;
     if (row === 0 || /^\|[\s:|-]+\|?$/.test(t)) continue;
-    if (/^([-*+]|\d+\.)?\s*（[^）]*）\s*$/.test(t) || /^([-*+]|\d+\.)\s*$/.test(t)) continue;
+    if (GUIDANCE_RE.test(t) || /^([-*+]|\d+\.)\s*$/.test(t)) continue;
     out.push(t);
   }
   return out;

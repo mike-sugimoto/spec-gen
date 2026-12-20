@@ -1,0 +1,29 @@
+# Skeleton of the functional specification (areas and groups). SSOT for its structure.
+# Made from the documents by sg-outline-architect in the outline stage of /sg-plan, approved by a human (`spec-gen outline approve`).
+# The survey places each feature in a group (`outline:` in features.yaml) and adds or drops items as the code requires.
+#
+# - areas A-01 … / groups A-01-01 … (never renumber; a moved item keeps its ID)
+# - exclude without deleting: out_of_scope: true and note (the reason)
+# - origin: what the item is based on: docs | code | brief (only the product overview)
+# - check: `spec-gen outline check` (after the catalog also: every feature in exactly one group, no empty group)
+title: "{{PROJECT}} Functional Specification"
+areas:
+  - id: A-01
+    title: Members and accounts
+    slug: account                  # optional (letters and digits only)
+    summary: From registration to withdrawal of users, plus login and permissions
+    origin: docs
+    evidence: [ev:src:SRC-002#members]
+    groups:
+      - id: A-01-01
+        title: Registration and withdrawal
+        summary: Registering new users, changing their data, withdrawal
+        includes: sending the verification email, consent to the terms
+        excludes: bulk registration of members by administrators (A-05-02)
+        origin: docs
+        evidence: [ev:src:SRC-002#register]
+      - id: A-01-02
+        title: Login and authentication
+        summary: Login, logout, password reset
+        origin: docs
+        evidence: [ev:src:SRC-003#login]

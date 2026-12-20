@@ -11,15 +11,15 @@
 
 /** Entry kinds must be covered by a feature; every kind must be covered by its module's design. */
 export const UNIT_KINDS = {
-  route: { entry: true, label: 'HTTP ルート' },
-  api: { entry: true, label: 'API 定義（OpenAPI / gRPC）' },
-  screen: { entry: true, label: '画面' },
-  job: { entry: true, label: 'バッチ・ジョブ' },
-  consumer: { entry: true, label: 'メッセージ受信' },
-  cli: { entry: true, label: 'CLI / 起動点' },
-  program: { entry: true, label: 'プログラム（COBOL 等）' },
-  table: { entry: false, label: 'テーブル' },
-  entity: { entry: false, label: 'エンティティ / モデル' },
+  route: { entry: true, label: 'HTTP ルート', label_en: 'HTTP route' },
+  api: { entry: true, label: 'API 定義（OpenAPI / gRPC）', label_en: 'API definition (OpenAPI / gRPC)' },
+  screen: { entry: true, label: '画面', label_en: 'Screen' },
+  job: { entry: true, label: 'バッチ・ジョブ', label_en: 'Batch / job' },
+  consumer: { entry: true, label: 'メッセージ受信', label_en: 'Message consumer' },
+  cli: { entry: true, label: 'CLI / 起動点', label_en: 'CLI / start point' },
+  program: { entry: true, label: 'プログラム（COBOL 等）', label_en: 'Program (COBOL etc.)' },
+  table: { entry: false, label: 'テーブル', label_en: 'Table' },
+  entity: { entry: false, label: 'エンティティ / モデル', label_en: 'Entity / model' },
 };
 
 const JS = /\.(m|c)?[jt]sx?$/;

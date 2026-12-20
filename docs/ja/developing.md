@@ -22,6 +22,7 @@ spec-gen/
 │   ├── framework/             → .spec-gen/（pipeline.md, templates, rules, README）
 │   ├── workspace/             → sg-workspace/ の初期構成（既存ファイルは上書きしない）
 │   ├── site/                  → docs-site/（spec-gen site init）
+│   ├── locales/en/            上の日本語ファイルの英語版（同じパス）と terms.yaml、skills.yaml
 │   ├── github/                → .github/workflows/deploy-docs.yml
 │   └── claude-md-block.md     → CLAUDE.md のマーカー間
 ├── apm.yml                    APM（Agent Package Manager）のマニフェスト
@@ -32,6 +33,17 @@ spec-gen/
 
 `assets/` 内のテキストは install 時に `{{WS}} {{SITE}} {{DOC_LANG}} {{COMM_LANG}} {{PROJECT}} {{VERSION}}` が置換されます（補助ファイルも同じ）。
 `{{feature.id}}` などはテンプレート用で、install では置換されません。
+
+### 言語
+
+`assets/` の各ファイルは日本語版です。`document_language` が日本語以外のとき、`install` と `site init` は `assets/locales/en/` を使います（`src/lib/locale.js`）。
+
+- **ファイル単位の翻訳**（テンプレート、ワークスペースとサイトのファイル）: `locales/en/` の同じパスのファイルが日本語版の代わりになる。片方を変えたらもう片方も変える
+- **指示文**（スキル・エージェント・pipeline・rules・CLAUDE.md のブロック）: 英語の本文 1 つだけ。引用している日本語の用語を `terms.yaml` で長いものから順に置き換える。新しい章名や用語を引用したら、ここに足す
+- **スキルの説明**（`/` メニュー）: `skills.yaml`（`communication_language` に従う）
+- **CLI が生成する文言**: ファイルや表は `tr(日本語, 英語)`（`document_language`）、人への案内は `say(日本語, 英語)`（`communication_language`）
+
+`npm run lint:assets` は、英語版に日本語が残っているとき、マーカー・プレースホルダ・見出し番号・表の列数・YAML のキーが両言語で違うとき、`terms.yaml` の番号付きの章名がテンプレートに無いときに失敗します。
 
 ## 人が使うコマンドと内部の構成
 
@@ -99,12 +111,12 @@ README やドキュメントだけの修正は、版を上げずに `develop` �
 - 補助ファイルでは `` !`command` `` の自動実行と `$ARGUMENTS` の置換が効かない。「最初に `npx spec-gen ...` を実行する」と明示的に書く
 - サブエージェントの返答は短く、成果物はファイルへ。メインセッションの文脈を守る。1 セッションで扱うのは 1 段階（1 モード）
 - 共有ファイルを更新する新しい操作を作るときは `withLock` を使い、並列テストを追加する
-- 仕様書の形式を変えたら `assets/framework/templates/feature-spec.md`、`src/commands/check.js`、`assets/framework/rules/evidence.md`、`docs/{en,ja}/file-formats.md` とテストを同時に更新する
+- 仕様書の形式を変えたら `assets/framework/templates/feature-spec.md`、その英語版（`assets/locales/en/`）、`src/commands/check.js`、`assets/framework/rules/evidence.md`、`docs/{en,ja}/file-formats.md` とテストを同時に更新する
 - ドキュメントは英語（`README.md`、`docs/en/`。メイン）と日本語（`README.ja.md`、`docs/ja/`）の両方を保守する。同じ変更で両方を更新する
 - フレームワーク固有の知識（入口・データ定義の書き方）は `src/lib/inventory-patterns.js` のパターン表にだけ足す。各パターンにはテスト（`test/cli.test.js` の inventory テスト）に 1 例を追加する
 - コードの走査対象（既定で除外するディレクトリなど）を変えるときは、`code scan`・`code inventory`・スナップショット（`src/lib/snapshot.js`）が同じ規則を使っていることを保つ。ずれると drift が誤検知する
 - 機能・モジュールの状態を自動で戻す処理を足すときは `src/lib/features.js` の `TRANSITIONS` に従う。done / blocked / needs-info から出る遷移は自動で新しいサイクル（iteration 0、前のレビューは `reviews/cycle-<k>/` へ退避）になる。それ以外の状態から新しいサイクルとして戻すなら `setFeatureStatus(..., { newCycle: true })`
-- **スキル・エージェント・pipeline・rules の指示文は英語** で書く（コンテキストの節約と、`communication_language` / `document_language` の設定に依存しないため）。ただし生成物の一部になる文字列（テンプレートの見出し、「」で参照する章名、確度ラベル）は原文のまま残し、出力言語は `{{DOC_LANG}}` / `{{COMM_LANG}}` で指定する。スキルの description は人が `/` メニューで見るので会話の言語、エージェントの description は毎セッションのコンテキストに入るので英語で短く書く
+- **スキル・エージェント・pipeline・rules の指示文は英語** で書く（コンテキストの節約と、`communication_language` / `document_language` の設定に依存しないため）。ただし生成物の一部になる文字列（テンプレートの見出し、「」で参照する章名、確度ラベル）は原文のまま残して `assets/locales/en/terms.yaml` に対訳を足し、出力言語は `{{DOC_LANG}}` / `{{COMM_LANG}}` で指定する。スキルの description は人が `/` メニューで見るので日本語で書き、英語版を `assets/locales/en/skills.yaml` に置く。エージェントの description は毎セッションのコンテキストに入るので英語で短く書く
 
 ## コマンド・段階を足す、統合するとき
 

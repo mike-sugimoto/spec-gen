@@ -4,6 +4,7 @@ import { parseFrontmatter } from './frontmatter.js';
 import { featureDirs, loadCatalog, loadItems } from './project.js';
 import { allFeatures } from './features.js';
 import { parseSections, EV_RE, claimKind } from '../commands/check.js';
+import { GUIDANCE } from './locale.js';
 
 /**
  * Module designs are written for two readers: people read design.md (prose, diagrams), agents read the same content
@@ -44,7 +45,7 @@ export function sectionItems(body, labels) {
     header = null;
     if (/^([-*+]|\d+\.)\s+/.test(raw)) items.push(enrich({ text: t.replace(/^([-*+]|\d+\.)\s+/, '') }, t, labels));
   }
-  return items.filter((x) => !(x.text && /^（[^）]*）$/.test(x.text)));
+  return items.filter((x) => !(x.text && new RegExp(`^${GUIDANCE}$`).test(x.text)));
 }
 
 function enrich(item, line, labels) {

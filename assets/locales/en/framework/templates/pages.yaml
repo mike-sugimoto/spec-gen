@@ -1,0 +1,35 @@
+# Page list (screens / external interfaces). Made by sg-page-mapper, approved by a human.
+# After approval `spec-gen page scaffold` creates pages/P-xxx-slug/page.md. Check with `spec-gen page check`.
+#
+# surface: screen | api (a group of external APIs) | command (a group of CLI commands / batches)
+# In a product without screens, api / command pages are the entry. Base them on the external spec document (OpenAPI, API design, command spec)
+# if there is one (external_spec: SRC-xxx); otherwise derive them from the code (external_spec: code) and show them to the human.
+pages:
+  - id: P-001
+    title: Order list
+    slug: order-list               # optional
+    surface: screen
+    route: /orders                 # URL path of the screen. If it contains :id etc., put concrete values in the url of capture
+    summary: Searching and listing orders, and the way to the details of each order
+    features: [F-001, F-002]       # features used from this screen (IDs in features.yaml). Every feature is on some page
+    units: []                      # optional: code units this page takes care of (U-xxxx). Also covered through the features' evidence
+    evidence:
+      - ev:code:src/pages/OrderList.tsx#L1-L80
+    capture:                       # steps of the screen capture (Playwright). When omitted: open route, one image
+      - name: initial              # becomes shots/initial.png
+        url: /orders
+      - name: filtered
+        url: /orders
+        actions:                   # click | fill | select | press | goto | wait | wait_for
+          - { fill: ["#keyword", "test"] }
+          - { click: "button[type=submit]" }
+        wait_for: "table tbody tr"
+    doc_images:                    # images of this screen in the documents (relative to the workspace). Compared with the live screen
+      - sources/converted/SRC-002/media/order-list.png
+  - id: P-002
+    title: Order API
+    surface: api
+    route: /api/orders
+    external_spec: SRC-004         # SRC-xxx = based on that document. code = draft derived from the code (confirmed by a human)
+    summary: External API to register, read and cancel orders
+    features: [F-003]

@@ -2,6 +2,9 @@
 
 [English](../en/file-formats.md) | **日本語**
 
+> 例は `document_language` が日本語のワークスペースのものです。日本語以外では、見出し・表の列名・注記・確度ラベル（`[Confirmed]`、`[Inferred]`、`[Unknown]`）が英語になります。
+> ID・キー・マーカーは同じです。[言語](customization.md#言語) を参照してください。
+
 ## sg-workspace/state.yaml
 
 ```yaml
@@ -564,7 +567,7 @@ sections:
 `npx spec-gen install` が書きます。人もエージェントも編集しません。
 
 ```json
-{ "version": "0.7.0", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", ".spec-gen/pipeline.md": "<sha256>" } }
+{ "version": "0.8.0", "installed": "…", "files": { ".claude/skills/sg-plan/SKILL.md": "<sha256>", ".spec-gen/pipeline.md": "<sha256>" } }
 ```
 
 再インストール時は、ファイルごとに「インストールしたときのハッシュ」「いまのハッシュ」「新しい版のハッシュ」を比べます。

@@ -22,7 +22,7 @@ function digestPath(type, id) {
   return `${TYPE_DIR[type]}/${id}.md`;
 }
 
-export const HEADER = '# 原本レジストリ (Source Registry). Edit via `spec-gen source add|set`.';
+export const HEADER = '# Source registry. Edit via `spec-gen source add|set`.';
 
 export async function run(_cmd, { positionals, flags }) {
   const p = loadProject();

@@ -69,10 +69,10 @@ loop:                         # defaults for spec-gen loop (unattended). Command
   run_timeout_minutes: 120
   claude: claude              # the Claude Code executable to start
   claude_args: ["--model", "sonnet"]
-labels:                       # text of the confidence labels (the defaults are 【確定】 【推定】 【不明】)
-  confirmed: "[Confirmed]"
-  inferred: "[Inferred]"
-  gap: "[Unknown]"
+labels:                       # text of the confidence labels (the defaults follow document_language)
+  confirmed: "[OK]"
+  inferred: "[Assumed]"
+  gap: "[Open]"
 site:
   site_url: https://acme.github.io
   base: /foo-spec
@@ -81,7 +81,7 @@ site:
   theme: modern               # modern | default | corporate | print | docs-site/themes/<name>.css
 ```
 
-`labels` changes what the CLI recognises. The default templates and the rules given to the agents (`.spec-gen/rules/evidence.md`) use the Japanese labels, so if you change `labels`, change those as well.
+`labels` adds labels the CLI recognises; the built-in ones keep working. The templates and the rules given to the agents (`.spec-gen/rules/evidence.md`) name the built-in labels, so if you change `labels`, change those as well.
 
 Settings for screen capture (`spec-gen page capture`, which uses the optional Playwright):
 
@@ -100,6 +100,21 @@ Install Playwright in the spec repository with `npm i -D playwright && npx playw
 `paths.workspace` / `paths.site` (defaults `sg-workspace` / `docs-site`) are set at install time. To change them later, move the folder, run `npx spec-gen install` again **without** `--yes`, and answer with the new folder name (`--yes` would keep the previous setting; the permission `Edit(/<workspace>/**)` is also added for the new name).
 Site settings (`site.*`) and templates can be settled in conversation in the site and templates steps of `/sg-init`.
 
+## Language
+
+| Setting | What follows it |
+|---|---|
+| `document_language` | Templates, confidence labels, section names quoted in skills, agents and rules, initial workspace files, tables and notes the CLI writes, the site |
+| `communication_language` | The conversation, the reasons shown by `next` and `status`, the skill descriptions in the `/` menu |
+
+Japanese uses the Japanese set, and every other language the English one. Agents always write in the language you set.
+
+To switch an existing workspace, run `npx spec-gen install --yes --lang <language>` (or set the two keys in the custom file and run `npx spec-gen install`).
+
+- Specs already written stay as they are and stay valid: the built-in labels of both languages are always recognised, and the CLI finds sections by marker, not by heading
+- Files that already exist in `sg-workspace/` and `docs-site/` are not replaced (for example `outputs/how-to-read.md` and `glossary.md`). To get the new version of one, delete it and run install again
+- Templates of your own are used as they are
+
 ## Templates
 
 Resolution order: `sg-workspace/outputs/templates/` → `.spec-gen/custom/templates/` → `.spec-gen/templates/`
@@ -110,8 +125,9 @@ Resolution order: `sg-workspace/outputs/templates/` → `.spec-gen/custom/templa
 If you write your own `feature-spec.md`, put a `<!-- sg:section id="..." required claims -->` marker directly before each section.
 We strongly recommend keeping sections equivalent to "Differences between documents and code", "Open items" and "Evidence list".
 
-The headings of the default templates are in Japanese. The CLI finds spec sections by their markers (`id`), so you can translate the headings of `feature-spec.md` as long as the markers stay.
-In the plan template the CLI finds sections by number (`## 2.`, `## 3.` and so on), so keep the numbers. `design export` uses the table columns of `module-design.md`, so do not rename those.
+The default templates come in English and Japanese. For another language you can translate the headings of `feature-spec.md`: the CLI finds spec sections by their markers (`id`), so they only have to stay.
+Text in the form `(TODO: ...)` (Japanese: `（…）`) is guidance, which `check` counts as missing content.
+In the plan template the CLI finds sections by number (`## 2.`, `## 3.` and so on), so keep the numbers. `design export` uses the column names of `module-design.md` as keys, so do not rename those midway.
 
 ## Adding a reviewer
 

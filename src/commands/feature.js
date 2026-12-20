@@ -6,6 +6,8 @@ import { ensureDir, readText, slugify, withLock, writeText } from '../lib/fsutil
 import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures, claimFeatures, FEATURE_STATUSES, readFeature, readyFeatures, setFeatureStatus } from '../lib/features.js';
 import { active, GROUP_RE, loadOutline, outlineIndex, placementLabel } from '../lib/outline.js';
+import { tr } from '../lib/locale.js';
+import { GROUP } from '../lib/outline.js';
 
 // `spec-gen feature ...` works on features (F-xxx); `spec-gen design ...` on modules (M-xxx).
 // Both share the lifecycle (status / claim / ready / reviews); only scaffold differs.
@@ -99,7 +101,7 @@ export function catalogSummary(catalog, outline = null) {
   const idx = outline ? outlineIndex(outline) : null;
   if (outline) for (const a of outline.areas.filter(active)) for (const g of a.groups.filter(active)) byCat.set(placementLabel(idx, g.id), []);
   for (const f of inScope) {
-    const c = (idx ? placementLabel(idx, f.outline) : f.category) || '（未分類）';
+    const c = (idx ? placementLabel(idx, f.outline) : f.category) || tr('（未分類）', '(uncategorized)');
     if (!byCat.has(c)) byCat.set(c, []);
     byCat.get(c).push(f);
   }
@@ -127,19 +129,19 @@ function summary(p, flags) {
     console.log(JSON.stringify(s, null, 2));
     return 0;
   }
-  const names = (l) => l.map((f) => `${f.id} ${f.title}`).join('、') || 'なし';
+  const names = (l) => l.map((f) => `${f.id} ${f.title}`).join(tr('、', ', ')) || tr('なし', 'none');
   const out = [
-    `機能 ${s.total} 件（対象外 ${s.out_of_scope} 件）`,
+    tr(`機能 ${s.total} 件（対象外 ${s.out_of_scope} 件）`, `${s.total} features (${s.out_of_scope} out of scope)`),
     '',
-    `| ${outline ? '大項目 > 中項目' : 'カテゴリ'} | P0 | P1 | P2 | P3 | 計 |`,
+    `| ${outline ? tr('大項目 > 中項目', 'Area > group') : tr('カテゴリ', 'Category')} | P0 | P1 | P2 | P3 | ${tr('計', 'Total')} |`,
     '|---|---|---|---|---|---|',
     ...s.categories.map((c) => `| ${c.category} | ${c.priority.P0} | ${c.priority.P1} | ${c.priority.P2} | ${c.priority.P3} | ${c.total} |`),
     '',
-    `根拠の種類（basis）: both ${s.basis.both} / docs-only ${s.basis['docs-only']} / code-only ${s.basis['code-only']}${s.basis.unset ? ` / 未設定 ${s.basis.unset}` : ''}`,
-    `- docs-only（資料のみ＝未実装・廃止の疑い）: ${names(s.docs_only)}`,
-    `- code-only（コードのみ＝隠れ機能・資料の書き漏れ）: ${names(s.code_only)}`,
+    `${tr('根拠の種類（basis）', 'Basis')}: both ${s.basis.both} / docs-only ${s.basis['docs-only']} / code-only ${s.basis['code-only']}${s.basis.unset ? ` / ${tr('未設定', 'unset')} ${s.basis.unset}` : ''}`,
+    `- ${tr('docs-only（資料のみ＝未実装・廃止の疑い）', 'docs-only (documents only: perhaps not implemented or discontinued)')}: ${names(s.docs_only)}`,
+    `- ${tr('code-only（コードのみ＝隠れ機能・資料の書き漏れ）', 'code-only (code only: hidden, or missing from the documents)')}: ${names(s.code_only)}`,
     '',
-    ...s.categories.flatMap((c) => [`**${c.category}**（${c.total} 件）: ${c.features.map((f) => `${f.id} ${f.title}（${f.priority}）`).join('、')}`, '']),
+    ...s.categories.flatMap((c) => [tr(`**${c.category}**（${c.total} 件）: ${c.features.map((f) => `${f.id} ${f.title}（${f.priority}）`).join('、')}`, `**${c.category}** (${c.total}): ${c.features.map((f) => `${f.id} ${f.title} (${f.priority})`).join(', ')}`), '']),
   ];
   console.log(out.join('\n').trimEnd());
   return 0;
@@ -156,7 +158,7 @@ export function validateCatalog(catalog) {
     if (!f.title) errors.push(`${where} (${f.id}): title is required`);
     if (f.priority && !/^P[0-3]$/.test(f.priority)) errors.push(`${f.id}: priority must be P0..P3`);
     if (f.basis !== undefined && !BASES.includes(f.basis)) errors.push(`${f.id}: basis must be one of ${BASES.join(' | ')}`);
-    if (f.outline !== undefined && !GROUP_RE.test(String(f.outline))) errors.push(`${f.id}: outline must name a 中項目 like A-01-02 (got ${f.outline})`);
+    if (f.outline !== undefined && !GROUP_RE.test(String(f.outline))) errors.push(`${f.id}: outline must name a ${GROUP()} like A-01-02 (got ${f.outline})`);
   }
   for (const f of catalog.features) {
     for (const d of f.depends_on ?? []) if (!ids.has(d)) errors.push(`${f.id}: depends_on unknown feature ${d}`);
@@ -196,7 +198,7 @@ function scaffold(p, flags) {
       .replaceAll('{{feature.title}}', f.title)
       .replaceAll('{{feature.summary}}', f.summary ?? '')
       .replaceAll('{{feature.category}}', f.category ?? '')
-      .replaceAll('{{feature.outline}}', placementLabel(idx, f.outline) || f.category || '（未配置）');
+      .replaceAll('{{feature.outline}}', placementLabel(idx, f.outline) || f.category || tr('（未配置）', '(not placed)'));
     writeText(path.join(dir, 'plan.md'), stringifyFrontmatter(fm, body));
     created++;
   }
@@ -274,7 +276,7 @@ const UNITS_END = '<!-- sg:units:end -->';
 /** The generated work packet part: the units and files this module's design must cover. */
 function unitsBlock(p, m) {
   const inv = loadInventory(p);
-  if (!inv) return `${UNITS_START} -->\n（インベントリ未作成: \`npx spec-gen code inventory\` → \`npx spec-gen design scaffold --refresh\`）\n${UNITS_END}`;
+  if (!inv) return `${UNITS_START} -->\n(${tr('インベントリ未作成', 'no inventory yet')}: \`npx spec-gen code inventory\` → \`npx spec-gen design scaffold --refresh\`)\n${UNITS_END}`;
   const scope = loadScope(p);
   const modules = loadItems(p, 'module');
   const mine = (x) => !exclusionFor(scope, x) && modulesFor(modules, x)[0] === m.id;
@@ -285,13 +287,13 @@ function unitsBlock(p, m) {
     const d = `${f.root}/${path.posix.dirname(f.file)}`;
     dirs[d] = (dirs[d] ?? 0) + 1;
   }
-  const L = [`${UNITS_START} — generated by \`spec-gen design scaffold --refresh\`; do not edit -->`, '', `対象ユニット ${units.length} 件 / ソースファイル ${files.length} 件（インベントリ ${inv.generated_at}）`, ''];
+  const L = [`${UNITS_START} — generated by \`spec-gen design scaffold --refresh\`; do not edit -->`, '', tr(`対象ユニット ${units.length} 件 / ソースファイル ${files.length} 件（インベントリ ${inv.generated_at}）`, `${units.length} units / ${files.length} source files (inventory ${inv.generated_at})`), ''];
   if (units.length) {
-    L.push('| ID | 種別 | 名前 | 場所 |', '|---|---|---|---|');
+    L.push(tr('| ID | 種別 | 名前 | 場所 |', '| ID | Kind | Name | Location |'), '|---|---|---|---|');
     for (const u of units) L.push(`| ${u.id} | ${u.kind} | \`${u.name.replace(/\|/g, '\\|')}\` | \`ev:code:${u.root}/${u.file}#L${u.line}\` |`);
     L.push('');
   }
-  L.push('| ディレクトリ | ファイル数 |', '|---|---:|');
+  L.push(tr('| ディレクトリ | ファイル数 |', '| Directory | Files |'), '|---|---:|');
   for (const [d, n] of Object.entries(dirs).sort((a, b) => b[1] - a[1]).slice(0, 80)) L.push(`| \`${d}\` | ${n} |`);
   L.push('', UNITS_END);
   return L.join('\n');
@@ -333,7 +335,7 @@ export function scaffoldModules(p, flags) {
       history: [],
     };
     const body = tplBody
-      .replaceAll('{{module.outline}}', (m.outline ?? []).join(', ') || '（未対応づけ）')
+      .replaceAll('{{module.outline}}', (m.outline ?? []).join(', ') || tr('（未対応づけ）', '(not mapped)'))
       .replaceAll('{{module.id}}', m.id)
       .replaceAll('{{module.title}}', m.title)
       .replaceAll('{{module.summary}}', m.summary ?? '')

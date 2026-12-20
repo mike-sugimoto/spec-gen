@@ -142,7 +142,7 @@ function list(p, flags) {
   const rows = loadPages(p).filter((x) => !x.out_of_scope).map((pg) => {
     const d = pageDir(p, pg.id);
     const doc = d && exists(d.spec) ? parseFrontmatter(readText(d.spec)) : null;
-    return { id: pg.id, title: pg.title, surface: pg.surface, route: pg.route ?? null, features: pg.features ?? [], shots: shotsOf(p, pg.id).length, scaffolded: !!d, written: !!doc && /<!--\s*sg:section/.test(doc.body) && !/（このページ／インターフェースで/.test(doc.body) };
+    return { id: pg.id, title: pg.title, surface: pg.surface, route: pg.route ?? null, features: pg.features ?? [], shots: shotsOf(p, pg.id).length, scaffolded: !!d, written: !!doc && /<!--\s*sg:section/.test(doc.body) && !/（このページ／インターフェースで|\(TODO: what users do on this page/.test(doc.body) };
   });
   if (flags.json) console.log(JSON.stringify(rows, null, 2));
   else for (const r of rows) console.log(`${r.id}  ${r.surface.padEnd(7)} ${r.title}${r.route ? `  ${r.route}` : ''}  features:${r.features.length} shots:${r.shots}${r.scaffolded ? '' : '  (not scaffolded)'}`);

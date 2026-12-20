@@ -7,6 +7,7 @@ import { scanRoot } from '../lib/inventory.js';
 import { asBaseline, loadBaseline, snapshotPath, takeSnapshot } from '../lib/snapshot.js';
 import { UNIT_KINDS } from '../lib/inventory-patterns.js';
 import { estimateTokens, fmtTokens } from '../lib/tokens.js';
+import { tr } from '../lib/locale.js';
 
 // Language detection by extension. Deliberately broad: spec-gen must not depend on the input language.
 const LANG = {
@@ -131,10 +132,10 @@ export async function run(_cmd, { positionals, flags }) {
 }
 
 function toMarkdown(r) {
-  const L = [`# Code scan: ${r.source}`, '', `- root: \`${r.root}\``, `- scanned: ${r.scanned_at}`, `- files: ${r.files}, lines: ${r.lines}, est. tokens: ${fmtTokens(r.tokens ?? 0)}${r.truncated ? ' (truncated)' : ''}`, '> トークン数は文字数からの概算です（±30% 程度）。分割・並列度の目安に使います。', ''];
-  L.push('## Languages', '', '| 言語 | ファイル数 | 行数 | 推定トークン |', '|---|---:|---:|---:|');
+  const L = [`# Code scan: ${r.source}`, '', `- root: \`${r.root}\``, `- scanned: ${r.scanned_at}`, `- files: ${r.files}, lines: ${r.lines}, est. tokens: ${fmtTokens(r.tokens ?? 0)}${r.truncated ? ' (truncated)' : ''}`, tr('> トークン数は文字数からの概算です（±30% 程度）。分割・並列度の目安に使います。', '> Token counts are estimated from the number of characters (about ±30%). Use them to size splits and parallelism.'), ''];
+  L.push('## Languages', '', tr('| 言語 | ファイル数 | 行数 | 推定トークン |', '| Language | Files | Lines | Est. tokens |'), '|---|---:|---:|---:|');
   for (const [k, v] of Object.entries(r.languages)) L.push(`| ${k} | ${v.files} | ${v.lines} | ${fmtTokens(v.tokens ?? 0)} |`);
-  L.push('', '## Top-level directories', '', '| ディレクトリ | ファイル数 | 行数 | 推定トークン |', '|---|---:|---:|---:|');
+  L.push('', '## Top-level directories', '', tr('| ディレクトリ | ファイル数 | 行数 | 推定トークン |', '| Directory | Files | Lines | Est. tokens |'), '|---|---:|---:|---:|');
   for (const [k, v] of Object.entries(r.top_dirs).slice(0, 40)) L.push(`| \`${k}\` | ${v.files} | ${v.lines} | ${fmtTokens(v.tokens ?? 0)} |`);
   L.push('', '## Build / manifest files', '');
   for (const m of r.manifests.slice(0, 60)) L.push(`- \`${m.file}\` (${m.tool})`);
@@ -196,12 +197,18 @@ export async function buildInventory(p) {
 
 function inventoryMarkdown(r) {
   const L = [`# Code inventory`, '', `- generated: ${r.generated_at}`, `- roots: ${r.roots.map((x) => `${x.id} \`${x.path}\``).join(', ')}`, `- source files: ${r.files.length}`, ''];
-  L.push('> 用語: **ソースファイル** = 解析対象の 1 ファイル / **ユニット** = ファイルの中の検査単位（画面・ルート・ジョブ・テーブルなど）。1 ファイルに複数のユニットがあり得ます。', '', `${r.files.length} ファイル（${fmtTokens(r.files.reduce((a, f) => a + (f.tokens ?? 0), 0))} トークン）→ ${r.units.length} ユニット`, '', '| ユニットの種別 | 件数 | 内容 | 検査 |', '|---|---:|---|---|');
-  for (const [k, v] of Object.entries(UNIT_KINDS)) L.push(`| \`${k}\` | ${r.counts[k] ?? 0} | ${v.label} | ${v.entry ? '入口（機能に対応づける）' : 'データ定義（設計書に記載）'} |`);
+  const tokens = fmtTokens(r.files.reduce((a, f) => a + (f.tokens ?? 0), 0));
+  L.push(
+    tr('> 用語: **ソースファイル** = 解析対象の 1 ファイル / **ユニット** = ファイルの中の検査単位（画面・ルート・ジョブ・テーブルなど）。1 ファイルに複数のユニットがあり得ます。', '> Terms: a **source file** is one analysed file; a **unit** is something checked inside a file (screen, route, job, table, ...). One file can hold several units.'),
+    '',
+    tr(`${r.files.length} ファイル（${tokens} トークン）→ ${r.units.length} ユニット`, `${r.files.length} files (${tokens} tokens) → ${r.units.length} units`),
+    '',
+    tr('| ユニットの種別 | 件数 | 内容 | 検査 |', '| Unit kind | Count | What it is | Check |'), '|---|---:|---|---|');
+  for (const [k, v] of Object.entries(UNIT_KINDS)) L.push(`| \`${k}\` | ${r.counts[k] ?? 0} | ${tr(v.label, v.label_en)} | ${v.entry ? tr('入口（機能に対応づける）', 'entry point (mapped to a feature)') : tr('データ定義（設計書に記載）', 'data definition (described in a design)')} |`);
   const byKind = Object.keys(UNIT_KINDS).filter((k) => r.counts[k]);
   for (const k of byKind) {
     const list = r.units.filter((u) => u.kind === k);
-    L.push('', `## ${k} (${list.length})`, '', '| 名前 | 場所（ファイル#行） | ID | 検出パターン |', '|---|---|---|---|');
+    L.push('', `## ${k} (${list.length})`, '', tr('| 名前 | 場所（ファイル#行） | ID | 検出パターン |', '| Name | Location (file#line) | ID | Pattern |'), '|---|---|---|---|');
     for (const u of list.slice(0, 500)) L.push(`| \`${u.name.replace(/\|/g, '\\|')}\` | \`${u.root}/${u.file}#L${u.line}\` | ${u.id} | ${u.pattern} |`);
     if (list.length > 500) L.push('', `… ${list.length - 500} more in inventory.json`);
   }

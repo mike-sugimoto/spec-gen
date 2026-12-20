@@ -1,3 +1,5 @@
+import { tr } from './locale.js';
+
 // Dependency-free HTML → Markdown-ish text, good enough for an agent to read and cite.
 // The goal is fidelity of the words (evidence), not pretty Markdown.
 
@@ -37,7 +39,7 @@ export function htmlToMarkdown(html) {
   h = h.replace(/<\/(td|th)>/gi, ' | ');
   h = h.replace(/<br\s*\/?>/gi, '\n');
   h = h.replace(/<\/?(p|div|section|ul|ol|table|thead|tbody|tfoot|tr|dl|dt|dd|blockquote|figure|figcaption|form|fieldset|details|summary)\b[^>]*>/gi, '\n');
-  h = h.replace(/<img\b[^>]*?\balt\s*=\s*"([^"]*)"[^>]*>/gi, (_, a) => (a.trim() ? `[画像: ${a.trim()}]` : ''));
+  h = h.replace(/<img\b[^>]*?\balt\s*=\s*"([^"]*)"[^>]*>/gi, (_, a) => (a.trim() ? `[${tr('画像', 'image')}: ${a.trim()}]` : ''));
   h = h.replace(/<[^>]+>/g, '');
   h = decodeEntities(h);
   h = h

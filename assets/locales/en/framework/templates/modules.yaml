@@ -1,0 +1,14 @@
+# Module list (units of the system structure; one module = one module design document).
+# Made by sg-code-mapper (partition), approved by a human. After approval `spec-gen design scaffold` creates design/M-xxx-slug/.
+# paths: globs relative to the code root ("SRC-001:glob" with several roots).
+# Every source file belongs to exactly one module (checked by `spec-gen coverage --gate design`).
+modules:
+  - id: M-001
+    title: Order management
+    slug: order                    # optional (letters and digits only)
+    summary: Registering, changing and cancelling orders, and managing their states
+    paths:
+      - "src/order/**"
+      - "src/api/order*.ts"
+    depends_on: [M-002]            # for reference (does not restrict the order in which designs are written)
+    outline: [A-02-01, A-02-03]    # the groups of the skeleton it mainly serves (outline.yaml). Omit without a skeleton

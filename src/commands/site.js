@@ -9,6 +9,7 @@ import { allFeatures } from '../lib/features.js';
 import { loadPages, pageDir, shotsOf } from '../lib/pages.js';
 import { active, areaDiagram, areaOverviewFile, areaSlug, featuresByGroup, loadOutline, outlineIndex, systemDiagram } from '../lib/outline.js';
 import { exportDesigns, moduleDiagram } from '../lib/designdata.js';
+import { docLocale, localeOf, localizedFiles, tr } from '../lib/locale.js';
 
 export async function run(_cmd, { positionals, flags }) {
   const p = loadProject();
@@ -28,10 +29,10 @@ const render = (text, v) => text.replace(/\{\{(WS|SITE|PROJECT)\}\}/g, (_, k) =>
 function init(p, flags) {
   const v = vars(p);
   let written = 0;
-  for (const rel of listFiles(path.join(ASSETS, 'site'))) {
+  for (const { rel, file } of localizedFiles(ASSETS, 'site', docLocale())) {
     const to = path.join(p.site, rel);
     if (exists(to) && !flags.force) continue;
-    writeText(to, render(readText(path.join(ASSETS, 'site', rel)), v));
+    writeText(to, render(readText(file), v));
     written++;
   }
   const wf = path.join(p.root, '.github', 'workflows', 'deploy-docs.yml');
@@ -51,7 +52,14 @@ Next:
   return 0;
 }
 
-const langCode = (l) => (/日本|japanese|ja/i.test(l) ? 'ja' : /english|en/i.test(l) ? 'en' : 'ja');
+/** BCP 47 code for <html lang>: Japanese, a code given as the language itself ("fr", "pt-BR"), or a known name. */
+const LANG_CODES = { english: 'en', french: 'fr', german: 'de', spanish: 'es', portuguese: 'pt', italian: 'it', korean: 'ko', chinese: 'zh' };
+export function langCode(language) {
+  const l = String(language ?? '').trim();
+  if (localeOf(l) === 'ja') return 'ja';
+  if (/^[a-z]{2}(-[a-z]+)?$/i.test(l)) return l;
+  return LANG_CODES[l.toLowerCase().match(/^[a-z]+/)?.[0]] ?? 'en';
+}
 
 function sync(p, flags) {
   if (!exists(path.join(p.site, 'astro.config.mjs'))) throw new SgError('site not initialized. Run `spec-gen site init` first.');
@@ -78,7 +86,7 @@ function sync(p, flags) {
     const items = [];
     if (section.generate === 'pages') {
       const pages = pageSitePages(p, siteBase, publicPages);
-      emit('pages/index.md', section.index_title ?? 'ページ一覧', pageIndex(pages, siteBase));
+      emit('pages/index.md', section.index_title ?? tr('ページ一覧', 'Pages'), pageIndex(pages, siteBase));
       for (const pg of pages) emit(pg.rel, pg.title, pg.body);
       items.push({ slug: 'pages' });
       items.push(...pages.map((pg) => ({ slug: pg.slug })));
@@ -93,7 +101,7 @@ function sync(p, flags) {
       let intro = '';
       if (kind === 'module') intro = designIntro(p, siteBase);
       if (outline) intro = `${systemDiagram(outline, outline.title ?? p.config.project.name, featuresByGroup(loadCatalog(p)))}\n\n`;
-      emit(`${base}/index.md`, section.index_title ?? (kind === 'module' ? 'モジュール一覧' : '機能一覧'), intro + featureIndex(pages, kind, !!outline));
+      emit(`${base}/index.md`, section.index_title ?? (kind === 'module' ? tr('モジュール一覧', 'Modules') : tr('機能一覧', 'Features')), intro + featureIndex(pages, kind, !!outline));
       for (const pg of pages) {
         emit(pg.rel, pg.title, pg.body, pg.draft ? { sidebar: { badge: { text: 'draft', variant: 'caution' } } } : {});
       }
@@ -115,14 +123,14 @@ function sync(p, flags) {
       else if (page.generate === 'coverage') body = coveragePage(p);
       else if (page.generate === 'deferred') body = deferredTable(p);
       else if (page.from && exists(path.join(p.ws, page.from))) body = stripHead(readText(path.join(p.ws, page.from)), page.title);
-      else body = `:::note\nこのページの元資料（\`${p.config.paths.workspace}/${page.from ?? '?'}\`）はまだありません。\n:::`;
+      else body = tr(`:::note\nこのページの元資料（\`${p.config.paths.workspace}/${page.from ?? '?'}\`）はまだありません。\n:::`, `:::note\nThe source of this page (\`${p.config.paths.workspace}/${page.from ?? '?'}\`) does not exist yet.\n:::`);
       emit(rel, page.title, linkEvidence(p, body));
       if (page.slug !== 'index') items.push({ slug: page.slug });
     }
     if (items.length) sidebar.push({ label: section.label, items });
   }
   if (!generated.includes('index.md')) {
-    emit('index.md', structure.title ?? p.config.project.name, `${p.config.project.name} の仕様書です。左のメニューから参照してください。`);
+    emit('index.md', structure.title ?? p.config.project.name, tr(`${p.config.project.name} の仕様書です。左のメニューから参照してください。`, `Specification of ${p.config.project.name}. Use the menu on the left.`));
   }
 
   // theme
@@ -136,7 +144,7 @@ function sync(p, flags) {
   else console.log(`warning: theme "${theme}" not found in ${p.rel(path.join(p.site, 'themes'))}/`);
 
   writeJson(path.join(p.site, 'sg-site.json'), {
-    title: structure.title ?? `${p.config.project.name} 仕様書`,
+    title: structure.title ?? tr(`${p.config.project.name} 仕様書`, `${p.config.project.name} Specification`),
     site: p.config.site.site_url ?? '',
     base: p.config.site.base ?? '/',
     lang: langCode(p.config.document_language),
@@ -155,12 +163,12 @@ function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = n
     const { body } = parseFrontmatter(readText(f.spec));
     const slug = `${kind === 'module' ? 'design' : 'features'}/${f.name.toLowerCase()}`;
     const draft = f.status !== 'done';
-    const what = kind === 'module' ? '詳細設計書' : '機能仕様';
-    const banner = draft ? `:::caution[ドラフト（${f.status}）]\nこの${what}はレビュー完了前の下書きです。\n:::\n\n` : '';
+    const what = kind === 'module' ? tr('詳細設計書', 'module design') : tr('機能仕様', 'feature spec');
+    const banner = draft ? tr(`:::caution[ドラフト（${f.status}）]\nこの${what}はレビュー完了前の下書きです。\n:::\n\n`, `:::caution[Draft (${f.status})]\nThis ${what} is a draft; its review is not finished.\n:::\n\n`) : '';
     // where the feature sits in the outline, linked to its 大項目 page
     const hit = f.outline ? idx.get(f.outline) : null;
     const crumb = hit?.kind === 'group'
-      ? `> 位置づけ: [${hit.area.id} ${hit.area.title}](${siteBase}features/${areaSlug(hit.area).toLowerCase()}/) > ${hit.node.id} ${hit.node.title}\n\n`
+      ? `> ${tr('位置づけ', 'Position')}: [${hit.area.id} ${hit.area.title}](${siteBase}features/${areaSlug(hit.area).toLowerCase()}/) > ${hit.node.id} ${hit.node.title}\n\n`
       : '';
     return {
       id: f.id,
@@ -176,7 +184,7 @@ function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = n
   });
   const groups = new Map();
   for (const pg of pages) {
-    const key = groupBy === 'category' ? pg.category ?? 'その他' : null;
+    const key = groupBy === 'category' ? pg.category ?? tr('その他', 'Other') : null;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(pg);
   }
@@ -184,10 +192,10 @@ function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = n
 }
 
 function featureIndex(pages, kind = 'feature', byOutline = false) {
-  const what = kind === 'module' ? '詳細設計書' : '機能仕様';
-  if (!pages.length) return `:::note\n公開できる${what}はまだありません（status が done のものだけが公開されます）。\n:::`;
+  const what = kind === 'module' ? tr('詳細設計書', 'module design') : tr('機能仕様', 'feature spec');
+  if (!pages.length) return tr(`:::note\n公開できる${what}はまだありません（status が done のものだけが公開されます）。\n:::`, `:::note\nNo ${what} can be published yet (only those with status done are published).\n:::`);
   const rows = pages.map((pg) => `| [${pg.id}](./${pg.slug.split('/').pop()}/) | ${pg.title.replace(`${pg.id} `, '')} | ${(byOutline ? pg.outline : pg.category) ?? ''} | ${pg.status} |`);
-  return [`| ID | ${kind === 'module' ? 'モジュール' : '機能名'} | ${byOutline ? '中項目' : 'カテゴリ'} | 状態 |`, '|---|---|---|---|', ...rows].join('\n');
+  return [`| ID | ${kind === 'module' ? tr('モジュール', 'Module') : tr('機能名', 'Feature')} | ${byOutline ? tr('中項目', 'Group') : tr('カテゴリ', 'Category')} | ${tr('状態', 'Status')} |`, '|---|---|---|---|', ...rows].join('\n');
 }
 
 /**
@@ -206,16 +214,16 @@ function outlineSidebar(p, outline, pages, includeDrafts, siteBase, emit) {
     const written = exists(file) ? parseFrontmatter(readText(file)) : null;
     let body;
     if (written && (written.data.stamp || includeDrafts)) {
-      body = (written.data.stamp ? '' : ':::caution[ドラフト]\nこの概要書はレビュー完了前の下書きです。\n:::\n\n') + linkEvidence(p, stripHead(written.body, a.title));
+      body = (written.data.stamp ? '' : tr(':::caution[ドラフト]\nこの概要書はレビュー完了前の下書きです。\n:::\n\n', ':::caution[Draft]\nThis overview is a draft; its review is not finished.\n:::\n\n')) + linkEvidence(p, stripHead(written.body, a.title));
     } else {
       const groups = a.groups.filter(active).map((g) => {
         const list = (catalogByGroup.get(g.id) ?? []).map((f) => {
           const pg = pageById.get(f.id);
-          return `- ${pg ? `[${f.id} ${f.title}](${siteBase}${pg.slug}/)` : `${f.id} ${f.title}（作成中）`}`;
+          return `- ${pg ? `[${f.id} ${f.title}](${siteBase}${pg.slug}/)` : `${f.id} ${f.title}${tr('（作成中）', ' (in progress)')}`}`;
         });
-        return `### ${g.id} ${g.title}\n\n${g.summary ?? ''}\n\n${list.join('\n') || '- （機能なし）'}`;
+        return `### ${g.id} ${g.title}\n\n${g.summary ?? ''}\n\n${list.join('\n') || tr('- （機能なし）', '- (no features)')}`;
       });
-      body = `:::note\nこの大項目の概要書はまだありません。骨子と機能の一覧を示します。\n:::\n\n${a.summary ?? ''}\n\n${areaDiagram(a, catalogByGroup)}\n\n${groups.join('\n\n')}`;
+      body = `:::note\n${tr('この大項目の概要書はまだありません。骨子と機能の一覧を示します。', 'The overview of this area is not written yet. Its skeleton and features are listed below.')}\n:::\n\n${a.summary ?? ''}\n\n${areaDiagram(a, catalogByGroup)}\n\n${groups.join('\n\n')}`;
     }
     emit(`${slug}.md`, `${a.id} ${a.title}`, body);
     const items = [{ slug }];
@@ -226,7 +234,7 @@ function outlineSidebar(p, outline, pages, includeDrafts, siteBase, emit) {
     out.push({ label: `${a.id} ${a.title}`, collapsed: false, items });
   }
   const unplaced = pages.filter((pg) => !pg.outline);
-  if (unplaced.length) out.push({ label: 'その他', collapsed: true, items: unplaced.map((pg) => ({ slug: pg.slug })) });
+  if (unplaced.length) out.push({ label: tr('その他', 'Other'), collapsed: true, items: unplaced.map((pg) => ({ slug: pg.slug })) });
   return out;
 }
 
@@ -236,7 +244,8 @@ function designIntro(p, siteBase) {
   if (!r.data.modules.length) return '';
   const out = path.join(p.site, 'public', 'sg-data', 'design-index.json');
   writeJson(out, r.data);
-  return `${moduleDiagram(r.data)}\n\nAI エージェントやツール向けに、全モジュールの入口・インターフェース・データ・依存関係を [JSON](${siteBase}sg-data/design-index.json) でも公開しています。\n\n`;
+  const url = `${siteBase}sg-data/design-index.json`;
+  return `${moduleDiagram(r.data)}\n\n${tr(`AI エージェントやツール向けに、全モジュールの入口・インターフェース・データ・依存関係を [JSON](${url}) でも公開しています。`, `For AI agents and tools, the entry points, interfaces, data and dependencies of all modules are also published as [JSON](${url}).`)}\n\n`;
 }
 
 // ---------------------------------------------------------------- pages (screens / external interfaces)
@@ -256,7 +265,7 @@ function pageBacklinks(p) {
 
 function usedOnPages(list, siteBase) {
   if (!list?.length) return '';
-  return `\n\n## この機能を使うページ\n\n${list.map((x) => `- [${x.id} ${x.title}](${siteBase}${x.slug}/)`).join('\n')}\n`;
+  return `\n\n## ${tr('この機能を使うページ', 'Pages that use this feature')}\n\n${list.map((x) => `- [${x.id} ${x.title}](${siteBase}${x.slug}/)`).join('\n')}\n`;
 }
 
 /** Pages with a written page.md: body with images copied to public/sg-pages and links to the feature specs. */
@@ -275,43 +284,43 @@ function pageSitePages(p, siteBase, publicPages) {
     let body = linkEvidence(p, stripHead(readText(d.spec), pg.title)).replace(/\]\(shots\//g, `](${imgBase}`);
     const links = (pg.features ?? []).map((id) => {
       const f = feats.get(id);
-      return f ? `- [${f.id} ${f.title}](${siteBase}${featureSlug(f)}/)${f.status === 'done' ? '' : '（作成中）'}` : `- ${id}`;
+      return f ? `- [${f.id} ${f.title}](${siteBase}${featureSlug(f)}/)${f.status === 'done' ? '' : tr('（作成中）', ' (in progress)')}` : `- ${id}`;
     });
-    if (links.length) body += `\n\n## 機能仕様へのリンク\n\n${links.join('\n')}\n`;
+    if (links.length) body += `\n\n## ${tr('機能仕様へのリンク', 'Feature specs')}\n\n${links.join('\n')}\n`;
     out.push({ id: pg.id, slug, rel: `${slug}.md`, title: `${pg.id} ${pg.title}`, surface: pg.surface, route: pg.route, features: pg.features ?? [], thumb: shots[0] ? `${imgBase}${shots[0]}` : null, summary: pg.summary ?? '', body });
   }
   return out;
 }
 
-const SURFACE_LABEL = { screen: '画面', api: 'API', command: 'コマンド' };
+const surfaceLabel = (s) => ({ screen: tr('画面', 'Screen'), api: 'API', command: tr('コマンド', 'Command') })[s] ?? s;
 
 function pageIndex(pages, siteBase) {
-  if (!pages.length) return ':::note\n公開できるページはまだありません。\n:::';
+  if (!pages.length) return tr(':::note\n公開できるページはまだありません。\n:::', ':::note\nNo pages can be published yet.\n:::');
   const rows = pages.map((pg) => {
     const thumb = pg.thumb ? `<img src="${pg.thumb}" alt="${pg.title.replace(/"/g, '&quot;')}" width="160" />` : '';
-    return `| ${thumb} | [${pg.title}](${siteBase}${pg.slug}/) | ${SURFACE_LABEL[pg.surface] ?? pg.surface} | ${pg.summary.replace(/\|/g, '\\|')} | ${pg.features.length} |`;
+    return `| ${thumb} | [${pg.title}](${siteBase}${pg.slug}/) | ${surfaceLabel(pg.surface)} | ${pg.summary.replace(/\|/g, '\\|')} | ${pg.features.length} |`;
   });
-  return ['画面（またはシステムの入口）ごとにまとめています。各ページから、その画面で使う機能の仕様へ進めます。', '', '| 画面 | ページ | 種別 | 概要 | 機能数 |', '|---|---|---|---|---:|', ...rows].join('\n');
+  return [tr('画面（またはシステムの入口）ごとにまとめています。各ページから、その画面で使う機能の仕様へ進めます。', 'One page per screen (or other entry to the system). Each page links to the specs of the features used there.'), '', tr('| 画面 | ページ | 種別 | 概要 | 機能数 |', '| Screen | Page | Type | Summary | Features |'), '|---|---|---|---|---:|', ...rows].join('\n');
 }
 
 /** Appendix page: the latest `spec-gen coverage` report (without the long unit lists). */
 function coveragePage(p) {
   const f = path.join(p.ws, 'survey', 'coverage', 'code-units.md');
-  if (!exists(f)) return ':::note\nまだ集計されていません（`npx spec-gen coverage`）。\n:::';
+  if (!exists(f)) return tr(':::note\nまだ集計されていません（`npx spec-gen coverage`）。\n:::', ':::note\nNot calculated yet (`npx spec-gen coverage`).\n:::');
   return readText(f).replace(/^# [^\n]*\n/, '');
 }
 
 function sourcesTable(p) {
   const rows = loadRegistry(p).sources.filter((s) => s.status !== 'excluded');
-  if (!rows.length) return '（登録された資料はありません）';
-  return ['| ID | 種別 | 資料名 | 所在 |', '|---|---|---|---|', ...rows.map((s) => `| ${s.id} | ${s.type} | ${s.title} | \`${s.location}\` |`)].join('\n');
+  if (!rows.length) return tr('（登録された資料はありません）', '(No documents are registered)');
+  return [tr('| ID | 種別 | 資料名 | 所在 |', '| ID | Type | Document | Location |'), '|---|---|---|---|', ...rows.map((s) => `| ${s.id} | ${s.type} | ${s.title} | \`${s.location}\` |`)].join('\n');
 }
 
 function deferredTable(p) {
   const items = loadDeferred(p).items;
-  if (!items.length) return '（未解決事項はありません）';
+  if (!items.length) return tr('（未解決事項はありません）', '(No open items)');
   return [
-    '| ID | 種別 | 内容 | 関連機能 | 状態 | 解決内容 |',
+    tr('| ID | 種別 | 内容 | 関連機能 | 状態 | 解決内容 |', '| ID | Type | Item | Features | Status | Resolution |'),
     '|---|---|---|---|---|---|',
     ...items.map((d) => `| ${d.id} | ${d.type} | ${d.title} | ${(d.features ?? []).join(', ')} | ${d.status} | ${d.resolution ?? ''} |`),
   ].join('\n');

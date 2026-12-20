@@ -9,7 +9,7 @@ spec-gen takes the way BMAD-METHOD works (separate sessions, with context passed
 
 | # | Principle | In practice |
 |---|---|---|
-| 1 | Code is fact, documents are hypotheses | Confidence labels (Confirmed 【確定】, Inferred 【推定】, Unknown 【不明】), `ev:` references, a section on differences between documents and code |
+| 1 | Code is fact, documents are hypotheses | Confidence labels (`[Confirmed]`, `[Inferred]`, `[Unknown]`), `ev:` references, a section on differences between documents and code |
 | 2 | State lives in files, conversations are disposable | All state is in `sg-workspace/`. Every skill first reads `npx spec-gen status` / `next --json`. One session = one stage (one mode) |
 | 3 | Deterministic on the outside, LLM only inside | State transitions, numbering, deciding what is next, evidence checks, coverage, code diffs and site generation belong to the CLI. The LLM reads and writes prose |
 | 4 | The main session orchestrates, subagents read | Subagents read source text and code, write to files and return only short summaries |
@@ -63,6 +63,7 @@ People type the five commands below. `/sg-plan` and `/sg-run` cover several stag
 The procedure for each `/sg-plan` stage is in a supporting file (`.claude/skills/sg-plan/stages/{drift,outline,design,survey}.md`), and for each `/sg-run` mode in `.claude/skills/sg-run/modes/{batch,single,plan,review,overview,resolve}.md`. Only the file for the chosen stage or mode is read.
 How a wave runs, and the writer → check → review → fix procedure, are in `.spec-gen/pipeline.md`, shared by features (`/sg-run`) and modules (the design stage of `/sg-plan`).
 Instructions (skills, agents, pipeline, rules) are in English. Deliverables are written in `document_language` and conversation uses `communication_language`.
+Section names and labels quoted in the instructions are rendered in the document language on install (see [Language](customization.md#language)).
 
 | Skill | Phase | Role of the main session | Subagents launched |
 |---|---|---|---|

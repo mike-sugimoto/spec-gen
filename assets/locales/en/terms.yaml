@@ -1,0 +1,136 @@
+# Japanese terms quoted in the English instructions (assets/claude, assets/framework, claude-md-block.md) → their English form.
+# `spec-gen install` applies them, longest first, when document_language is not Japanese. Section names must match the headings of
+# framework/templates/ in this folder (`npm run lint:assets` checks this, and that no Japanese is left).
+【確定】: '[Confirmed]'
+【推定】: '[Inferred]'
+【不明】: '[Unknown]'
+確定/推定/不明: confirmed/inferred/unknown
+a 大項目: an area
+A 大項目: An area
+a 中項目: a group
+大項目 / 中項目: area / group
+大項目・中項目: areas and groups
+大項目 → 中項目: areas → groups
+大項目 (areas, A-01): areas (A-01)
+中項目 (groups, A-01-01): groups (A-01-01)
+大項目: area
+中項目: group
+'位置づけ: 大項目 > 中項目': 'Position: area > group'
+位置づけ: position
+関係する中項目: Related groups
+section names quoted in 「」: quoted section names
+sizes as estimated tokens (約 12k): sizes as estimated tokens (~12k)
+「1. 概要」: '"1. Overview"'
+「3. 処理の流れ」: '"3. Processing flow"'
+「1. 概要」〜「3. 処理の流れ」: '"1. Overview" to "3. Processing flow"'
+「6. 処理・業務ルール」: '"6. Processing and business rules"'
+「8. 状態の変化」: '"8. State changes"'
+「概要」: '"Overview"'
+「処理の流れ」: '"Processing flow"'
+「処理・業務ルール」: '"Processing and business rules"'
+「状態の変化」: '"State changes"'
+「資料とコードの差分」: '"Differences between documents and code"'
+「未解決事項」: '"Open items"'
+「根拠一覧」: '"Evidence list"'
+「資料とコードの差分」「未解決事項」「根拠一覧」: '"Differences between documents and code", "Open items" or "Evidence list"'
+「該当なし」: '"N/A"'
+「なし」: '"None"'
+「1. スコープ」: '"1. Scope"'
+「2. 入口」: '"2. Entry points"'
+「3. 読むべきコード」: '"3. Code to read"'
+「4. 参照する資料」: '"4. Documents to consult"'
+「5. 関連・依存する機能・詳細設計」: '"5. Related features and module designs"'
+「6. 想定される論点・リスク」: '"6. Expected issues and risks"'
+「7. 書き手への指示」: '"7. Instructions for the writer"'
+「8. 人への確認事項」: '"8. Questions for the human"'
+「含まない」: '"Excludes"'
+「読むべきコード」: '"Code to read"'
+「参照する資料」: '"Documents to consult"'
+「関連・依存する機能」: '"Related features"'
+「人への確認事項」: '"Questions for the human"'
+「読むべきコード」「参照する資料」「関連・依存する機能・詳細設計」「書き手への指示」: '"Code to read", "Documents to consult", "Related features and module designs", "Instructions for the writer"'
+'`コード変更`': '`code changed`'
+「コード変更」: '"code changed"'
+「1. 担当範囲」: '"1. Assigned range"'
+「2. 対象ユニットとファイル」: '"2. Units and files to cover"'
+「3. 入口」: '"3. Entry points"'
+「5. データ」: '"5. Data"'
+「6. 主要な処理フロー」: '"6. Main processing flows"'
+「9. 機能の手がかり」: '"9. Feature hints"'
+「資料での記載」: '"In the documents"'
+'「【確定】誤検出: <reason>」': '"[Confirmed] false detection: <reason>"'
+'「新規候補: <name>」': '"New candidate: <name>"'
+「資料と異なる」: '"differs from the document"'
+「画面イメージ」: '"Screen images"'
+「画面の構成要素」: '"Screen elements"'
+「操作と画面遷移」: '"Operations and transitions"'
+「このページから使う機能」: '"Features used from this page"'
+「資料との差分」: '"Differences from the documents"'
+「外部インターフェース仕様」: '"External interface specification"'
+'![状態の説明]': '![description of the state]'
+画面が変わった（資料が古い）/ 資料の誤り / 判断できない: the screen changed (the document is outdated) / the document is wrong / cannot decide
+資料の画像 | 実画面 | 差分 | 判定 | 根拠: document image | live screen | difference | verdict | evidence
+「記載されている機能」: '"Features described"'
+「主要な機能」: '"Value and main features"'
+「資料の性格」: '"Nature of the document"'
+「この資料から分からないこと」: '"What this document does not tell"'
+「用語」: '"Terms"'
+「WebFetch による要約（原文の確認が必要）」: '"Summary by WebFetch (check the original)"'
+「カテゴリ案」: '"Category idea"'
+「全体像」: '"Big picture"'
+「未確認事項」: '"Unconfirmed items"'
+'"製品概要"': '"Product overview"'
+'追加文書: <name>': 'Additional document: <name>'
+「未作成」: '"does not exist yet"'
+「資料」: '"Documents"'
+「承認済みの骨子からの変更」: '"Changes since the approved skeleton"'
+はじめに / 製品概要（製品概要・システム構成・用語集）/ 詳細設計（モジュール別）/ 機能仕様（カテゴリ別）/: Introduction / Product overview (product, system structure, glossary) / Module designs / Feature specs (by area) /
+付録（参照資料・コード網羅性・未解決事項・決定事項）: Appendix (source documents, code coverage, open items, decisions)
+G0 原本の確認: G0 source material
+G1 出力の確定: G1 output settings
+G1a コード・資料の変更の反映: G1a code and document changes
+G1c 骨子の承認: G1c skeleton approval
+G1d 骨子の見直し: G1d skeleton review
+G1b モジュール分割の承認: G1b module partition approval
+G2 機能一覧の承認: G2 feature catalog approval
+G2b ページの承認: G2b page approval
+G3 プラン承認: G3 plan approval
+G4 エスカレーション: G4 escalation
+G5 公開: G5 publication
+「◀ の「設計書の作成」を続けます。」: '"Continuing with ◀ Write the designs."'
+「◀ の「分割の承認」から始めてよいですか？」: '"Shall I start with ◀ Approve the partition?"'
+このセッションで続けて <followup.work> を済ませ、/sg-run に引き渡します: I will go on with <followup.work> in this session, then hand over to /sg-run
+# plurals and sentence starts
+大項目 are: areas are
+中項目 are: groups are
+merging or splitting 大項目: merging or splitting areas
+merge or split 大項目: merge or split areas
+dropped / split 中項目: dropped / split groups
+fits two 中項目: fits two groups
+are not 大項目: are not areas
+across 中項目 / features: across groups / features
+across 大項目: across areas
+two 大項目 that: two areas that
+finished 大項目 up: finished areas up
+(finished 大項目 to: (finished areas to
+(waiting 大項目 with: (waiting areas with
+'`pending` (大項目 that': '`pending` (areas that'
+the touched 大項目: the touched areas
+features → 大項目 → system: features → areas → system
+features placed in the 中項目: features placed in the groups
+(中項目 added: (groups added
+dropped / moved 中項目: dropped / moved groups
+skeleton — 大項目 and 中項目: skeleton — areas and groups
+大項目 (A-01) → 中項目 (A-01-01): areas (A-01) → groups (A-01-01)
+(大項目 / 中項目 from the documents: (areas and groups from the documents
+hypothesis → 大項目 / 中項目: hypothesis → areas / groups
+Name the 中項目 no module serves: Name the groups no module serves
+'| 大項目 / 中項目 whose': '| areas / groups whose'
+overlapping 大項目 / 中項目: overlapping areas / groups
+'the skeleton (大項目 / 中項目:': 'the skeleton (areas / groups:'
+'- 大項目 / system overviews': '- Area / system overviews'
+? "cite **features** (F-xxx) and\n  大項目 (A-xx)"
+: "cite **features** (F-xxx) and\n  areas (A-xx)"
+5a. 中項目 column: 5a. Group column
+# the form guidance takes in the templates
+(parenthesized examples): '`(TODO: ...)` guidance'

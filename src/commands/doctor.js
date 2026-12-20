@@ -10,6 +10,7 @@ import { validateCatalog } from './feature.js';
 import { parseSections } from './check.js';
 import { PATTERNS, UNIT_KINDS } from '../lib/inventory-patterns.js';
 import { loadPlaywright } from './page.js';
+import { localizedFiles, skillDescriber, termTranslator } from '../lib/locale.js';
 import { COMMANDS } from '../cli.js';
 
 export async function run(cmd) {
@@ -114,7 +115,69 @@ export function apmProblems(root = PKG_ROOT) {
   return problems;
 }
 
-/** Development check of the bundled assets (run in this repository: npm run lint:assets). */
+const JAPANESE = /[\u3000-\u30ff\u4e00-\u9fff\uff01-\uffef]/;
+const LOCALIZED_DIRS = ['claude/skills', 'claude/agents', 'framework', 'workspace', 'site'];
+
+/**
+ * Built-in languages besides Japanese (assets/locales/<locale>): nothing Japanese may be left in what `install` and
+ * `site init` write, templates must have the same structure as their Japanese counterpart (the machine checks read it),
+ * and section names the instructions quote must be headings of the localized templates.
+ */
+export function localeProblems(locale, assets = ASSETS) {
+  const problems = [];
+  const base = path.join(assets, 'locales', locale);
+  const translate = termTranslator(assets, locale);
+  const describe = skillDescriber(assets, locale);
+  const known = new Set(LOCALIZED_DIRS.flatMap((dir) => listFiles(path.join(assets, dir)).map((f) => `${dir}/${f}`)));
+  for (const f of listFiles(base)) {
+    if (!['terms.yaml', 'skills.yaml'].includes(f) && !known.has(f)) problems.push(`locales/${locale}/${f}: no such file in assets/`);
+  }
+  const japanese = (name, text) => {
+    const i = text.split('\n').findIndex((l) => JAPANESE.test(l));
+    if (i >= 0) problems.push(`${locale}: Japanese left in ${name}:${i + 1} (add it to locales/${locale}/terms.yaml or a localized file)`);
+  };
+  for (const dir of LOCALIZED_DIRS) {
+    for (const { rel, file, localized } of localizedFiles(assets, dir, locale)) {
+      let text = readText(file);
+      // instructions go through the term table; workspace and site files are copied as they are
+      if (!localized && !['workspace', 'site'].includes(dir)) text = translate(text);
+      if (dir === 'claude/skills' && rel.endsWith('/SKILL.md')) text = describe(path.dirname(rel), text);
+      japanese(`${dir}/${rel}`, text);
+      if (localized) problems.push(...structureProblems(`locales/${locale}/${dir}/${rel}`, readText(path.join(assets, dir, rel)), text));
+    }
+  }
+  japanese('claude-md-block.md', translate(readText(path.join(assets, 'claude-md-block.md'))));
+
+  const headings = listFiles(path.join(base, 'framework', 'templates'))
+    .flatMap((f) => [...readText(path.join(base, 'framework', 'templates', f)).matchAll(/^#{1,3} (.+?)(?: \{#.*\})?$/gm)].map((m) => m[1]));
+  for (const [ja, en] of Object.entries(readYaml(path.join(base, 'terms.yaml'), {}))) {
+    const name = /^「\d+\. /.test(ja) && !ja.includes('」〜「') ? en.replace(/^"|"$/g, '') : null;
+    if (name && !headings.some((h) => h.startsWith(name))) problems.push(`locales/${locale}/terms.yaml: ${en} is not a heading of any template`);
+  }
+  return problems;
+}
+
+/** What the CLI reads from a template — markers, placeholders, anchors, keys, table widths — must survive translation. */
+function structureProblems(name, ja, own) {
+  const all = (text, re) => [...text.replace(/<!--(?! sg:section)[\s\S]*?-->/g, '').matchAll(re)].map((m) => m[0]);
+  const parts = {
+    'sg:section markers': /<!-- sg:section [^>]*-->/g,
+    placeholders: /\{\{[^}]+\}\}/g,
+    anchors: /\{#[\w-]+\}/g,
+    'heading levels and numbers': /^#{1,6} (?:\d+\.)?/gm,
+    'template version': /^template: .*$/gm,
+  };
+  const out = [];
+  for (const [what, re] of Object.entries(parts)) if (all(ja, re).join('\n') !== all(own, re).join('\n')) out.push(`${name}: ${what} differ from the Japanese file`);
+  const widths = (text) => all(text, /^\|[-:| ]+\|$/gm).join('\n');
+  if (widths(ja) !== widths(own)) out.push(`${name}: table columns differ from the Japanese file`);
+  if (/\.ya?ml$/.test(name)) {
+    const keys = (text) => JSON.stringify([...text.matchAll(/^[ -]*([a-z_]+):/gm)].map((m) => m[1]));
+    if (keys(ja) !== keys(own)) out.push(`${name}: YAML keys differ from the Japanese file`);
+  }
+  return out;
+}
+
 /**
  * Docs, README, skills and agents may only name slash commands that are shipped skills and CLI commands that exist,
  * so a renamed or removed command cannot linger in the text people and agents follow.
@@ -144,6 +207,7 @@ export function referenceProblems(skillNames, root = PKG_ROOT) {
   return [...new Set(problems)];
 }
 
+/** Development check of the bundled assets (run in this repository: npm run lint:assets). */
 function selfCheck() {
   const problems = [];
   const skills = listFiles(path.join(ASSETS, 'claude', 'skills')).filter((f) => f.endsWith('/SKILL.md'));
@@ -219,6 +283,7 @@ function selfCheck() {
     ids.add(x.id);
     if (!UNIT_KINDS[x.kind]) problems.push(`inventory pattern ${x.id}: unknown kind ${x.kind}`);
   }
+  for (const locale of fs.readdirSync(path.join(ASSETS, 'locales'))) problems.push(...localeProblems(locale));
   problems.push(...apmProblems());
   problems.push(...referenceProblems([...skills.map((f) => f.split('/')[0]), 'sg-setup']));
   console.log(`skills: ${skills.length}, agents: ${agents.length}, spec sections: ${spec.length}`);

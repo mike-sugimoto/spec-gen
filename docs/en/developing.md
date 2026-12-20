@@ -22,6 +22,7 @@ spec-gen/
 │   ├── framework/             → .spec-gen/ (pipeline.md, templates, rules, README)
 │   ├── workspace/             → initial contents of sg-workspace/ (existing files are not overwritten)
 │   ├── site/                  → docs-site/ (spec-gen site init)
+│   ├── locales/en/            English versions of the Japanese files above (same paths), terms.yaml, skills.yaml
 │   ├── github/                → .github/workflows/deploy-docs.yml
 │   └── claude-md-block.md     → between the markers in CLAUDE.md
 ├── apm.yml                    APM (Agent Package Manager) manifest
@@ -32,6 +33,17 @@ spec-gen/
 
 On install, `{{WS}} {{SITE}} {{DOC_LANG}} {{COMM_LANG}} {{PROJECT}} {{VERSION}}` are replaced in the text files under `assets/` (supporting files too).
 `{{feature.id}}` and the like are for templates and are not replaced by install.
+
+### Languages
+
+The files under `assets/` are the Japanese version. For any other `document_language`, `install` and `site init` use `assets/locales/en/` (`src/lib/locale.js`):
+
+- **Whole files** (templates, workspace files, site files): the file with the same path under `locales/en/` replaces the Japanese one. When you change one, change the other
+- **Instructions** (skills, agents, pipeline, rules, CLAUDE.md block): a single English text. The Japanese terms quoted in it are replaced using `terms.yaml`, longest first. When you quote a new section name or term, add it there
+- **Skill descriptions** in the `/` menu: `skills.yaml` (follows `communication_language`)
+- **Text the CLI generates**: `tr(japanese, english)` for files and tables (`document_language`), `say(japanese, english)` for what is said to the user (`communication_language`)
+
+`npm run lint:assets` fails when Japanese is left in the English output, when markers, placeholders, heading numbers, table widths or YAML keys differ between the two versions, or when `terms.yaml` names a numbered section that no template has.
 
 ## Commands people use and how they work inside
 
@@ -99,12 +111,12 @@ Instead, only `/sg-setup` is distributed and deployment is left to `npx spec-gen
 - Automatic execution of `` !`command` `` and replacement of `$ARGUMENTS` do not work in supporting files. Say explicitly "first run `npx spec-gen ...`"
 - Subagents reply briefly and write deliverables to files. Protect the main session's context. One session handles one stage (one mode)
 - When adding an operation that updates a shared file, use `withLock` and add a parallel test
-- When the spec format changes, update `assets/framework/templates/feature-spec.md`, `src/commands/check.js`, `assets/framework/rules/evidence.md`, `docs/{en,ja}/file-formats.md` and the tests together
+- When the spec format changes, update `assets/framework/templates/feature-spec.md`, its English version in `assets/locales/en/`, `src/commands/check.js`, `assets/framework/rules/evidence.md`, `docs/{en,ja}/file-formats.md` and the tests together
 - Documentation is maintained in English (`README.md`, `docs/en/`, primary) and Japanese (`README.ja.md`, `docs/ja/`). Update both in the same change
 - Add framework-specific knowledge (how entry points and data definitions are written) only to the pattern table in `src/lib/inventory-patterns.js`. Add one example per pattern to the tests (the inventory test in `test/cli.test.js`)
 - When changing what is scanned (default excluded directories and so on), keep `code scan`, `code inventory` and the snapshot (`src/lib/snapshot.js`) on the same rules; otherwise drift reports false changes
 - When adding something that returns a feature or module to an earlier state automatically, follow `TRANSITIONS` in `src/lib/features.js`. Transitions out of done / blocked / needs-info start a new cycle automatically (iteration 0, previous reviews moved to `reviews/cycle-<k>/`). To start a new cycle from another state, use `setFeatureStatus(..., { newCycle: true })`
-- **Write instructions in skills, agents, the pipeline and rules in English** (to save context, and so they do not depend on `communication_language` / `document_language`). Keep strings that become part of a deliverable (template headings, section names quoted in 「」, confidence labels) as they are, and set the output language with `{{DOC_LANG}}` / `{{COMM_LANG}}`. Skill descriptions are in the language of the conversation, because people see them in the `/` menu; agent descriptions are short and in English, because they enter the context of every session
+- **Write instructions in skills, agents, the pipeline and rules in English** (to save context, and so they do not depend on `communication_language` / `document_language`). Keep strings that become part of a deliverable (template headings, section names quoted in 「」, confidence labels) as they are, add them to `assets/locales/en/terms.yaml`, and set the output language with `{{DOC_LANG}}` / `{{COMM_LANG}}`. Skill descriptions are in Japanese with an English version in `assets/locales/en/skills.yaml`, because people see them in the `/` menu; agent descriptions are short and in English, because they enter the context of every session
 
 ## Adding or merging commands and stages
 

@@ -4,6 +4,7 @@ import { featureDirs, loadCatalog, loadProject, SgError } from '../lib/project.j
 import { ensureDir, exists, readText, readYaml, withLock, writeText, writeYaml } from '../lib/fsutil.js';
 import { estimateTokens, fmtTokens } from '../lib/tokens.js';
 import { validateCatalog } from './feature.js';
+import { tr } from '../lib/locale.js';
 
 // `spec-gen catalog plan [--json]`   decide how /sg-plan survey merges the per-lens extracts into features.yaml:
 //                                    one sg-catalog-integrator (single), or one per shard in parallel (sharded)
@@ -148,19 +149,19 @@ function shardInput(p, s) {
     `doc_rows: ${s.rows.length}`,
     '---',
     '',
-    `# 統合の入力: ${s.id}`,
+    `# ${tr('統合の入力', 'Merge input')}: ${s.id}`,
     '',
     s.kind === 'code'
       ? '<!-- Merge the extracts above (and the module designs) with the document rows below. The rows were matched to this shard\n     because they cite the same ev:src anchors as these extracts or modules. Write features without IDs to `output`. -->'
       : '<!-- Document rows that no code shard cites (docs-only candidates: unimplemented, retired, or named differently in code).\n     Write features without IDs to `output`; mark them basis: docs-only unless the row itself shows code. -->',
     '',
-    '## 資料の行',
+    tr('## 資料の行', '## Document rows'),
     '',
   ];
-  if (!s.rows.length) lines.push('（なし）');
+  if (!s.rows.length) lines.push(tr('（なし）', '(none)'));
   else {
-    lines.push('| 観点 | 元の行（# / 機能名 / 概要 / カテゴリ案 / 根拠 / 備考） |', '|---|---|');
-    for (const r of s.rows) lines.push(`| ${r.lens} | ${r.row.replace(/^\||\|$/g, '').trim().replaceAll('|', '／')} |`);
+    lines.push(tr('| 観点 | 元の行（# / 機能名 / 概要 / カテゴリ案 / 根拠 / 備考） |', '| Lens | Original row (# / feature / summary / category idea / evidence / notes) |'), '|---|---|');
+    for (const r of s.rows) lines.push(`| ${r.lens} | ${r.row.replace(/^\||\|$/g, '').trim().replaceAll('|', tr('／', '/'))} |`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -189,12 +190,12 @@ export function mergeParts(parts, docRows) {
     for (const f of features) for (const k of keyOf(f)) (m.get(k) ?? m.set(k, []).get(k)).push(f);
     return m;
   };
-  for (const [u, fs] of by((f) => f.units ?? [])) for (let i = 1; i < fs.length; i++) add(fs[0], fs[i], `同じ入口 ${u}`);
+  for (const [u, fs] of by((f) => f.units ?? [])) for (let i = 1; i < fs.length; i++) add(fs[0], fs[i], `${tr('同じ入口', 'same entry point')} ${u}`);
   for (const [a, fs] of by((f) => anchorsIn((f.evidence ?? []).join(' ')))) {
     const parts = new Set(fs.map((f) => f.part));
-    if (parts.size > 1) for (let i = 1; i < fs.length; i++) if (fs[i].part !== fs[0].part) add(fs[0], fs[i], `同じ資料 ${a}`);
+    if (parts.size > 1) for (let i = 1; i < fs.length; i++) if (fs[i].part !== fs[0].part) add(fs[0], fs[i], `${tr('同じ資料', 'same document')} ${a}`);
   }
-  for (const [t, fs] of by((f) => [normTitle(f.title)].filter(Boolean))) for (let i = 1; i < fs.length; i++) add(fs[0], fs[i], `同じ名前「${fs[0].title}」`);
+  for (const [t, fs] of by((f) => [normTitle(f.title)].filter(Boolean))) for (let i = 1; i < fs.length; i++) add(fs[0], fs[i], tr(`同じ名前「${fs[0].title}」`, `same name "${fs[0].title}"`));
   const cited = anchorsIn(features.map((f) => (f.evidence ?? []).join(' ')).join(' '));
   const unmatched = docRows.filter((r) => {
     const refs = anchorsIn(r.row);
@@ -215,7 +216,7 @@ function merge(p, flags) {
   const docRows = loadExtracts(p).filter((e) => !isCodeLens(e.lens)).flatMap((e) => e.rows.map((row) => ({ lens: e.lens, row })));
   const r = mergeParts(parts, docRows);
   const replaced = loadCatalog(p).features.length;
-  writeYaml(p.catalog, { features: r.features }, '# 機能一覧（SSOT）。`spec-gen catalog merge` が shard の結果から作成。sg-catalog-integrator が merge-candidates.md を解消し、人が承認する。');
+  writeYaml(p.catalog, { features: r.features }, tr('# 機能一覧（SSOT）。`spec-gen catalog merge` が shard の結果から作成。sg-catalog-integrator が merge-candidates.md を解消し、人が承認する。', '# Feature catalog (SSOT). Built by `spec-gen catalog merge` from the shards; sg-catalog-integrator settles merge-candidates.md, then a human approves it.'));
   writeText(CANDIDATES(p), candidatesMd(r));
   const errors = validateCatalog({ features: r.features });
   const out = { features: r.features.length, parts: parts.length, duplicates: r.duplicates, unmatched_doc_rows: r.unmatched.length, replaced, errors, candidates: p.rel(CANDIDATES(p)) };
@@ -230,18 +231,18 @@ function merge(p, flags) {
 
 function candidatesMd(r) {
   const out = [
-    '# 統合の残り（catalog merge）',
+    tr('# 統合の残り（catalog merge）', '# Left to settle (catalog merge)'),
     '',
     '<!-- sg-catalog-integrator: settle only these. Duplicates: fold the later ID into the earlier and delete it from',
     '     features.yaml (no feature is scaffolded yet). Rows: add to a feature (evidence) or make a docs-only feature. -->',
     '',
-    '## 重複の候補',
+    tr('## 重複の候補', '## Possible duplicates'),
     '',
   ];
-  if (!r.duplicates.length) out.push('なし');
-  else out.push('| 機能 A | 機能 B | 理由 |', '|---|---|---|', ...r.duplicates.map((d) => `| ${d.a} | ${d.b} | ${d.why.join('、')} |`));
-  out.push('', '## どの機能にも引用されていない資料の行', '');
-  if (!r.unmatched.length) out.push('なし');
-  else out.push('| 観点 | 元の行 |', '|---|---|', ...r.unmatched.map((u) => `| ${u.lens} | ${u.row.replace(/^\||\|$/g, '').trim().replaceAll('|', '／')} |`));
+  if (!r.duplicates.length) out.push(tr('なし', 'None'));
+  else out.push(tr('| 機能 A | 機能 B | 理由 |', '| Feature A | Feature B | Reason |'), '|---|---|---|', ...r.duplicates.map((d) => `| ${d.a} | ${d.b} | ${d.why.join(tr('、', ', '))} |`));
+  out.push('', tr('## どの機能にも引用されていない資料の行', '## Document rows no feature cites'), '');
+  if (!r.unmatched.length) out.push(tr('なし', 'None'));
+  else out.push(tr('| 観点 | 元の行 |', '| Lens | Original row |'), '|---|---|', ...r.unmatched.map((u) => `| ${u.lens} | ${u.row.replace(/^\||\|$/g, '').trim().replaceAll('|', tr('／', '/'))} |`));
   return `${out.join('\n')}\n`;
 }

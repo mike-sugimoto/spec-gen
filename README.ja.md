@@ -2,7 +2,7 @@
 
 [English](README.md) | **日本語**
 
-生成する仕様書と会話の言語は、インストール時に選べます（既定は日本語）。
+生成する仕様書と会話の言語は、インストール時に選べます（既定は日本語）。日本語と英語は、テンプレート・確度ラベル・CLI の文言まで組み込みで対応しています（[言語](docs/ja/customization.md#言語)）。
 
 **Spec generator from code and existing documents** — ソースコードと既存資料（Web サイト・マニュアル・設計書）から、
 根拠付きの機能仕様書を作るための、Claude Code 用フレームワークです。BMAD-METHOD と同じように **対話で区切られたセッション** で進み、
@@ -90,7 +90,7 @@ claude                                         # Claude Code を起動して /sg
 
 spec-gen は npm には公開しておらず、**GitHub から入れます**。
 
-- `github:mike-sugimoto/spec-gen` は最新のリリース（`main` ブランチ）を入れます。版を固定するときはタグを付けます: `github:mike-sugimoto/spec-gen#v0.7.0`。
+- `github:mike-sugimoto/spec-gen` は最新のリリース（`main` ブランチ）を入れます。版を固定するときはタグを付けます: `github:mike-sugimoto/spec-gen#v0.8.0`。
   どちらの場合も、入ったコミットは package-lock.json に記録されるので、同じ lock を使う人には同じ版が入ります。
 - **必ずローカル依存として入れてください。** `npx spec-gen` だけで済ませると、スキルが呼ぶたびに npx がパッケージを探しに行きます。
   npm 上に同名の別パッケージが公開された場合、それが実行されるおそれがあります。`npx spec-gen doctor` はローカル依存でないと ✖ を出します。

@@ -10,6 +10,11 @@ import {
   validatePlacement,
 } from '../lib/outline.js';
 import { checkDiagrams, checkRefs, meaningfulLines, parseSections } from './check.js';
+import { tr } from '../lib/locale.js';
+import { AREA, GROUP } from '../lib/outline.js';
+
+/** A trailing remark in the brackets of the document language; '' when there is none. */
+const paren = (x) => (x ? tr(`（${x}）`, ` (${x})`) : '');
 
 const USAGE = `usage: spec-gen outline check [A-xx|root] | summary | diff | approve [--skeleton] | diagram [A-xx] | status | packet <A-xx|root> | stamp <A-xx|root>`;
 
@@ -64,7 +69,7 @@ function checkCmd(p, o, flags) {
   if (flags.json) console.log(JSON.stringify(r, null, 2));
   else {
     const n = o.areas.filter(active);
-    console.log(`outline: ${r.ok ? 'PASS' : 'FAIL'}  大項目 ${n.length}  中項目 ${n.reduce((s, a) => s + a.groups.filter(active).length, 0)}${r.catalog ? '  (with feature placement)' : ''}`);
+    console.log(`outline: ${r.ok ? 'PASS' : 'FAIL'}  ${tr('大項目', 'areas')} ${n.length}  ${tr('中項目', 'groups')} ${n.reduce((s, a) => s + a.groups.filter(active).length, 0)}${r.catalog ? '  (with feature placement)' : ''}`);
     for (const e of r.errors) console.log(`  ✖ ${e}`);
     for (const w of r.warnings.slice(0, 30)) console.log(`  ⚠ ${w}`);
   }
@@ -104,9 +109,9 @@ function summaryCmd(p, o, flags) {
     console.log(JSON.stringify(s, null, 2));
     return 0;
   }
-  const L = [`大項目 ${s.areas} / 中項目 ${s.groups}${s.features ? ` / 機能 ${s.features}` : ''}`, '', s.diagram, ''];
+  const L = [`${tr('大項目', 'Areas')} ${s.areas} / ${tr('中項目', 'groups')} ${s.groups}${s.features ? ` / ${tr('機能', 'features')} ${s.features}` : ''}`, '', s.diagram, ''];
   const withFeatures = s.features > 0;
-  L.push(withFeatures ? '| 大項目 | 中項目 | 概要 | 由来 | 機能数 | 資料とコード（both / docs-only / code-only） |' : '| 大項目 | 中項目 | 概要 | 由来 |');
+  L.push(withFeatures ? tr('| 大項目 | 中項目 | 概要 | 由来 | 機能数 | 資料とコード（both / docs-only / code-only） |', '| Area | Group | Summary | Origin | Features | Documents and code (both / docs-only / code-only) |') : tr('| 大項目 | 中項目 | 概要 | 由来 |', '| Area | Group | Summary | Origin |'));
   L.push(withFeatures ? '|---|---|---|---|---:|---|' : '|---|---|---|---|');
   let last = null;
   for (const r of s.rows) {
@@ -115,19 +120,19 @@ function summaryCmd(p, o, flags) {
     const base = `| ${area} | ${r.id} ${r.title} | ${r.summary.replace(/\|/g, '\\|')} | ${r.origin ?? ''} |`;
     L.push(withFeatures ? `${base} ${r.features.length} | ${r.basis.both} / ${r.basis['docs-only']} / ${r.basis['code-only']} |` : base);
   }
-  if (s.unplaced.length) L.push('', `中項目の無い機能: ${s.unplaced.join(', ')}`);
-  if (s.out_of_scope.length) L.push('', `対象外: ${s.out_of_scope.map((x) => `${x.id} ${x.title}${x.note ? `（${x.note}）` : ''}`).join('、')}`);
-  if (s.diff) L.push('', `承認済みの骨子（${s.approved_at ?? '日時不明'}）からの変更: ${diffCount(s.diff) ? '' : 'なし'}`, ...diffLines(s.diff));
+  if (s.unplaced.length) L.push('', `${tr('中項目の無い機能', 'Features without a group')}: ${s.unplaced.join(', ')}`);
+  if (s.out_of_scope.length) L.push('', `${tr('対象外', 'Out of scope')}: ${s.out_of_scope.map((x) => `${x.id} ${x.title}${paren(x.note)}`).join(tr('、', ', '))}`);
+  if (s.diff) L.push('', tr(`承認済みの骨子（${s.approved_at ?? '日時不明'}）からの変更: ${diffCount(s.diff) ? '' : 'なし'}`, `Changes since the approved skeleton (${s.approved_at ?? 'date unknown'}): ${diffCount(s.diff) ? '' : 'none'}`), ...diffLines(s.diff));
   console.log(L.join('\n'));
   return 0;
 }
 
 function diffLines(d) {
   return [
-    ...d.added.map((x) => `- 追加 ${x.id} ${x.title}${x.origin ? `（由来: ${x.origin}）` : ''}`),
-    ...d.removed.map((x) => `- 削除・対象外 ${x.id} ${x.title}${x.note ? `（${x.note}）` : ''}`),
-    ...d.renamed.map((x) => `- 改名 ${x.id} ${x.from} → ${x.to}`),
-    ...d.moved.map((x) => `- 移動 ${x.id} ${x.title}: ${x.from} → ${x.to}`),
+    ...d.added.map((x) => `- ${tr('追加', 'added')} ${x.id} ${x.title}${paren(x.origin && `${tr('由来', 'origin')}: ${x.origin}`)}`),
+    ...d.removed.map((x) => `- ${tr('削除・対象外', 'removed / out of scope')} ${x.id} ${x.title}${paren(x.note)}`),
+    ...d.renamed.map((x) => `- ${tr('改名', 'renamed')} ${x.id} ${x.from} → ${x.to}`),
+    ...d.moved.map((x) => `- ${tr('移動', 'moved')} ${x.id} ${x.title}: ${x.from} → ${x.to}`),
   ];
 }
 
@@ -158,7 +163,7 @@ function diagramCmd(p, o, id) {
     return 0;
   }
   const a = o.areas.find((x) => x.id === id);
-  if (!a) throw new SgError(`${id}: no such 大項目 in outline.yaml`);
+  if (!a) throw new SgError(`${id}: no such ${AREA()} in outline.yaml`);
   console.log(areaDiagram(a, byGroup));
   return 0;
 }
@@ -181,7 +186,7 @@ function statusCmd(p, o, flags) {
 const target = (p, o, id) => {
   if (id === 'root') return { id: 'root', file: rootOverviewFile(p), dir: path.dirname(rootOverviewFile(p)), template: 'system-overview' };
   const a = o.areas.find((x) => x.id === id && active(x));
-  if (!a) throw new SgError(`${id ?? '?'}: no such active 大項目 in outline.yaml (or use root)`);
+  if (!a) throw new SgError(`${id ?? '?'}: no such active ${AREA()} in outline.yaml (or use root)`);
   return { id: a.id, area: a, file: areaOverviewFile(p, a), dir: areaDir(p, a), template: 'area-overview' };
 };
 const reviewFile = (t) => path.join(t.dir, t.id === 'root' ? 'overview-review.md' : 'review.md');
@@ -189,9 +194,9 @@ const packetFile = (t) => path.join(t.dir, t.id === 'root' ? 'overview-packet.md
 
 /** The sections of a spec the overview writer needs (its 概要 and 処理の流れ), without the rest. */
 function specExcerpt(specPath, ids = ['overview', 'flow']) {
-  if (!specPath || !exists(specPath)) return '（仕様書なし）';
+  if (!specPath || !exists(specPath)) return tr('（仕様書なし）', '(no spec)');
   const secs = parseSections(parseFrontmatter(readText(specPath)).body);
-  return secs.filter((s) => ids.includes(s.id)).map((s) => s.body.trim()).join('\n\n') || '（概要・処理の流れの章なし）';
+  return secs.filter((s) => ids.includes(s.id)).map((s) => s.body.trim()).join('\n\n') || tr('（概要・処理の流れの章なし）', '(no overview or flow section)');
 }
 
 function packetCmd(p, o, id) {
@@ -204,39 +209,39 @@ function packetCmd(p, o, id) {
   const dws = loadDeferred(p).items.filter((d) => d.status !== 'resolved');
   const L = [];
   if (t.id === 'root') {
-    L.push(`# システム全体の概要 — 作業パケット（生成。編集しない）`, '', `書く文書: \`${p.rel(t.file)}\`（テンプレート: system-overview）`, '');
-    L.push('## 全体構成図（このまま、または簡略化して「全体構成」に使う）', '', systemDiagram(o, o.title ?? p.config.project.name, byGroup), '');
+    L.push(tr(`# システム全体の概要 — 作業パケット（生成。編集しない）`, `# System overview — work packet (generated; do not edit)`), '', tr(`書く文書: \`${p.rel(t.file)}\`（テンプレート: system-overview）`, `Document to write: \`${p.rel(t.file)}\` (template: system-overview)`), '');
+    L.push(tr('## 全体構成図（このまま、または簡略化して「全体構成」に使う）', '## Structure diagram (use it in "Overall structure", as is or simplified)'), '', systemDiagram(o, o.title ?? p.config.project.name, byGroup), '');
     for (const a of o.areas.filter(active)) {
       const f = areaOverviewFile(p, a);
-      const purpose = exists(f) ? (parseSections(parseFrontmatter(readText(f)).body).find((s) => s.id === 'purpose')?.body.trim() ?? '') : '（未作成）';
-      L.push(`## ${a.id} ${a.title}`, '', `- 概要書: \`${p.rel(f)}\``, `- 中項目: ${a.groups.filter(active).map((g) => `${g.id} ${g.title}`).join('、')}`, '', purpose, '');
+      const purpose = exists(f) ? (parseSections(parseFrontmatter(readText(f)).body).find((s) => s.id === 'purpose')?.body.trim() ?? '') : tr('（未作成）', '(not written yet)');
+      L.push(`## ${a.id} ${a.title}`, '', `- ${tr('概要書', 'Overview')}: \`${p.rel(f)}\``, `- ${tr('中項目', 'Groups')}: ${a.groups.filter(active).map((g) => `${g.id} ${g.title}`).join(tr('、', ', '))}`, '', purpose, '');
     }
   } else {
     const a = t.area;
-    L.push(`# ${a.id} ${a.title} — 概要書の作業パケット（生成。編集しない）`, '', `書く文書: \`${p.rel(t.file)}\`（テンプレート: area-overview）`, '', a.summary ?? '', '');
-    L.push('## 構成図（このまま、または簡略化して「機能の構成」に使う）', '', areaDiagram(a, byGroup), '');
+    L.push(tr(`# ${a.id} ${a.title} — 概要書の作業パケット（生成。編集しない）`, `# ${a.id} ${a.title} — overview work packet (generated; do not edit)`), '', tr(`書く文書: \`${p.rel(t.file)}\`（テンプレート: area-overview）`, `Document to write: \`${p.rel(t.file)}\` (template: area-overview)`), '', a.summary ?? '', '');
+    L.push(tr('## 構成図（このまま、または簡略化して「機能の構成」に使う）', '## Structure diagram (use it in "Feature structure", as is or simplified)'), '', areaDiagram(a, byGroup), '');
     const ids = [];
     for (const g of a.groups.filter(active)) {
       L.push(`## ${g.id} ${g.title}`, '', g.summary ?? '', '');
-      if (g.includes) L.push(`- 含む: ${g.includes}`);
-      if (g.excludes) L.push(`- 含まない: ${g.excludes}`);
-      L.push('', '| 機能 | 概要 | 優先度 | 資料とコード | 状態 |', '|---|---|---|---|---|');
+      if (g.includes) L.push(`- ${tr('含む', 'Includes')}: ${g.includes}`);
+      if (g.excludes) L.push(`- ${tr('含まない', 'Excludes')}: ${g.excludes}`);
+      L.push('', tr('| 機能 | 概要 | 優先度 | 資料とコード | 状態 |', '| Feature | Summary | Priority | Documents and code | Status |'), '|---|---|---|---|---|');
       const list = byGroup.get(g.id) ?? [];
       for (const f of list) L.push(`| ${f.id} ${f.title} | ${(f.summary ?? '').replace(/\|/g, '\\|')} | ${f.priority ?? ''} | ${f.basis ?? ''} | ${feats.get(f.id)?.status ?? 'not scaffolded'} |`);
       L.push('');
       for (const f of list) {
         ids.push(f.id);
-        L.push(`### ${f.id} ${f.title}（仕様書: \`${specOf(f.id) ? p.rel(specOf(f.id)) : '—'}\`）`, '', specExcerpt(specOf(f.id)), '');
+        L.push(`### ${f.id} ${f.title}${paren(`${tr('仕様書', 'spec')}: \`${specOf(f.id) ? p.rel(specOf(f.id)) : '—'}\``)}`, '', specExcerpt(specOf(f.id)), '');
       }
     }
     const cross = catalog.features.filter((f) => active(f) && ids.includes(f.id) && (f.depends_on ?? []).some((d) => !ids.includes(d)));
     if (cross.length) {
-      L.push('## 他の大項目の機能への依存', '');
+      L.push(tr('## 他の大項目の機能への依存', '## Dependencies on features of other areas'), '');
       for (const f of cross) L.push(`- ${f.id} → ${(f.depends_on ?? []).filter((d) => !ids.includes(d)).join(', ')}`);
       L.push('');
     }
     const open = dws.filter((d) => (d.features ?? []).some((x) => ids.includes(x)));
-    L.push('## 未解決事項（この大項目の機能に関係する open の DW）', '', ...(open.length ? open.map((d) => `- ${d.id} [${d.type}] ${d.title}（${(d.features ?? []).join(', ')}）`) : ['- なし']), '');
+    L.push(tr('## 未解決事項（この大項目の機能に関係する open の DW）', '## Open items (open DWs about features of this area)'), '', ...(open.length ? open.map((d) => `- ${d.id} [${d.type}] ${d.title}${paren((d.features ?? []).join(', '))}`) : [tr('- なし', '- None')]), '');
   }
   writeText(packetFile(t), L.join('\n'));
   console.log(p.rel(packetFile(t)));
@@ -266,11 +271,11 @@ export function checkOverview(p, o, id) {
   checkDiagrams(tpl, secs, { errors, stats });
   const mentions = (x) => new RegExp(`(?<![\\w-])${x}(?![\\w-])`).test(body);
   if (t.id === 'root') {
-    for (const a of o.areas.filter(active)) if (!mentions(a.id)) errors.push(`大項目 ${a.id} ${a.title} is not mentioned`);
+    for (const a of o.areas.filter(active)) if (!mentions(a.id)) errors.push(`${AREA()} ${a.id} ${a.title} is not mentioned`);
   } else {
     const byGroup = featuresByGroup(loadCatalog(p));
     for (const g of t.area.groups.filter(active)) {
-      if (!mentions(g.id)) errors.push(`中項目 ${g.id} ${g.title} is not mentioned`);
+      if (!mentions(g.id)) errors.push(`${GROUP()} ${g.id} ${g.title} is not mentioned`);
       for (const f of byGroup.get(g.id) ?? []) if (!mentions(f.id)) errors.push(`feature ${f.id} ${f.title} (${g.id}) is not mentioned`);
     }
   }

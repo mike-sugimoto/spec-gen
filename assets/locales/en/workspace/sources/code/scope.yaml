@@ -1,0 +1,12 @@
+# Out of scope for the coverage checks (spec-gen coverage / check M-xxx). **reason is required**.
+# paths: globs relative to the code root ("SRC-001:glob" names a root) / units: unit IDs / kinds: unit kinds
+# What is excluded needs no module, no description in a module design and no feature, and does not count as a code change (drift).
+# An entry with kinds excludes only units of those kinds (with paths: only within that range). The files stay in scope and still need a module.
+exclude:
+  - paths: ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/*Test.java", "**/*_test.go", "**/test_*.py"]
+    reason: Test code (it may still be cited as evidence)
+  # - units: [U-1a2b3c4d]
+  #   reason: Health check endpoint
+  # - paths: ["tools/**"]
+  #   kinds: [cli]
+  #   reason: Developer commands are not features (the code in tools/ still belongs to a module)

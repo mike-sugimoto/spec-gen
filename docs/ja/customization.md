@@ -69,10 +69,10 @@ loop:                         # spec-gen loop（無人実行）の既定値。�
   run_timeout_minutes: 120
   claude: claude              # 起動する Claude Code
   claude_args: ["--model", "sonnet"]
-labels:                       # 確度ラベルの文字列（英語の仕様書なら [Confirmed] など）
-  confirmed: "[Confirmed]"
-  inferred: "[Inferred]"
-  gap: "[Unknown]"
+labels:                       # 確度ラベルの文字列（既定は document_language に従う）
+  confirmed: "[OK]"
+  inferred: "[仮]"
+  gap: "[未]"
 site:
   site_url: https://acme.github.io
   base: /foo-spec
@@ -80,6 +80,8 @@ site:
   include_drafts: false
   theme: modern               # modern | default | corporate | print | docs-site/themes/<name>.css
 ```
+
+`labels` は CLI が認識するラベルを足します（組み込みのラベルも引き続き使えます）。テンプレートとエージェント向けのルール（`.spec-gen/rules/evidence.md`）には組み込みのラベルが書かれているので、`labels` を変えるときはそちらも変えてください。
 
 画面キャプチャ（`spec-gen page capture`、任意の Playwright を使う）の設定:
 
@@ -98,6 +100,21 @@ Playwright は仕様書リポジトリに `npm i -D playwright && npx playwright
 `paths.workspace` / `paths.site`（既定 `sg-workspace` / `docs-site`）は install のときに決めます。後から変える場合は、フォルダを移動してから `npx spec-gen install`（`--yes` を付けずに）を再実行し、対話で新しいフォルダ名を答えてください（`--yes` だと以前の設定が引き継がれます。権限の `Edit(/<workspace>/**)` も新しい名前で追加されます）。
 サイトの設定（`site.*`）とテンプレートは、`/sg-init` の site / templates ステップで対話しながら決められます。
 
+## 言語
+
+| 設定 | 従うもの |
+|---|---|
+| `document_language` | テンプレート、確度ラベル、スキル・エージェント・ルールが引用する章名、ワークスペースの初期ファイル、CLI が書く表や注記、サイト |
+| `communication_language` | 会話、`next` と `status` が示す理由、`/` メニューのスキルの説明 |
+
+日本語なら日本語版、それ以外の言語なら英語版の組み込みを使います。エージェントが書く文章は、常に設定した言語です。
+
+既存のワークスペースの言語を変えるには `npx spec-gen install --yes --lang <言語>` を実行します（または custom の 2 つのキーを設定して `npx spec-gen install`）。
+
+- 作成済みの仕様書はそのままで、検査にも通ります。組み込みの確度ラベルは日英どちらも常に認識し、章は見出しではなくマーカーで見つけるためです
+- `sg-workspace/` と `docs-site/` に既にあるファイルは置き換えません（`outputs/how-to-read.md`、`glossary.md` など）。新しい版が必要なら、そのファイルを消して install を再実行します
+- 自作のテンプレートはそのまま使います
+
 ## テンプレート
 
 解決順: `sg-workspace/outputs/templates/` → `.spec-gen/custom/templates/` → `.spec-gen/templates/`
@@ -107,6 +124,10 @@ Playwright は仕様書リポジトリに `npm i -D playwright && npx playwright
 
 `feature-spec.md` を自作する場合は `<!-- sg:section id="..." required claims -->` マーカーを各章の直前に置きます。
 「資料とコードの差分」「未解決事項」「根拠一覧」に相当する章を残すことを強く勧めます。
+
+既定のテンプレートは日本語版と英語版があります。ほかの言語にするときは `feature-spec.md` の見出しを翻訳できます。CLI は章をマーカー（`id`）で見つけるので、マーカーだけ残してください。
+`（…）`（英語版は `(TODO: ...)`）の形の文は記入の案内で、`check` は未記入とみなします。
+プランのテンプレートは章を番号（`## 2.`、`## 3.` など）で見つけるので、番号を残してください。`design export` は `module-design.md` の列名をキーに使うので、途中で変えないでください。
 
 ## レビュアーを増やす
 

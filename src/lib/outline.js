@@ -2,6 +2,11 @@ import path from 'node:path';
 import { exists, readText, readYaml, sha256Text, slugify } from './fsutil.js';
 import { parseFrontmatter } from './frontmatter.js';
 import { loadCatalog } from './project.js';
+import { tr } from './locale.js';
+
+/** What the two outline levels are called in the project's language. */
+export const AREA = () => tr('大項目', 'area');
+export const GROUP = () => tr('中項目', 'group');
 
 /**
  * The outline (骨子) of the functional specification: 大項目 (areas, A-01) → 中項目 (groups, A-01-01) → features (F-xxx).
@@ -55,7 +60,7 @@ export const areaOverviewFile = (p, a) => path.join(areaDir(p, a), 'overview.md'
 export function validateOutline(o, config = {}) {
   const errors = [];
   const warnings = [];
-  if (!o || !Array.isArray(o.areas) || !o.areas.length) return { errors: ['outline.yaml has no areas (大項目)'], warnings };
+  if (!o || !Array.isArray(o.areas) || !o.areas.length) return { errors: ['outline.yaml has no areas'], warnings };
   const seen = new Set();
   const maxGroups = config.max_groups_per_area ?? 8;
   for (const [i, a] of o.areas.entries()) {
@@ -68,8 +73,8 @@ export function validateOutline(o, config = {}) {
     if (a.origin !== undefined && !ORIGINS.includes(a.origin)) errors.push(`${a.id}: origin must be one of ${ORIGINS.join(' | ')}`);
     if (!Array.isArray(a.groups)) errors.push(`${a.id}: groups must be a list`);
     const groups = (a.groups ?? []).filter(active);
-    if (active(a) && !groups.length) errors.push(`${a.id} ${a.title}: no 中項目 (add groups, or set out_of_scope: true with a note)`);
-    if (groups.length > maxGroups) warnings.push(`${a.id} ${a.title}: ${groups.length} 中項目 (> ${maxGroups}) — consider splitting the 大項目`);
+    if (active(a) && !groups.length) errors.push(`${a.id} ${a.title}: no ${GROUP()} (add groups, or set out_of_scope: true with a note)`);
+    if (groups.length > maxGroups) warnings.push(`${a.id} ${a.title}: ${groups.length} ${GROUP()} (> ${maxGroups}) — consider splitting the ${AREA()}`);
     for (const [j, g] of (a.groups ?? []).entries()) {
       const gw = `${a.id}.groups[${j}]`;
       if (!GROUP_RE.test(g.id ?? '')) errors.push(`${gw}: id must look like A-01-01 (got ${g.id})`);
@@ -78,8 +83,8 @@ export function validateOutline(o, config = {}) {
       if (!g.title) errors.push(`${gw} (${g.id}): title is required`);
       if (!g.summary) warnings.push(`${g.id}: summary is empty`);
       if (g.origin !== undefined && !ORIGINS.includes(g.origin)) errors.push(`${g.id}: origin must be one of ${ORIGINS.join(' | ')}`);
-      if (g.groups) errors.push(`${g.id}: only two levels (大項目 → 中項目); features are the third level`);
-      if (active(g) && !active(a)) warnings.push(`${g.id}: active 中項目 under an out-of-scope 大項目 ${a.id}`);
+      if (g.groups) errors.push(`${g.id}: only two levels (${AREA()} → ${GROUP()}); features are the third level`);
+      if (active(g) && !active(a)) warnings.push(`${g.id}: active ${GROUP()} under an out-of-scope ${AREA()} ${a.id}`);
     }
   }
   return { errors, warnings };
@@ -97,12 +102,12 @@ export function validatePlacement(o, catalog, config = {}) {
   const count = new Map();
   for (const f of catalog.features.filter(active)) {
     if (!f.outline) {
-      errors.push(`${f.id} ${f.title ?? ''}: no 中項目 (set \`outline: A-xx-yy\` in features.yaml)`);
+      errors.push(`${f.id} ${f.title ?? ''}: no ${GROUP()} (set \`outline: A-xx-yy\` in features.yaml)`);
       continue;
     }
     const hit = idx.get(f.outline);
     if (!hit) errors.push(`${f.id}: outline ${f.outline} is not in outline.yaml`);
-    else if (hit.kind !== 'group') errors.push(`${f.id}: outline ${f.outline} is a 大項目 — place the feature in one of its 中項目`);
+    else if (hit.kind !== 'group') errors.push(`${f.id}: outline ${f.outline} is a ${AREA()} — place the feature in one of its ${GROUP()}`);
     else if (!active(hit.node) || !active(hit.area)) errors.push(`${f.id}: outline ${f.outline} is out of scope`);
     else count.set(f.outline, (count.get(f.outline) ?? 0) + 1);
   }
@@ -110,7 +115,7 @@ export function validatePlacement(o, catalog, config = {}) {
     for (const g of a.groups.filter(active)) {
       const n = count.get(g.id) ?? 0;
       if (!n) errors.push(`${g.id} ${g.title}: no feature — place features here, or set out_of_scope: true with a note (documented only: add a docs-only feature)`);
-      if (n > maxFeatures) warnings.push(`${g.id} ${g.title}: ${n} features (> ${maxFeatures}) — consider splitting the 中項目`);
+      if (n > maxFeatures) warnings.push(`${g.id} ${g.title}: ${n} features (> ${maxFeatures}) — consider splitting the ${GROUP()}`);
     }
   }
   return { errors, warnings, counts: Object.fromEntries(count) };
@@ -152,7 +157,7 @@ export function systemDiagram(o, title, featuresByGroup = new Map()) {
   for (const a of o.areas.filter(active)) {
     const groups = a.groups.filter(active);
     const n = groups.reduce((s, g) => s + (featuresByGroup.get(g.id)?.length ?? 0), 0);
-    L.push(`    ${nid(a.id)}["${a.id}<br/>${q(a.title)}<br/>中項目 ${groups.length}${featuresByGroup.size ? ` / 機能 ${n}` : ''}"]`);
+    L.push(`    ${nid(a.id)}["${a.id}<br/>${q(a.title)}<br/>${tr('中項目', 'groups')} ${groups.length}${featuresByGroup.size ? ` / ${tr('機能', 'features')} ${n}` : ''}"]`);
     L.push(`    ROOT --> ${nid(a.id)}`);
   }
   L.push('```');
@@ -167,7 +172,7 @@ export function areaDiagram(a, featuresByGroup = new Map(), maxNodes = 24) {
   const L = ['```mermaid', 'flowchart TB', `    ${nid(a.id)}["${a.id}<br/>${q(a.title)}"]`];
   for (const g of groups) {
     const feats = featuresByGroup.get(g.id) ?? [];
-    L.push(`    ${nid(g.id)}["${g.id}<br/>${q(g.title)}${listFeatures ? '' : `<br/>機能 ${feats.length}`}"]`);
+    L.push(`    ${nid(g.id)}["${g.id}<br/>${q(g.title)}${listFeatures ? '' : `<br/>${tr('機能', 'features')} ${feats.length}`}"]`);
     L.push(`    ${nid(a.id)} --> ${nid(g.id)}`);
     if (listFeatures) for (const f of feats) {
       L.push(`    ${nid(f.id)}("${f.id}<br/>${q(f.title)}")`);

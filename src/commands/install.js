@@ -22,13 +22,13 @@ import {
   writeYaml,
 } from '../lib/fsutil.js';
 import { loadProject, loadRegistry, SgError } from '../lib/project.js';
+import { LABELS, localeOf, localizedFiles, skillDescriber, termTranslator } from '../lib/locale.js';
 import { sourcePath } from './source.js';
 import { applySourceRules, baseRules, ruleForSource, setBashGuard, updateAllowRules } from '../lib/settings.js';
 import { doctor } from './doctor.js';
 
 const BLOCK_START = '<!-- spec-gen:start -->';
 const BLOCK_END = '<!-- spec-gen:end -->';
-const TEXT_EXT = /\.(md|ya?ml|json|txt|mjs|js|ts|mdx|css)$/;
 
 export async function run(_cmd, { flags }) {
   const root = path.resolve(flags.dir ?? process.cwd());
@@ -53,11 +53,19 @@ export async function run(_cmd, { flags }) {
   if (!['standard', 'minimal'].includes(config.permissions.level)) {
     throw new SgError(`--permissions must be standard|minimal (got ${config.permissions.level})`);
   }
+  // custom/config.yaml wins at run time, so the installed text must follow it too
+  const custom = readYaml(path.join(installDir, 'custom', 'config.yaml'), {}) ?? {};
+  const docLang = custom.document_language ?? config.document_language;
+  const talkLang = custom.communication_language ?? config.communication_language;
+  const locale = localeOf(docLang);
+  config.labels = { ...LABELS[locale] };
+  const translate = termTranslator(ASSETS, locale);
+  const describe = skillDescriber(ASSETS, localeOf(talkLang));
   const vars = {
     WS: config.paths.workspace,
     SITE: config.paths.site,
-    DOC_LANG: config.document_language,
-    COMM_LANG: config.communication_language,
+    DOC_LANG: docLang,
+    COMM_LANG: talkLang,
     PROJECT: config.project.name,
     VERSION: pkg.version,
   };
@@ -73,11 +81,14 @@ export async function run(_cmd, { flags }) {
     ['framework', INSTALL_DIR],
   ];
   for (const [src, dst] of managed) {
-    for (const rel of listFiles(path.join(ASSETS, src))) {
-      const from = path.join(ASSETS, src, rel);
+    for (const { rel, file, localized } of localizedFiles(ASSETS, src, locale)) {
       const toRel = `${dst}/${rel}`;
       const to = path.join(root, toRel);
-      const content = render(from, vars);
+      // files with their own English version are ready as they are; instructions are one English text with Japanese terms
+      let text = readText(file);
+      if (!localized) text = translate(text);
+      if (src === 'claude/skills' && rel.endsWith('/SKILL.md')) text = describe(path.dirname(rel), text);
+      const content = render(text, vars);
       const newHash = sha256Text(content);
       newManifest.files[toRel] = newHash;
       if (exists(to)) {
@@ -114,13 +125,13 @@ export async function run(_cmd, { flags }) {
 
   // workspace skeleton: create only what is missing, never overwrite user data
   const ws = path.join(root, config.paths.workspace);
-  for (const rel of listFiles(path.join(ASSETS, 'workspace'))) {
+  for (const { rel, file } of localizedFiles(ASSETS, 'workspace', locale)) {
     const to = path.join(ws, rel);
     if (exists(to)) {
       report.kept.push(`${config.paths.workspace}/${rel}`);
       continue;
     }
-    writeText(to, render(path.join(ASSETS, 'workspace', rel), vars));
+    writeText(to, render(readText(file), vars));
     report.written.push(`${config.paths.workspace}/${rel}`);
   }
   const statePath = path.join(ws, 'state.yaml');
@@ -135,7 +146,7 @@ export async function run(_cmd, { flags }) {
     '# spec-gen configuration (installer-owned). Put overrides in .spec-gen/custom/config.yaml',
   );
   writeJson(manifestPath, newManifest);
-  upsertClaudeMd(root, vars);
+  upsertClaudeMd(root, render(translate(readText(path.join(ASSETS, 'claude-md-block.md'))), vars));
   const perms = await mergeSettings(root, config);
   appendGitignore(root, config);
 
@@ -166,10 +177,8 @@ Next:
   return 0;
 }
 
-function render(file, vars) {
-  const raw = fs.readFileSync(file);
-  if (!TEXT_EXT.test(file)) return raw.toString('utf8');
-  return raw.toString('utf8').replace(/\{\{(WS|SITE|DOC_LANG|COMM_LANG|PROJECT|VERSION)\}\}/g, (_, k) => vars[k]);
+function render(text, vars) {
+  return text.replace(/\{\{(WS|SITE|DOC_LANG|COMM_LANG|PROJECT|VERSION)\}\}/g, (_, k) => vars[k]);
 }
 
 /** The values the install interview sets (and paths / permissions given as flags), taken from a previous config.yaml. */
@@ -205,10 +214,9 @@ async function interview(config, isUpdate) {
   return config;
 }
 
-function upsertClaudeMd(root, vars) {
+function upsertClaudeMd(root, block) {
   const file = path.join(root, 'CLAUDE.md');
-  const block = render(path.join(ASSETS, 'claude-md-block.md'), vars).trim();
-  const wrapped = `${BLOCK_START}\n${block}\n${BLOCK_END}`;
+  const wrapped = `${BLOCK_START}\n${block.trim()}\n${BLOCK_END}`;
   let text = readText(file, '');
   if (text.includes(BLOCK_START) && text.includes(BLOCK_END)) {
     text = text.replace(new RegExp(`${BLOCK_START}[\\s\\S]*?${BLOCK_END}`), wrapped);

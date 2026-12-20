@@ -21,8 +21,8 @@ and **the state decides where to start**; the user just types `/sg-plan` each ti
 
 ## Confirm before starting
 
-Your first reply starts with the table from `status --plan` above, as is (translate the cells if {{COMM_LANG}} is not
-Japanese; add no rows, columns or summaries). Then:
+Your first reply starts with the table from `status --plan` above, as is (translate the cells if they are not in
+{{COMM_LANG}}; add no rows, columns or summaries). Then:
 
 - **Go on without waiting** when `$ARGUMENTS` names a stage or step (the user chose it), or when `next --json` (or its
   `also`, see below) has `resume: true` (the step was started in an earlier session: this continues it). Add one line,

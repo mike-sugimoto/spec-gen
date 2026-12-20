@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { exists, readText, writeText } from './fsutil.js';
+import { tr } from './locale.js';
 
 export const BUNDLE_FILE = 'evidence-bundle.md';
 const MAX_CODE_LINES = 60; // per cited range; longer ranges are cut (and are too wide to prove a claim anyway)
@@ -35,7 +36,7 @@ export function renderBundle(id, specText, claims, ctx) {
   for (const c of claims) {
     out.push(`## L${c.ln} [${c.section}] ${c.kind}`, '', `> ${c.text}`, '');
     const refs = [...c.text.matchAll(/`ev:(code|src|decision|run):([^`\s]+)`/g)];
-    if (!refs.length) out.push('（引用なし）', '');
+    if (!refs.length) out.push(tr('（引用なし）', '(no citation)'), '');
     for (const [, kind, ref] of refs) {
       const key = `${kind}:${ref}`;
       if (seen.has(key)) out.push(`\`ev:${key}\` — same excerpt as under L${seen.get(key)}`, '');

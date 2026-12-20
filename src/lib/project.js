@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exists, readYaml, listFiles } from './fsutil.js';
+import { LABELS, setLocale } from './locale.js';
 
 export const INSTALL_DIR = '.spec-gen';
 export const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const ASSETS = path.join(PKG_ROOT, 'assets');
 
 export const DEFAULT_CONFIG = {
-  version: '0.7.0',
+  version: '0.8.0',
   project: { name: 'My Product' },
   communication_language: '日本語',
   document_language: '日本語',
@@ -87,7 +88,7 @@ export const DEFAULT_CONFIG = {
     inline_max_documents: 5,
     inline_max_modules: 0, // 0 = build.parallel (one wave)
   },
-  labels: { confirmed: '【確定】', inferred: '【推定】', gap: '【不明】' },
+  labels: LABELS.ja, // `install` writes the set of the document language
   loop: {
     // `spec-gen loop`: run `claude -p "/sg-run N --headless"` session after session while there is something to build
     max_runs: 20,
@@ -133,6 +134,7 @@ export function loadProject(start) {
   let config = deepMerge(DEFAULT_CONFIG, readYaml(path.join(installDir, 'config.yaml'), {}));
   const custom = path.join(installDir, 'custom', 'config.yaml');
   if (exists(custom)) config = deepMerge(config, readYaml(custom, {}));
+  setLocale(config);
   const ws = path.join(root, config.paths.workspace);
   const p = {
     root,

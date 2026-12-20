@@ -35,9 +35,13 @@
 - [x] APM（Agent Package Manager）での配布: `apm install mike-sugimoto/spec-gen --target claude` で入口のスキル `/sg-setup` を入れる
 - [x] 英語版の README・ドキュメント（`README.md`、`docs/en/`。日本語は `README.ja.md`、`docs/ja/` に移動）
 
+## v0.8（英語の組み込み対応）
+
+- [x] **英語の組み込み対応**: テンプレート・確度ラベル・指示文の中の章名・ワークスペースとサイトのファイル・CLI の表とメッセージが `document_language` / `communication_language` に従う。
+      日本語ラベルで書いた既存の仕様書もそのまま有効
+
 ## 次の版の候補
 
-- [ ] **英語の組み込みテンプレート**・確度ラベル・CLI メッセージ
 - [ ] **詳細仕様書**（How）テンプレートとパイプライン: シーケンス図・クラス責務・CRUD 表・状態遷移
 - [ ] **横断ドキュメントの自動生成**: 画面一覧・API 一覧・バッチ一覧・テーブル CRUD マトリクス（features.yaml と spec から集計）
 - [ ] `spec-gen check` の拡張: 根拠行に引用語句が実在するか（`ev:code:...#L10 "CANCEL_WINDOW"`）、章ごとの最低 claim 数

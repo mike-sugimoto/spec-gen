@@ -4,6 +4,7 @@ import { exists, readText, writeJson, writeText } from '../lib/fsutil.js';
 import { exclusionFor, kindScopedEntryFor, loadInventory, loadScope, modulesFor, parseCodeRefs, refCovers, unitsCoveredByText } from '../lib/inventory.js';
 import { UNIT_KINDS } from '../lib/inventory-patterns.js';
 import { fmtTokens } from '../lib/tokens.js';
+import { tr } from '../lib/locale.js';
 
 // `spec-gen coverage [--gate design|catalog] [--json]`
 // Mechanical coverage of the code-unit inventory:
@@ -125,7 +126,8 @@ function summaryOnly(r) {
 
 /** Rough reading budget for one subagent (tokens of source). Shown as a guide when approving the module split. */
 const TOKEN_BUDGET = 150_000;
-const sizeNote = (t) => (t > TOKEN_BUDGET ? `⚠ 大きい（上限の ${Math.round((t / TOKEN_BUDGET) * 100)}%）` : `${Math.round((t / TOKEN_BUDGET) * 100)}%`);
+const pct = (t) => Math.round((t / TOKEN_BUDGET) * 100);
+const sizeNote = (t) => (t > TOKEN_BUDGET ? tr(`⚠ 大きい（上限の ${pct(t)}%）`, `⚠ large (${pct(t)}% of the limit)`) : `${pct(t)}%`);
 
 function print(r, p) {
   const u = r.units;
@@ -142,37 +144,37 @@ function print(r, p) {
 function toMarkdown(r) {
   const u = r.units;
   const L = [
-    '# コード単位の網羅性',
+    tr('# コード単位の網羅性', '# Coverage of code units'),
     '',
-    `- 集計: ${r.generated_at}（インベントリ: ${r.inventory_at}）`,
-    `- ソースファイル: ${r.files.total}（モジュール所属 ${r.files.assigned} / 対象外 ${r.files.excluded} / 未所属 ${r.files.unassigned.length}）`,
-    `- コード単位: ${u.total}（対象外 ${u.excluded} / 未所属 ${u.unassigned.length}）`,
-    `- 詳細設計での記載: ${u.design.covered}/${u.design.of}（${u.design.pct}%）`,
-    `- 機能での網羅（入口のみ）: ${u.features.covered}/${u.features.of}（${u.features.pct}%）`,
+    tr(`- 集計: ${r.generated_at}（インベントリ: ${r.inventory_at}）`, `- Generated: ${r.generated_at} (inventory: ${r.inventory_at})`),
+    tr(`- ソースファイル: ${r.files.total}（モジュール所属 ${r.files.assigned} / 対象外 ${r.files.excluded} / 未所属 ${r.files.unassigned.length}）`, `- Source files: ${r.files.total} (in modules ${r.files.assigned} / excluded ${r.files.excluded} / unassigned ${r.files.unassigned.length})`),
+    tr(`- コード単位: ${u.total}（対象外 ${u.excluded} / 未所属 ${u.unassigned.length}）`, `- Code units: ${u.total} (excluded ${u.excluded} / unassigned ${u.unassigned.length})`),
+    tr(`- 詳細設計での記載: ${u.design.covered}/${u.design.of}（${u.design.pct}%）`, `- Described in module designs: ${u.design.covered}/${u.design.of} (${u.design.pct}%)`),
+    tr(`- 機能での網羅（入口のみ）: ${u.features.covered}/${u.features.of}（${u.features.pct}%）`, `- Covered by features (entry points only): ${u.features.covered}/${u.features.of} (${u.features.pct}%)`),
     '',
-    '## モジュール別',
+    tr('## モジュール別', '## By module'),
     '',
-    '> 用語: ソースファイル = 解析対象の 1 ファイル / ユニット = ファイル内の検査単位（画面・ルート・ジョブ・テーブルなど）。トークンは文字数からの概算です。',
-    `> 1 モジュール = 設計書 1 冊を 1 つのサブエージェントが読む量の目安: 約 ${TOKEN_BUDGET / 1000}k トークン以内。超えるモジュールは分割を検討してください。`,
+    tr('> 用語: ソースファイル = 解析対象の 1 ファイル / ユニット = ファイル内の検査単位（画面・ルート・ジョブ・テーブルなど）。トークンは文字数からの概算です。', '> Terms: source file = one analysed file / unit = something checked inside a file (screen, route, job, table, ...). Tokens are estimated from the number of characters.'),
+    tr(`> 1 モジュール = 設計書 1 冊を 1 つのサブエージェントが読む量の目安: 約 ${TOKEN_BUDGET / 1000}k トークン以内。超えるモジュールは分割を検討してください。`, `> One module = one design document, read by one subagent: keep it within about ${TOKEN_BUDGET / 1000}k tokens. Consider splitting larger modules.`),
     '',
-    '| モジュール | ソースファイル数 | 推定トークン | ユニット数 | 設計書に記載済みのユニット | 設計書 | 規模 |',
+    tr('| モジュール | ソースファイル数 | 推定トークン | ユニット数 | 設計書に記載済みのユニット | 設計書 | 規模 |', '| Module | Source files | Est. tokens | Units | Units described | Design | Size |'),
     '|---|---:|---:|---:|---:|---|---|',
-    ...r.modules.map((m) => `| ${m.id} ${m.title} | ${m.files} | ${fmtTokens(m.tokens)} | ${m.units} | ${m.in_design} | ${m.has_doc ? 'あり' : '未作成'} | ${sizeNote(m.tokens)} |`),
+    ...r.modules.map((m) => `| ${m.id} ${m.title} | ${m.files} | ${fmtTokens(m.tokens)} | ${m.units} | ${m.in_design} | ${m.has_doc ? tr('あり', 'yes') : tr('未作成', 'not written')} | ${sizeNote(m.tokens)} |`),
   ];
   const table = (title, list) => {
     if (!list.length) return;
-    L.push('', `## ${title}（${list.length}）`, '', '| ID | 種別 | 名前 | 場所 | モジュール |', '|---|---|---|---|---|');
+    L.push('', `## ${title} (${list.length})`, '', tr('| ID | 種別 | 名前 | 場所 | モジュール |', '| ID | Kind | Name | Location | Module |'), '|---|---|---|---|---|');
     for (const x of list.slice(0, 300)) L.push(`| ${x.id} | ${x.kind} | \`${x.name.replace(/\|/g, '\\|')}\` | \`${x.at}\` | ${x.modules.join(', ')} |`);
     if (list.length > 300) L.push('', `… ${list.length - 300} more in code-units.json`);
   };
-  table('機能に対応していない入口', u.features.missing);
-  table('詳細設計に記載がない単位', u.design.missing);
-  table('どのモジュールにも属さない単位', u.unassigned);
+  table(tr('機能に対応していない入口', 'Entry points mapped to no feature'), u.features.missing);
+  table(tr('詳細設計に記載がない単位', 'Units not described in a module design'), u.design.missing);
+  table(tr('どのモジュールにも属さない単位', 'Units in no module'), u.unassigned);
   if (r.files.unassigned.length) {
-    L.push('', `## どのモジュールにも属さないファイル（${r.files.unassigned.length}）`, '', ...r.files.unassigned.slice(0, 300).map((f) => `- \`${f}\``));
+    L.push('', `## ${tr('どのモジュールにも属さないファイル', 'Files in no module')} (${r.files.unassigned.length})`, '', ...r.files.unassigned.slice(0, 300).map((f) => `- \`${f}\``));
   }
   if (r.files.overlapping.length) {
-    L.push('', `## 複数モジュールに重複するファイル（${r.files.overlapping.length}）`, '', ...r.files.overlapping.slice(0, 100).map((f) => `- \`${f.file}\` → ${f.modules.join(', ')}`));
+    L.push('', `## ${tr('複数モジュールに重複するファイル', 'Files in more than one module')} (${r.files.overlapping.length})`, '', ...r.files.overlapping.slice(0, 100).map((f) => `- \`${f.file}\` → ${f.modules.join(', ')}`));
   }
   return `${L.join('\n')}\n`;
 }

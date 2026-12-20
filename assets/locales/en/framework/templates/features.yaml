@@ -1,0 +1,21 @@
+# Feature catalog (SSOT). Made by sg-catalog-integrator, approved by a human.
+# After approval `spec-gen feature scaffold` creates features/F-xxx-slug/.
+# outline: the group in the skeleton (outline/outline.yaml). Required when there is a skeleton (checked by `spec-gen outline check`); category may then be omitted (it becomes the area name)
+features:
+  - id: F-001
+    title: Member registration
+    slug: member-registration      # optional (letters and digits only; made from the id when omitted)
+    outline: A-01-01               # group of the skeleton (area A-01 > group A-01-01)
+    category: Accounts             # only used without a skeleton
+    priority: P1                   # P0 (highest) to P3
+    summary: A new user registers as a member with an email address
+    found_in: [functional-spec, user-manual, code]   # the lenses that found it
+    evidence:
+      - ev:src:SRC-002#features
+      - ev:code:src/user/RegisterController.java#L20-L80
+    depends_on: []
+    modules: [M-003]               # related modules (module designs). Omit when the design stage was skipped
+    units: [U-5e205693]            # entry units this feature handles (optional when an ev:code in evidence covers the unit's line)
+    basis: both                    # both (in documents and code) | docs-only | code-only
+    out_of_scope: false            # true: not scaffolded (exclude this way instead of deleting; give the reason in note)
+    note: ""
