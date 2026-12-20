@@ -34,6 +34,8 @@ stateDiagram-v2
      `build.lease_minutes` and **may be in progress in another session**. Interactive: ask the user
      ("F-xxx was updated n min ago — is another session working on it?") and drop it if yes.
      Headless: add `--skip-active` instead of asking.
+     Items with `active: false` (reopened by a decision or drift, or left behind) need no question: take them with
+     `npx spec-gen <noun> claim <ID...>` before any work, and drop those it prints as `skipped`.
    - Then new items: `npx spec-gen <noun> claim --limit <N − resumed> --json`. The CLI selects and moves them to
      drafting under one lock, so two sessions never take the same item. Never do `ready --for build` + `status drafting`.
    - Resumed items start at the position in the **Resume table**.

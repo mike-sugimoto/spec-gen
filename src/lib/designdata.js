@@ -3,7 +3,7 @@ import { exists, readText, writeJson } from './fsutil.js';
 import { parseFrontmatter } from './frontmatter.js';
 import { featureDirs, loadCatalog, loadItems } from './project.js';
 import { allFeatures } from './features.js';
-import { parseSections, EV_RE, claimKind } from '../commands/check.js';
+import { parseSections, EV_RE, claimKind, tableCells } from '../commands/check.js';
 import { GUIDANCE } from './locale.js';
 
 /**
@@ -32,7 +32,7 @@ export function sectionItems(body, labels) {
   for (const raw of body.replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
     const t = raw.trim();
     if (t.startsWith('|')) {
-      const cells = t.replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+      const cells = tableCells(t).map((c) => c.replace(/\\\|/g, '|'));
       if (/^\|[\s:|-]+\|?$/.test(t)) continue;
       if (!header) {
         header = cells;

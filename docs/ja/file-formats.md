@@ -121,7 +121,7 @@ areas:                      # 大項目
 | `outline/outline-notes.md` | sg-outline-architect | 骨子の切り方の理由・未決の論点 |
 | `outline/changes.md` | sg-catalog-integrator / sg-outline-architect | 承認後に骨子を変えた理由（日付・項目・変更・理由・きっかけ） |
 | `outline/A-xx-slug/overview.md` | sg-overview-writer | 大項目の概要書（テンプレート `area-overview`）。frontmatter の `stamp` はレビュー後に `outline stamp` が付ける |
-| `outline/A-xx-slug/packet.md` | `outline packet A-xx` | 概要書の作業パケット（中項目・機能の一覧、各仕様書の「概要」「処理の流れ」、構成図、関係する DW） |
+| `outline/A-xx-slug/packet.md` | `outline packet A-xx` | 概要書の作業パケット（中項目・機能の一覧、各仕様書の「概要」「処理の流れ」、構成図、その機能を対象にするか仕様書が引用している open の DW。`root` では open の DW すべて） |
 | `outline/A-xx-slug/review.md` | sg-reviewer-consistency（overview モード） | 概要書のレビュー（`verdict: pass` で stamp できる） |
 | `outline/overview.md`・`overview-packet.md`・`overview-review.md` | 同上（`root`） | システム全体の概要（テンプレート `system-overview`） |
 
@@ -375,6 +375,7 @@ history:
 
 - `done` にできるのは `review summary` が approved のときだけ（人の判断で通すときは `--force`）。
 - 最後の history から `build.lease_minutes` 以内の機能は、`feature ready --for resume` で `active: true` になる（別セッションが作業中の可能性）。
+  差し戻された直後の機能（決定・drift・再レビューによる `done` → `revising`）は、まだ誰も作業していないので active にならない。`feature claim F-xxx` はこうした機能や時間切れの機能を引き受ける。状態は変えずに `claimed_at` を書き、ほかのセッションからは active に見えるようにする。
 
 ## features/F-xxx-slug/plan-review.md（プランレビュー）
 
@@ -434,6 +435,8 @@ frontmatter の `spec_sha` は生成したときの spec.md のハッシュで�
 | `required` | 空にしてはいけない | 見出し・表ヘッダ・（例文）以外の内容がある |
 | `claims` | 主張の章 | 箇条書きの先頭レベルと表の各行に確度ラベル、【確定】にはコード根拠、【不明】には DW |
 | `diagram` | 図の章 | Mermaid の図（` ```mermaid `）が 1 つ以上ある。`required` と併せれば常に、そうでなければ「該当なし（理由）」以外の内容があるとき |
+
+表の各行は、見出し行と同じセル数にします（書くことがなければ空のセルを残す。セルの中の縦棒は `\|`）。`check` は詳細設計書・ページ・概要書でもこれを検査します。
 
 既定のテンプレートで図が必要な章:
 

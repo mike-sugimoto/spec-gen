@@ -9,7 +9,7 @@ import {
   outlineFile, outlineIndex, overviewStates, pendingOverviews, rootOverviewFile, rootStamp, systemDiagram, validateOutline,
   validatePlacement,
 } from '../lib/outline.js';
-import { checkDiagrams, checkRefs, meaningfulLines, parseSections } from './check.js';
+import { checkDiagrams, checkRefs, checkTables, meaningfulLines, parseSections } from './check.js';
 import { tr } from '../lib/locale.js';
 import { AREA, GROUP } from '../lib/outline.js';
 
@@ -207,6 +207,10 @@ function packetCmd(p, o, id) {
   const feats = new Map(allFeatures(p).map((f) => [f.id, f]));
   const specOf = (id) => feats.get(id)?.spec ?? '';
   const dws = loadDeferred(p).items.filter((d) => d.status !== 'resolved');
+  // an item raised before the catalog existed (documents, module designs) names no feature: the specs that cite it tell
+  const cites = new Map([...feats.values()].map((f) => [f.id, new Set(f.hasSpec ? readText(f.spec).match(/\bDW-\d{3,}\b/g) : [])]));
+  const featuresOf = (d) => [...new Set([...(d.features ?? []), ...[...cites].filter(([, set]) => set.has(d.id)).map(([f]) => f)])].sort();
+  const openItems = (list) => (list.length ? list.map((d) => `- ${d.id} [${d.type}] ${d.title}${paren(featuresOf(d).join(', '))}`) : [tr('- なし', '- None')]);
   const L = [];
   if (t.id === 'root') {
     L.push(tr(`# システム全体の概要 — 作業パケット（生成。編集しない）`, `# System overview — work packet (generated; do not edit)`), '', tr(`書く文書: \`${p.rel(t.file)}\`（テンプレート: system-overview）`, `Document to write: \`${p.rel(t.file)}\` (template: system-overview)`), '');
@@ -216,6 +220,7 @@ function packetCmd(p, o, id) {
       const purpose = exists(f) ? (parseSections(parseFrontmatter(readText(f)).body).find((s) => s.id === 'purpose')?.body.trim() ?? '') : tr('（未作成）', '(not written yet)');
       L.push(`## ${a.id} ${a.title}`, '', `- ${tr('概要書', 'Overview')}: \`${p.rel(f)}\``, `- ${tr('中項目', 'Groups')}: ${a.groups.filter(active).map((g) => `${g.id} ${g.title}`).join(tr('、', ', '))}`, '', purpose, '');
     }
+    L.push(tr('## 未解決事項（open の DW すべて）', '## Open items (all open DWs)'), '', ...openItems(dws), '');
   } else {
     const a = t.area;
     L.push(tr(`# ${a.id} ${a.title} — 概要書の作業パケット（生成。編集しない）`, `# ${a.id} ${a.title} — overview work packet (generated; do not edit)`), '', tr(`書く文書: \`${p.rel(t.file)}\`（テンプレート: area-overview）`, `Document to write: \`${p.rel(t.file)}\` (template: area-overview)`), '', a.summary ?? '', '');
@@ -240,8 +245,8 @@ function packetCmd(p, o, id) {
       for (const f of cross) L.push(`- ${f.id} → ${(f.depends_on ?? []).filter((d) => !ids.includes(d)).join(', ')}`);
       L.push('');
     }
-    const open = dws.filter((d) => (d.features ?? []).some((x) => ids.includes(x)));
-    L.push(tr('## 未解決事項（この大項目の機能に関係する open の DW）', '## Open items (open DWs about features of this area)'), '', ...(open.length ? open.map((d) => `- ${d.id} [${d.type}] ${d.title}${paren((d.features ?? []).join(', '))}`) : [tr('- なし', '- None')]), '');
+    const open = dws.filter((d) => featuresOf(d).some((x) => ids.includes(x)));
+    L.push(tr('## 未解決事項（この大項目の機能に関係する open の DW）', '## Open items (open DWs about features of this area)'), '', ...openItems(open), '');
   }
   writeText(packetFile(t), L.join('\n'));
   console.log(p.rel(packetFile(t)));
@@ -269,6 +274,7 @@ export function checkOverview(p, o, id) {
   }
   if (/\{\{[^}]+\}\}/.test(body)) errors.push('unreplaced template placeholder {{…}}');
   checkDiagrams(tpl, secs, { errors, stats });
+  checkTables(body, offset, errors);
   const mentions = (x) => new RegExp(`(?<![\\w-])${x}(?![\\w-])`).test(body);
   if (t.id === 'root') {
     for (const a of o.areas.filter(active)) if (!mentions(a.id)) errors.push(`${AREA()} ${a.id} ${a.title} is not mentioned`);

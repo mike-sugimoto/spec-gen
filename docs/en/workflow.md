@@ -400,7 +400,7 @@ flowchart TB
 ```
 
 For new features, `feature claim` **selects them and moves them to drafting under a single lock**, so two sessions (or an unattended loop and an interactive session) running `/sg-run` at once never take the same feature.
-Among features that could be resumed, recently updated ones are marked `active`; spec-gen checks that no other session is working on them before resuming.
+Among features that could be resumed, recently updated ones are marked `active`; spec-gen checks that no other session is working on them before resuming. Features just reopened by a decision or drift are not `active`; the next `/sg-run` takes them at once.
 If spec.md is rewritten during review, `review summary` returns `stale` and the feature cannot become `done` on that review.
 
 `review summary` decides which reviewers are needed, and only those missing are launched.

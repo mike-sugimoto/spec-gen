@@ -1,7 +1,8 @@
 # Mode B — one feature (`F-xxx`)
 
 1. `npx spec-gen feature show <ID>`; pick the start from the pipeline's Resume table.
-   - drafting / reviewing / revising and `npx spec-gen feature ready --for resume` says `active: true` → ask whether another session is working on it
+   - drafting / reviewing / revising and `npx spec-gen feature ready --for resume` says `active: true` → ask whether another session is working on it;
+     `active: false` → take it without asking: `npx spec-gen feature claim <ID>` (`skipped` → another session took it: stop)
    - identified / planned → Read `.claude/skills/sg-run/modes/plan.md` and run it for this feature (create the plan if
      missing, review it, approve it — when it is not approved automatically, show its sheet row and ask), then continue below. Not approved → stop.
    - done → "Re-review it?" If yes: Read `.claude/skills/sg-run/modes/review.md`

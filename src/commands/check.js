@@ -94,6 +94,7 @@ export function checkSpec(p, f) {
     errors.push(`L${ln}: unreplaced template placeholder {{…}}`);
   }
   checkDiagrams(tplSections, specSections, { errors, stats });
+  checkTables(body, offset, errors);
 
   // 2. claim lines in `claims` sections must carry a confidence label + matching evidence
   const claimSectionIds = new Set([...tplSections, ...specSections].filter((s) => s.claims).map((s) => s.id));
@@ -127,6 +128,31 @@ export function checkSpec(p, f) {
   const total = stats.claims.confirmed + stats.claims.inferred + stats.claims.gap;
   if (total === 0) errors.push('no labeled claims found — the spec has no verifiable content');
   return { feature: f.id, ok: errors.length === 0, checked_at: new Date().toISOString(), errors, warnings, stats };
+}
+
+/** Cells of a Markdown table row; `\\|` is a literal bar (also inside backticks, as GitHub and Starlight read it). */
+export const tableCells = (row) => row.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
+
+/** Every table row needs as many cells as the header: with fewer, evidence lands in the wrong column; more are not shown. */
+export function checkTables(body, offset, errors) {
+  const lines = body.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, '')).split('\n');
+  let fence = null;
+  let width = 0; // cells of the current table's header, 0 outside a table
+  lines.forEach((line, i) => {
+    const t = line.trim();
+    const mark = t.match(/^(`{3,}|~{3,})/)?.[1];
+    if (mark && (!fence || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence ? null : mark;
+    if (fence || !t.startsWith('|')) {
+      width = 0;
+      return;
+    }
+    if (!width) {
+      if (/^\|[\s:|-]+$/.test((lines[i + 1] ?? '').trim())) width = tableCells(t).length;
+      return;
+    }
+    const n = tableCells(t).length;
+    if (n !== width) errors.push(`L${i + 1 + offset}: table row has ${n} cell(s), its header has ${width} (leave a cell empty rather than out; write a bar inside a cell as \\|)`);
+  });
 }
 
 const MERMAID_RE = /^```mermaid\s*$/gm;

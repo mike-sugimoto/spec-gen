@@ -1238,8 +1238,10 @@ console.log(JSON.stringify({ type: 'result', is_error: false, total_cost_usd: 0.
   const capped = loop({}, '--max-runs', '0');
   assert.match(JSON.parse(capped.stdout).stop, /max runs/, capped.stderr);
 
-  // a feature someone else is on (changed within the lease) is not taken: nothing to build
+  // a reopened feature can be built at once; one that someone else is on (claimed within the lease) is not taken: nothing to build
   fs.writeFileSync(custom, 'build:\n  lease_minutes: 30\n');
+  assert.match(JSON.parse(loop({}, '--max-runs', '0').stdout).stop, /max runs/, 'just reopened: waiting, not in progress');
+  sg(root, 'feature', 'claim', 'F-002');
   assert.match(JSON.parse(loop().stdout).stop, /1 feature\(s\) in progress in another session/);
 
   // pending drift comes first even though something is buildable
@@ -1803,4 +1805,64 @@ test('design export: fixed-column tables become design.json and design/index.jso
   assert.equal(idx.tables.orders[0].module, 'M-001');
   assert.deepEqual(idx.dependencies.map((e) => [e.from, e.to]), [['M-001', 'M-002']]);
   assert.ok(fs.existsSync(path.join(mdir, 'design.json')));
+});
+
+test('reopened features are taken at once, by one session only', async () => {
+  const root = buildFixture(1);
+  sg(root, 'feature', 'claim');
+  assert.equal(JSON.parse(sg(root, 'feature', 'claim', 'F-001', '--json')).skipped[0].active, true, 'in progress elsewhere');
+  sg(root, 'feature', 'status', 'F-001', 'done', '--force');
+  sg(root, 'feature', 'status', 'F-001', 'revising', '--note', 'DEC-001');
+  const ready = () => JSON.parse(sg(root, 'feature', 'ready', '--for', 'resume', '--skip-active', '--json')).map((f) => f.id);
+  assert.deepEqual(ready(), ['F-001'], 'a decision reopened it: nobody is on it');
+
+  const { execFile } = await import('node:child_process');
+  const claim = () => new Promise((res) => execFile('node', [BIN, 'feature', 'claim', 'F-001', '--json'], { cwd: root, encoding: 'utf8' }, (_e, so) => res(JSON.parse(so))));
+  const r = await Promise.all([claim(), claim(), claim()]);
+  assert.deepEqual(r.flatMap((x) => x.claimed.map((f) => [f.id, f.resumed])), [['F-001', 'revising']]);
+  assert.deepEqual(ready(), []);
+
+  // the claim ends with the next status change: an ordinary revision is active, a second reopening waits again
+  sg(root, 'feature', 'status', 'F-001', 'reviewing');
+  sg(root, 'feature', 'status', 'F-001', 'revising');
+  assert.deepEqual(ready(), []);
+  sg(root, 'feature', 'status', 'F-001', 'done', '--force');
+  sg(root, 'feature', 'status', 'F-001', 'revising');
+  assert.deepEqual(ready(), ['F-001']);
+});
+
+test('overview packets list open DWs that the specs cite, even when the DW names no feature', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-packet-'));
+  sg(root, 'install', '--yes', '--name', 'T');
+  const ws = path.join(root, 'sg-workspace');
+  fs.writeFileSync(path.join(ws, 'outline', 'outline.yaml'), 'areas:\n  - id: A-01\n    title: Orders\n    slug: orders\n    groups:\n      - { id: A-01-01, title: Ordering }\n  - id: A-02\n    title: Members\n    slug: members\n    groups:\n      - { id: A-02-01, title: Login }\n');
+  fs.writeFileSync(path.join(ws, 'survey', 'features.yaml'), 'features:\n  - { id: F-001, title: Order, slug: order, outline: A-01-01 }\n  - { id: F-002, title: Log in, slug: login, outline: A-02-01 }\n');
+  sg(root, 'feature', 'scaffold');
+  for (const t of ['limit 3 or 5?', 'old question', 'uncited']) sg(root, 'defer', 'add', '--title', t);
+  sg(root, 'defer', 'resolve', 'DW-002', '--resolution', 'ok');
+  fs.writeFileSync(path.join(ws, 'features', 'F-001-order', 'spec.md'), '---\nfeature: F-001\n---\n- DW-001, DW-002\n');
+  const packet = (id, ...f) => {
+    sg(root, 'outline', 'packet', id);
+    return fs.readFileSync(path.join(ws, 'outline', ...f), 'utf8');
+  };
+  assert.match(packet('A-01', 'A-01-orders', 'packet.md'), /- DW-001 \[question\] limit 3 or 5\?（F-001）\n$/);
+  assert.match(packet('A-02', 'A-02-members', 'packet.md'), /DW）\n\n- なし\n$/);
+  const all = packet('root', 'overview-packet.md');
+  assert.match(all, /- DW-001 .*（F-001）\n- DW-003 \[question\] uncited\n$/);
+});
+
+test('check: table rows need as many cells as their header', async () => {
+  const { checkTables } = await import('../src/commands/check.js');
+  const run = (body) => {
+    const errors = [];
+    checkTables(body, 3, errors);
+    return errors;
+  };
+  const head = '| a | b | c |\n|---|:-:|--:|\n';
+  assert.deepEqual(run(`${head}| 1 | | 3 |\n| \`x \\| y\` | 2 | 3\n\n| one | two |\n|---|---|\n| 1 | 2 |\n`), []);
+  assert.deepEqual(run(`\`\`\`\n${head}| 1 |\n\`\`\`\n<!-- ${head}| 1 | -->\n| not a table\n| 1 | 2 |\n`), []);
+  const bad = run(`text\n${head}| 1 | 2 |\n| \`x | y\` | 2 | 3 |\n`);
+  assert.equal(bad.length, 2);
+  assert.match(bad[0], /^L7: table row has 2 cell\(s\), its header has 3/);
+  assert.match(bad[1], /^L8: table row has 4/);
 });

@@ -75,8 +75,8 @@ export async function run(cmd, { positionals, flags }) {
       );
       if (flags.json) console.log(JSON.stringify(r, null, 2));
       else {
-        console.log(r.claimed.map((f) => f.id).join('\n') || '(none claimed)');
-        for (const s of r.skipped) console.log(`  skipped ${s.id}: status is ${s.status}, not approved`);
+        console.log(r.claimed.map((f) => `${f.id}${f.resumed ? `  (resume: ${f.resumed})` : ''}`).join('\n') || '(none claimed)');
+        for (const s of r.skipped) console.log(`  skipped ${s.id}: status is ${s.status}, ${s.active ? 'changed recently — another session may be on it' : 'not approved'}`);
       }
       return 0;
     }

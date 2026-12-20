@@ -123,7 +123,7 @@ Features
                                            done requires approved reviews (--force = human override);
                                            leaving done / blocked / needs-info starts a new review cycle
   feature ready --for plan|build|resume [--limit n] [--skip-active] [--json]
-  feature claim [F-ID...] [--limit n] [--json]
+  feature claim [F-ID...] [--limit n] [--json]   Take approved features (an ID may also be one in progress that no session is on)
                                            Atomically take approved features (→ drafting) for building
 
 Deferred work / decisions

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { exists, readText, sha256Text, writeText } from './fsutil.js';
+import { exists, nowIso, readText, sha256Text, writeText } from './fsutil.js';
 import { parseFrontmatter, updateFrontmatter } from './frontmatter.js';
 import { featureDirs, loadItems, SgError } from './project.js';
 import { outlineIndex, tryLoadOutline } from './outline.js';
@@ -101,7 +101,7 @@ export function setFeatureStatus(p, f, to, { note, force = false, owner, newCycl
   }
   const history = Array.isArray(data.history) ? data.history : [];
   history.push({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from, to, ...(note ? { note } : {}), ...(owner ? { by: owner } : {}) });
-  const patch = { status: to, iteration, history };
+  const patch = { status: to, iteration, history, ...(data.claimed_at ? { claimed_at: null } : {}) };
   // Reviews are valid only for the spec they read: remember its hash when review starts.
   if (to === 'reviewing') patch.review_base = exists(f.spec) ? specHash(f) : null;
   writeText(f.plan, updateFrontmatter(text, patch));
@@ -131,16 +131,31 @@ function archiveReviews(f) {
   for (const e of files) fs.renameSync(path.join(dir, e.name), path.join(dest, e.name));
 }
 
-/** Minutes since the last status change (null if never changed). */
+const IN_PROGRESS = ['drafting', 'reviewing', 'revising'];
+
+/** Minutes since the last status change or resume claim (null if never changed). */
 export function idleMinutes(feature, now = Date.now()) {
-  const last = (feature.plan.history ?? []).at(-1)?.at;
+  const last = feature.plan.claimed_at ?? (feature.plan.history ?? []).at(-1)?.at;
   return last ? (now - Date.parse(last)) / 60000 : null;
+}
+
+/** Reopened by a decision, drift or a re-review request (done → revising) and not taken by a session yet. */
+const waitsAfterReopen = (feature) => {
+  const last = (feature.plan.history ?? []).at(-1);
+  return feature.status === 'revising' && !feature.plan.claimed_at && RESTART_FROM.includes(last?.from);
+};
+
+/** May another session be working on this item? It changed or was claimed within the lease, and was not just reopened. */
+function isActive(p, feature) {
+  const idle = idleMinutes(feature);
+  return idle !== null && idle < (p.config.build.lease_minutes ?? 30) && !waitsAfterReopen(feature);
 }
 
 /**
  * Atomically take approved features for building: select and move to `drafting` under one
  * lock, so two orchestrators (or a headless loop overlapping an interactive session) never
- * pick the same feature.
+ * pick the same feature. An item in progress that no session is on (reopened, or its lease ran out) can be taken by ID:
+ * it keeps its status, and `claimed_at` makes it active for everyone else.
  */
 export function claimFeatures(p, { ids = [], limit = Infinity, owner, kind = 'feature' }) {
   const candidates = ids.length
@@ -150,11 +165,18 @@ export function claimFeatures(p, { ids = [], limit = Infinity, owner, kind = 'fe
   const skipped = [];
   for (const feat of candidates) {
     if (claimed.length >= limit) break;
-    if (feat.status !== 'approved') {
-      skipped.push({ id: feat.id, status: feat.status });
+    const active = isActive(p, feat);
+    const resume = IN_PROGRESS.includes(feat.status) && !active;
+    if (feat.status !== 'approved' && !resume) {
+      skipped.push({ id: feat.id, status: feat.status, ...(IN_PROGRESS.includes(feat.status) ? { active } : {}) });
       continue;
     }
     const f = featureDirs(p, kind).find((x) => x.id === feat.id);
+    if (resume) {
+      writeText(f.plan, updateFrontmatter(readText(f.plan), { claimed_at: nowIso() }));
+      claimed.push({ id: feat.id, title: feat.title, priority: feat.priority, resumed: feat.status });
+      continue;
+    }
     setFeatureStatus(p, f, 'drafting', { note: 'claimed', owner });
     claimed.push({ id: feat.id, title: feat.title, priority: feat.priority });
   }
@@ -177,12 +199,11 @@ export function readyFeatures(p, purpose, limit = Infinity, kind = 'feature') {
     );
   } else if (purpose === 'resume') {
     // `active`: changed recently, so another session may still be working on it
-    const lease = p.config.build.lease_minutes ?? 30;
     list = feats
-      .filter((f) => ['drafting', 'reviewing', 'revising'].includes(f.status))
+      .filter((f) => IN_PROGRESS.includes(f.status))
       .map((f) => {
         const idle = idleMinutes(f);
-        return { ...f, idle_minutes: idle === null ? null : Math.round(idle), active: idle !== null && idle < lease };
+        return { ...f, idle_minutes: idle === null ? null : Math.round(idle), active: isActive(p, f) };
       });
   } else {
     throw new SgError('--for must be plan|build|resume');

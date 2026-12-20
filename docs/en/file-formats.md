@@ -121,7 +121,7 @@ Related files:
 | `outline/outline-notes.md` | sg-outline-architect | Why the outline was cut this way, and undecided points |
 | `outline/changes.md` | sg-catalog-integrator / sg-outline-architect | Why the outline changed after approval (date, item, change, reason, trigger) |
 | `outline/A-xx-slug/overview.md` | sg-overview-writer | Area overview (template `area-overview`). `outline stamp` adds `stamp` to the frontmatter after review |
-| `outline/A-xx-slug/packet.md` | `outline packet A-xx` | Work packet for the overview (groups and features, the summary and processing flow of each spec, a structure diagram, related DWs) |
+| `outline/A-xx-slug/packet.md` | `outline packet A-xx` | Work packet for the overview (groups and features, the summary and processing flow of each spec, a structure diagram, open DWs that name or are cited by its features; for `root`, all open DWs) |
 | `outline/A-xx-slug/review.md` | sg-reviewer-consistency (overview mode) | Review of the overview (it can be stamped with `verdict: pass`) |
 | `outline/overview.md`, `overview-packet.md`, `overview-review.md` | Same (`root`) | System overview (template `system-overview`) |
 
@@ -376,6 +376,7 @@ history:
 
 - It can become `done` only when `review summary` is approved (use `--force` to pass it by human judgement).
 - A feature whose last history entry is within `build.lease_minutes` has `active: true` in `feature ready --for resume` (another session may be working on it).
+  A feature just reopened (`done` → `revising` by a decision, drift or a re-review) is not active: nobody is on it yet. `feature claim F-xxx` takes such a feature, or one whose lease ran out, keeps its status and writes `claimed_at`, which makes it active for other sessions.
 
 ## features/F-xxx-slug/plan-review.md (plan review)
 
@@ -435,6 +436,8 @@ Marker attributes:
 | `required` | Must not be empty | There is content other than headings, table headers and guidance left from the template, `(TODO: ...)` |
 | `claims` | A section of claims | Each top-level list item and table row has a confidence label; `[Confirmed]` has code evidence; `[Unknown]` has a DW |
 | `diagram` | A section with a diagram | At least one Mermaid diagram (` ```mermaid `). With `required`, always; otherwise only when there is content other than `N/A (reason)` |
+
+In every table, each row must have as many cells as the header (leave a cell empty rather than out; write a bar inside a cell as `\|`). `check` also verifies this in module designs, pages and overviews.
 
 Sections that need a diagram in the default templates:
 
