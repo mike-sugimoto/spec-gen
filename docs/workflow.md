@@ -1,5 +1,7 @@
 # Workflow — セッションの流れ
 
+**日本語** | [English](en/workflow.md)
+
 人が打つコマンドは 4 つ（と `/sg-help`）で、次のサイクルを回します。各コマンドは **1 つ以上のセッション** で行い、
 1 セッションで扱うのは 1 段階（1 モード）です。セッションの終わりには必ず状態がファイルに残り、`/clear` してから同じコマンドを打てば続きから再開します。
 どこから始めるかは CLI（`npx spec-gen next --json` の `stage`）が状態から決めます。
@@ -67,7 +69,7 @@ sequenceDiagram
 ## 0. インストール
 
 ```bash
-npm install -D github:mike-sugimoto/spec-gen#v0.6.1 && npx spec-gen install
+npm install -D github:mike-sugimoto/spec-gen#v0.7.0 && npx spec-gen install
 # spec-gen を開発中なら: npm install -D /path/to/spec-gen && npx spec-gen install
 ```
 

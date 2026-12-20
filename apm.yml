@@ -1,0 +1,11 @@
+# APM (Agent Package Manager) manifest: `apm install mike-sugimoto/spec-gen --target claude`
+# Ships only the bootstrap skill in .apm/skills/; the skill installs the CLI, which deploys everything else.
+# `version` must match package.json (checked by `npm run lint:assets`).
+name: spec-gen
+version: 0.7.0
+description: Evidence-backed functional specifications from code and existing documents, for Claude Code (installs the /sg-setup bootstrap skill).
+author: mike-sugimoto
+license: MIT
+targets:
+  - claude
+includes: auto

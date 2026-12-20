@@ -1,8 +1,10 @@
 # spec-gen
 
-> **English:** This README and the documents under `docs/` are currently in Japanese. An English version is planned.
-> 現在、README と `docs/` は日本語のみです。英語版は今後用意する予定です。
-> なお、生成する仕様書と会話の言語は、インストール時に選べます（既定は日本語）。
+**日本語** | [English](README.en.md)
+
+> **English:** see [README.en.md](README.en.md) and [docs/en/](docs/en/architecture.md).
+
+生成する仕様書と会話の言語は、インストール時に選べます（既定は日本語）。
 
 **Spec generator from code and existing documents** — ソースコードと既存資料（Web サイト・マニュアル・設計書）から、
 根拠付きの機能仕様書を作るための、Claude Code 用フレームワークです。BMAD-METHOD と同じように **対話で区切られたセッション** で進み、
@@ -90,10 +92,24 @@ claude                                         # Claude Code を起動して /sg
 
 spec-gen は npm には公開しておらず、**GitHub から入れます**。
 
-- `github:mike-sugimoto/spec-gen` は最新のリリース（`main` ブランチ）を入れます。版を固定するときはタグを付けます: `github:mike-sugimoto/spec-gen#v0.6.1`。
+- `github:mike-sugimoto/spec-gen` は最新のリリース（`main` ブランチ）を入れます。版を固定するときはタグを付けます: `github:mike-sugimoto/spec-gen#v0.7.0`。
   どちらの場合も、入ったコミットは package-lock.json に記録されるので、同じ lock を使う人には同じ版が入ります。
 - **必ずローカル依存として入れてください。** `npx spec-gen` だけで済ませると、スキルが呼ぶたびに npx がパッケージを探しに行きます。
   npm 上に同名の別パッケージが公開された場合、それが実行されるおそれがあります。`npx spec-gen doctor` はローカル依存でないと ✖ を出します。
+
+### APM で入れる
+
+[APM（Agent Package Manager）](https://github.com/microsoft/apm) を使っている場合は、入口のスキル `/sg-setup` を APM で配れます。
+
+```bash
+apm install mike-sugimoto/spec-gen --target claude   # .claude/skills/sg-setup/ が入る
+claude                                               # /sg-setup → Claude Code を再起動 → /sg-init
+```
+
+APM が入れるのは `/sg-setup` だけです。残りのスキル・エージェント・テンプレートは、プロジェクトの設定（言語・フォルダー名など）を埋め込む必要があるため、
+`/sg-setup` が上の 2 つのコマンド（`npm install -D` と `npx spec-gen install`）を実行して展開します。Node.js 22 以上と npm は APM の場合も必要です。
+
+更新は `apm update` のあと、もう一度 `/sg-setup` を実行します。`/sg-setup` は、自身と同じ版の CLI を入れます。
 
 ### 更新
 
@@ -193,7 +209,7 @@ npx spec-gen loop --parallel 3 --max-cost 20    # 1 ウェーブ 3 機能ずつ�
 
 ## ドキュメント
 
-現在は日本語のみです（英語版は準備中）。
+英語版は [docs/en/](docs/en/architecture.md) にあります。
 
 - [docs/architecture.md](docs/architecture.md) — 設計の考え方と構成要素
 - [docs/workflow.md](docs/workflow.md) — セッションごとの流れと、コンテキストの区切り方

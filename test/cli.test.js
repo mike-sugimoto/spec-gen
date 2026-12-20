@@ -1623,6 +1623,20 @@ test('self-check: docs may only name shipped skills and existing CLI commands', 
   ]);
 });
 
+test('self-check: the APM package follows package.json', async () => {
+  const { apmProblems } = await import('../src/commands/doctor.js');
+  assert.deepEqual(apmProblems(), []);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-apm-'));
+  const repo = path.join(path.dirname(BIN), '..');
+  fs.cpSync(path.join(repo, '.apm'), path.join(root, '.apm'), { recursive: true });
+  fs.copyFileSync(path.join(repo, 'apm.yml'), path.join(root, 'apm.yml'));
+  fs.writeFileSync(path.join(root, 'package.json'), '{"version":"99.0.0"}');
+  const problems = apmProblems(root);
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /apm\.yml: version/);
+  assert.match(problems[1], /every version must be 99\.0\.0/);
+});
+
 // ---------------------------------------------------------------- outline (骨子) → fill → roll-up
 
 test('check: diagram sections need a Mermaid diagram (required always, optional unless 該当なし)', async () => {

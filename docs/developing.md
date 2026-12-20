@@ -1,5 +1,7 @@
 # Developing spec-gen
 
+**日本語** | [English](en/developing.md)
+
 ## リポジトリ構成
 
 ```
@@ -16,14 +18,16 @@ spec-gen/
 │                              feature（design も兼ねる）defer check review template site doctor（self-check も兼ねる）
 ├── assets/                    インストールされるもの
 │   ├── claude/skills/sg-*/    スラッシュコマンド 5 個（SKILL.md + 補助ファイル。例: sg-plan/stages/*.md、sg-run/modes/*.md）
-│   ├── claude/agents/sg-*.md  サブエージェント 13 個
+│   ├── claude/agents/sg-*.md  サブエージェント 17 個
 │   ├── framework/             → .spec-gen/（pipeline.md, templates, rules, README）
 │   ├── workspace/             → sg-workspace/ の初期構成（既存ファイルは上書きしない）
 │   ├── site/                  → docs-site/（spec-gen site init）
 │   ├── github/                → .github/workflows/deploy-docs.yml
 │   └── claude-md-block.md     → CLAUDE.md のマーカー間
+├── apm.yml                    APM（Agent Package Manager）のマニフェスト
+├── .apm/skills/sg-setup/      APM で配る入口のスキル（CLI を入れて install を実行する）
 ├── test/                      node:test（e2e・並列ロック・段階の判定・drift）
-└── docs/
+└── docs/                      日本語。英語版は docs/en/
 ```
 
 `assets/` 内のテキストは install 時に `{{WS}} {{SITE}} {{DOC_LANG}} {{COMM_LANG}} {{PROJECT}} {{VERSION}}` が置換されます（補助ファイルも同じ）。
@@ -71,12 +75,22 @@ flowchart LR
 
 リリースの手順:
 
-1. `develop` で package.json の `version` を上げ、`npm test` と `npm run lint:assets` が通ることを確認してコミットする
+1. `develop` で package.json・apm.yml の `version` と `.apm/skills/sg-setup/SKILL.md` 内の版を上げ（不一致は `lint:assets` が検出）、`npm test` と `npm run lint:assets` が通ることを確認してコミットする
 2. `git checkout main && git merge --ff-only develop`
 3. `git tag -a v0.x.y -m "spec-gen v0.x.y"`、`git push origin main develop v0.x.y`
 
 `doctor` が出すインストールの案内（`npx spec-gen doctor`）は package.json の `version` から `#v<version>` を作るので、手で直す必要はない。
 README やドキュメントだけの修正は、版を上げずに `develop` → `main` へ取り込んでよい（タグは付けない）。
+
+## APM での配布
+
+`apm install mike-sugimoto/spec-gen --target claude` は、`.apm/` の中身だけを利用者の `.claude/` にそのままコピーします。
+`{{WS}}` などの置換や `.spec-gen/`・権限・CLAUDE.md の設定はできないので、`assets/claude/` は APM では配りません。
+代わりに `/sg-setup` だけを配り、展開は `npx spec-gen install` に任せます（展開の経路を 1 つに保つ）。
+
+- `.apm/` にスキルやエージェントを足さない。追加は `assets/claude/` に行う
+- `/sg-setup` は同じ版のタグ（`#v<version>`）の CLI を入れる。タグを push するまで、その版の `/sg-setup` は動かない
+- 手元での確認: 空のフォルダーで `apm install <このリポジトリのパス> --target claude`
 
 ## 変更の指針
 
@@ -86,6 +100,7 @@ README やドキュメントだけの修正は、版を上げずに `develop` �
 - サブエージェントの返答は短く、成果物はファイルへ。メインセッションの文脈を守る。1 セッションで扱うのは 1 段階（1 モード）
 - 共有ファイルを更新する新しい操作を作るときは `withLock` を使い、並列テストを追加する
 - 仕様書の形式を変えたら `assets/framework/templates/feature-spec.md`、`src/commands/check.js`、`assets/framework/rules/evidence.md`、`docs/file-formats.md` とテストを同時に更新する
+- ドキュメントは日本語（`README.md`、`docs/`）と英語（`README.en.md`、`docs/en/`）の両方を保守する。同じ変更で両方を更新する
 - フレームワーク固有の知識（入口・データ定義の書き方）は `src/lib/inventory-patterns.js` のパターン表にだけ足す。各パターンにはテスト（`test/cli.test.js` の inventory テスト）に 1 例を追加する
 - コードの走査対象（既定で除外するディレクトリなど）を変えるときは、`code scan`・`code inventory`・スナップショット（`src/lib/snapshot.js`）が同じ規則を使っていることを保つ。ずれると drift が誤検知する
 - 機能・モジュールの状態を自動で戻す処理を足すときは `src/lib/features.js` の `TRANSITIONS` に従う。done / blocked / needs-info から出る遷移は自動で新しいサイクル（iteration 0、前のレビューは `reviews/cycle-<k>/` へ退避）になる。それ以外の状態から新しいサイクルとして戻すなら `setFeatureStatus(..., { newCycle: true })`
@@ -99,10 +114,10 @@ README やドキュメントだけの修正は、版を上げずに `develop` �
 |---|---|
 | スキル本体・補助ファイル | `assets/claude/skills/` |
 | 段階の判定とテスト | `src/commands/status.js` の `recommend()`、`test/cli.test.js` |
-| フェーズのステップ名を変える場合 | `src/lib/project.js` の `PHASES`、`STEP_HINT` |
+| フェーズのステップ名を変える場合 | `src/lib/project.js` の `PHASES`、`src/commands/status.js` の `STEP_HINT` |
 | 案内文 | `sg-help` の地図、`assets/claude-md-block.md`、各スキルの「次は `/clear` → …」、エージェントの description |
 | ルール | `assets/framework/rules/hil.md`（人の関与点）、`assets/framework/pipeline.md` |
-| ドキュメント | `README.md`、`docs/workflow.md`、`docs/architecture.md`（スキルの表）、`docs/roadmap.md` |
+| ドキュメント | `README.md`、`docs/workflow.md`、`docs/architecture.md`（スキルの表）、`docs/roadmap.md` と、それぞれの英語版 |
 
 削除したスキルは、利用者が `npx spec-gen install` を再実行するとマニフェストに基づいて自動で消えます（利用者が編集していれば残して報告します）。
 最後に `npm run lint:assets` で、参照しているエージェント・フレームワークのファイル・補助ファイルが実在することを確認します。

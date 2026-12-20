@@ -1,5 +1,7 @@
 # Roadmap
 
+**日本語** | [English](en/roadmap.md)
+
 ## v0.1（このリポジトリ）
 
 - [x] インストーラー（スキル・エージェント・テンプレート・ルール・workspace、更新時の変更保護、不要になったスキルの削除、古い state.yaml の読み替え）
@@ -28,18 +30,23 @@
 - [x] **詳細設計のデータ化**: 列を固定した表を `design export` が design.json / design/index.json に書き出し、サイトでも JSON を公開
 - [x] サイトの機能仕様を大項目 → 中項目 → 機能で表示し、大項目ページ（概要書）・機能ページの位置づけを付ける
 
-## v0.2 候補
+## v0.7（配布と英語ドキュメント）
 
+- [x] APM（Agent Package Manager）での配布: `apm install mike-sugimoto/spec-gen --target claude` で入口のスキル `/sg-setup` を入れる
+- [x] 英語版の README・ドキュメント（`README.en.md`、`docs/en/`）
+
+## 次の版の候補
+
+- [ ] **英語の組み込みテンプレート**・確度ラベル・CLI メッセージ
 - [ ] **詳細仕様書**（How）テンプレートとパイプライン: シーケンス図・クラス責務・CRUD 表・状態遷移
 - [ ] **横断ドキュメントの自動生成**: 画面一覧・API 一覧・バッチ一覧・テーブル CRUD マトリクス（features.yaml と spec から集計）
 - [ ] `spec-gen check` の拡張: 根拠行に引用語句が実在するか（`ev:code:...#L10 "CANCEL_WINDOW"`）、章ごとの最低 claim 数
 - [ ] 資料の変換コマンド `spec-gen source convert`（markitdown / pandoc / PDF の章分割）
 - [ ] Claude Code plugin 形式での配布（`/plugin install`）と、AGENTS.md 対応の他エージェント向け出力
 
-## v0.3 候補
+## その後の候補
 
 - [ ] 特性テスト（characterization test）との連携: 【推定】を実行して【確定】に上げる `ev:run:` ワークフロー（worktree 分離）
 - [ ] 評価用 golden set: 人が確定した機能仕様と再生成結果の claim 一致率を測り、テンプレート・プロンプト変更の回帰を検出
 - [ ] 進捗ダッシュボード（status の HTML 出力、サイトの「進捗」ページ）
 - [ ] 多言語サイト（Starlight の locales）
-- [ ] 英語版の README・ドキュメント（`README.en.md`、`docs/en/`）

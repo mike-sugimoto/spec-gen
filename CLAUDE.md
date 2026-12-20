@@ -13,7 +13,7 @@ This repository is the **framework itself** (an npm package). It is installed in
 - Changing the spec format means updating together: `assets/framework/templates/feature-spec.md`,
   `src/commands/check.js`, `assets/framework/rules/evidence.md`, `docs/file-formats.md`, and tests.
 - Skills stay under 500 lines; move long procedures to supporting files next to SKILL.md.
-- Docs are in Japanese with Mermaid diagrams; code and code comments in English.
+- Docs are in Japanese (`README.md`, `docs/`) with English versions (`README.en.md`, `docs/en/`), with Mermaid diagrams; update both languages together; code and code comments in English.
 
 ## Branches
 

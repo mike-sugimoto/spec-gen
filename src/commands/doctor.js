@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { ASSETS, PKG_ROOT, findRoot, loadCatalog, loadProject, loadRegistry } from '../lib/project.js';
 import { sourcePath } from './source.js';
-import { exists, listFiles, readJson, readText } from '../lib/fsutil.js';
+import { exists, listFiles, readJson, readText, readYaml } from '../lib/fsutil.js';
 import { installHint, localInstall, satisfiesMin, siteNodeRequirement } from '../lib/env.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import { validateCatalog } from './feature.js';
@@ -91,6 +91,29 @@ export function doctor(start) {
   return failed + (errs.length ? 1 : 0);
 }
 
+const APM_SKILL = '.apm/skills/sg-setup/SKILL.md';
+
+/**
+ * The APM package (apm.yml + the bootstrap skill) is copied verbatim by `apm install`: its versions must follow
+ * package.json, and it cannot contain the {{...}} placeholders that only `spec-gen install` renders.
+ */
+export function apmProblems(root = PKG_ROOT) {
+  const problems = [];
+  const { version } = readJson(path.join(root, 'package.json'), {});
+  const manifest = readYaml(path.join(root, 'apm.yml'), {});
+  if (manifest.version !== version) problems.push(`apm.yml: version ${manifest.version} != package.json ${version}`);
+  const text = readText(path.join(root, APM_SKILL), '');
+  const { data } = parseFrontmatter(text);
+  if (data?.name !== 'sg-setup' || !data.description) problems.push(`${APM_SKILL}: name/description missing`);
+  if (String(data?.['disable-model-invocation']) !== 'true') problems.push(`${APM_SKILL}: needs disable-model-invocation: true`);
+  const versions = [...text.matchAll(/\b\d+\.\d+\.\d+\b/g)].map((m) => m[0]);
+  if (!text.includes(`#v${version}`) || versions.some((v) => v !== version)) {
+    problems.push(`${APM_SKILL}: every version must be ${version} (package.json)`);
+  }
+  if (/\{\{[A-Z_]+\}\}/.test(text)) problems.push(`${APM_SKILL}: placeholders are not rendered by APM`);
+  return problems;
+}
+
 /** Development check of the bundled assets (run in this repository: npm run lint:assets). */
 /**
  * Docs, README, skills and agents may only name slash commands that are shipped skills and CLI commands that exist,
@@ -101,8 +124,10 @@ export function referenceProblems(skillNames, root = PKG_ROOT) {
   const known = new Set(skillNames);
   const files = [
     'README.md',
+    'README.en.md',
     ...listFiles(path.join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`),
     ...listFiles(path.join(root, 'assets')).filter((f) => f.endsWith('.md')).map((f) => `assets/${f}`),
+    APM_SKILL,
   ];
   for (const f of files) {
     const file = path.join(root, f);
@@ -194,7 +219,8 @@ function selfCheck() {
     ids.add(x.id);
     if (!UNIT_KINDS[x.kind]) problems.push(`inventory pattern ${x.id}: unknown kind ${x.kind}`);
   }
-  problems.push(...referenceProblems(skills.map((f) => f.split('/')[0])));
+  problems.push(...apmProblems());
+  problems.push(...referenceProblems([...skills.map((f) => f.split('/')[0]), 'sg-setup']));
   console.log(`skills: ${skills.length}, agents: ${agents.length}, spec sections: ${spec.length}`);
   for (const pr of problems) console.log(`✖ ${pr}`);
   console.log(problems.length ? `${problems.length} problem(s)` : 'self-check ok');
