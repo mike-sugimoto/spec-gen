@@ -54,6 +54,10 @@ Ask for the three kinds **one by one, in this order** (if handed over at once, c
      start URL's directory; `--scope <URL prefix>`, `--max-pages N`). Pages behind a login or rendered by JavaScript are
      reported as not fetchable: ask the user to save HTML / PDF from the browser into `{{WS}}/inbox/public-docs/` and
      register them again as `--type public-doc`.
+   - **Wikis / issue trackers behind a login** (e.g. Confluence, Jira): do not fetch them here. Recommend that the user
+     export the pages / tickets to Markdown with their own tool (scope a space, epic or query), put the output in a
+     folder (a drop folder or an existing location) and register the folder. To refresh, re-export to the same folder:
+     the next `/sg-plan` drift proposes a re-read. Record how it was exported (tool, scope, date) with `--note`.
    - **Design docs**: also ask for version / date and how closely they are likely to match the code; pass this to
      sg-source-reader (it goes into the digest's 「資料の性格」).
 3. Launch one `sg-source-reader` subagent per source in parallel (kinds may be mixed). Give: source ID, location, type,

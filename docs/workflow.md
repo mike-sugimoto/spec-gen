@@ -101,6 +101,8 @@ npm install -D github:mike-sugimoto/spec-gen#v0.6.1 && npx spec-gen install
 
 product〜code で「原本」（registry に登録され、人が確認したソース一式）ができ、site・templates で公開サイトと仕様書の形を決めます。資料が多いときは documents の途中で区切れます（どこまで読んだかはソースごとの status で registry に残るので、`/sg-init` で続きから再開します）。
 
+ログインが必要な Wiki・課題管理（Confluence・Jira など）は spec-gen では取得しません。手元のツールでページやチケットを Markdown に書き出し（スペース・エピック・クエリで範囲を絞る）、そのフォルダを資料として登録します。更新するときは同じフォルダに書き出し直せば、次の `/sg-plan` の drift で読み直しが提案されます。書き出し方（ツール・範囲・日付）は `source add --note` に残しておきます。
+
 ## 2. `/sg-plan` — 計画（コード・資料の変更の反映 → 骨子 → 詳細設計 → 機能一覧）
 
 `/sg-plan` は計画の段階（コード・資料の変更の反映・骨子・詳細設計・機能一覧）を 1 つのコマンドで受け持ちます。機能ごとのプランは `/sg-run` が作ります（3.0）。どこから始めるかは CLI（`npx spec-gen next --json` の `stage`）が状態から決めるので、
