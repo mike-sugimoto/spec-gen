@@ -69,7 +69,7 @@ sequenceDiagram
 ## 0. Installation
 
 ```bash
-npm install -D github:mike-sugimoto/spec-gen#v0.8.1 && npx spec-gen install
+npm install -D github:mike-sugimoto/spec-gen#v0.9.0 && npx spec-gen install
 # when developing spec-gen: npm install -D /path/to/spec-gen && npx spec-gen install
 ```
 

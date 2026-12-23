@@ -40,6 +40,7 @@
 - [x] **Built-in English**: templates, confidence labels, section names in the instructions, workspace and site files, CLI tables and messages follow `document_language` / `communication_language`.
       Existing Japanese-labelled specs stay valid
 - [x] v0.8.1: overview packets list every open DW the specs cite, reopened features can be built at once, `check` verifies the number of cells in table rows
+- [x] v0.9.0: `notes` theme (clear-blue tech style, dark by default, draw.io-style diagrams) as the default, no previous / next links, `site update` (also run by `install`) brings existing sites to the new version
 
 ## Candidates for the next versions
 
