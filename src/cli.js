@@ -152,6 +152,7 @@ Templates & site
   template list | path <name>              Resolve templates (workspace > custom > default)
   site init                                Scaffold Astro + Starlight site and GitHub Pages workflow
   site sync [--include-drafts]             Publish workspace specs into the site content
+  site update                              Bring the site's spec-gen files (astro.config.mjs, package.json, themes) to this version
 `;
 
 export async function main(argv) {

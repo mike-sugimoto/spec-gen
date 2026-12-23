@@ -4,5 +4,8 @@
   "base": "/",
   "lang": "en",
   "localeLabel": "English",
+  "fonts": "",
+  "diagrams": "auto",
+  "colorScheme": "auto",
   "sidebar": [{ "label": "Home", "link": "/" }]
 }

@@ -4,5 +4,8 @@
   "base": "/",
   "lang": "ja",
   "localeLabel": "日本語",
+  "fonts": "",
+  "diagrams": "auto",
+  "colorScheme": "auto",
   "sidebar": [{ "label": "トップ", "link": "/" }]
 }

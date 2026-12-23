@@ -26,6 +26,7 @@ import { LABELS, localeOf, localizedFiles, skillDescriber, termTranslator } from
 import { sourcePath } from './source.js';
 import { applySourceRules, baseRules, ruleForSource, setBashGuard, updateAllowRules } from '../lib/settings.js';
 import { doctor } from './doctor.js';
+import { refreshSite, reportSiteRefresh } from './site.js';
 
 const BLOCK_START = '<!-- spec-gen:start -->';
 const BLOCK_END = '<!-- spec-gen:end -->';
@@ -162,6 +163,11 @@ export async function run(_cmd, { flags }) {
     for (const o of report.orphans) console.log(`    - ${o}`);
   }
   if (perms.added.length) console.log(`  permissions added: ${perms.added.join(', ')}`);
+  // a docs site made with `site init` gets this version's astro.config.mjs, package.json and themes
+  if (isUpdate) {
+    const p = loadProject(root);
+    reportSiteRefresh(p, refreshSite(p));
+  }
 
   // environment check (same as `spec-gen doctor`): local dependency, Node for CLI and site, tools, sources
   console.log('\nEnvironment check (npx spec-gen doctor):');

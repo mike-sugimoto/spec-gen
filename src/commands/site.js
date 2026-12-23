@@ -3,7 +3,8 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { satisfiesMin, siteNodeRequirement } from '../lib/env.js';
 import { ASSETS, loadCatalog, loadDeferred, loadProject, loadRegistry, resolveTemplate, SgError } from '../lib/project.js';
-import { exists, listFiles, readJson, readText, writeJson, writeText, writeBinary } from '../lib/fsutil.js';
+import { exists, listFiles, readJson, readText, sha256Text, writeJson, writeText, writeBinary } from '../lib/fsutil.js';
+import { isOwnedSiteFile, SHIPPED_BEFORE_RECORD, SITE_FILES_RECORD } from '../lib/site-files.js';
 import { parseFrontmatter, stringifyFrontmatter } from '../lib/frontmatter.js';
 import { allFeatures } from '../lib/features.js';
 import { loadPages, pageDir, shotsOf } from '../lib/pages.js';
@@ -16,7 +17,8 @@ export async function run(_cmd, { positionals, flags }) {
   const [sub] = positionals;
   if (sub === 'init') return init(p, flags);
   if (sub === 'sync') return sync(p, flags);
-  throw new SgError('usage: spec-gen site init | site sync [--include-drafts]');
+  if (sub === 'update') return update(p);
+  throw new SgError('usage: spec-gen site init | site sync [--include-drafts] | site update');
 }
 
 const vars = (p) => ({
@@ -35,6 +37,7 @@ function init(p, flags) {
     writeText(to, render(readText(file), v));
     written++;
   }
+  recordOwnedFiles(p);
   const wf = path.join(p.root, '.github', 'workflows', 'deploy-docs.yml');
   if (!exists(wf) || flags.force) {
     writeText(wf, render(readText(path.join(ASSETS, 'github', 'deploy-docs.yml')), v));
@@ -49,6 +52,86 @@ Next:
   cd ${p.rel(p.site)} && npm install     # creates package-lock.json (needed by the Pages action)
   npx spec-gen site sync               # publish workspace content
   (cd ${p.rel(p.site)} && npm run dev)   # preview`);
+  return 0;
+}
+
+const siteHash = (text) => sha256Text(text.replace(/\r\n/g, '\n'));
+
+/** The owned site files as this version ships them. */
+const ownedFiles = (p) =>
+  localizedFiles(ASSETS, 'site', docLocale())
+    .filter(({ rel }) => isOwnedSiteFile(rel))
+    .map(({ rel, file }) => ({ rel, content: render(readText(file), vars(p)) }));
+
+/** Record the owned files that are exactly as this version ships them (a file the user kept differently stays unrecorded). */
+function recordOwnedFiles(p) {
+  const record = readJson(path.join(p.site, SITE_FILES_RECORD), { files: {} });
+  for (const { rel, content } of ownedFiles(p)) {
+    const to = path.join(p.site, rel);
+    if (exists(to) && siteHash(readText(to)) === siteHash(content)) record.files[rel] = siteHash(content);
+  }
+  writeJson(path.join(p.site, SITE_FILES_RECORD), record);
+}
+
+/**
+ * Bring the site's spec-gen-owned files (astro.config.mjs, package.json, themes, …) to this version.
+ * A file is replaced only when it is as spec-gen last wrote it (its recorded hash, or for a site from before
+ * the record, any shipped version); a file the user changed is kept and the new version saved beside it as *.sg-new.
+ */
+export function refreshSite(p) {
+  const result = { written: [], conflicts: [] };
+  if (!exists(path.join(p.site, 'astro.config.mjs'))) return result;
+  const recordPath = path.join(p.site, SITE_FILES_RECORD);
+  const record = readJson(recordPath, { files: {} });
+  for (const { rel, content } of ownedFiles(p)) {
+    const to = path.join(p.site, rel);
+    const next = siteHash(content);
+    if (exists(to)) {
+      const current = siteHash(readText(to));
+      if (current === next) {
+        record.files[rel] = next;
+        continue;
+      }
+      const unedited = record.files[rel] ? current === record.files[rel] : (SHIPPED_BEFORE_RECORD[rel] ?? []).includes(current);
+      if (!unedited) {
+        // the user's edit of a file spec-gen has not changed since: nothing to merge
+        const shipped = SHIPPED_BEFORE_RECORD[rel] ?? [];
+        if ((record.files[rel] ?? (shipped.length === 1 ? shipped[0] : null)) === next) continue;
+        writeText(`${to}.sg-new`, content);
+        result.conflicts.push(rel);
+        continue;
+      }
+    }
+    writeText(to, content);
+    record.files[rel] = next;
+    result.written.push(rel);
+  }
+  writeJson(recordPath, record);
+  return result;
+}
+
+/** What `site update` and `install` print after refreshSite. */
+export function reportSiteRefresh(p, { written, conflicts }) {
+  const dir = p.rel(p.site);
+  if (written.length) console.log(`  docs site updated: ${written.map((r) => `${dir}/${r}`).join(', ')}`);
+  if (conflicts.length) {
+    console.log(`  docs site files modified by you (new version saved as *.sg-new, please merge):`);
+    for (const r of conflicts) console.log(`    - ${dir}/${r}`);
+  }
+  if (written.includes('package.json')) console.log(`  → run \`cd ${dir} && npm install\`, then \`npx spec-gen site sync\``);
+  else if (written.length) console.log('  → run `npx spec-gen site sync`');
+  const customFile = path.join(p.installDir, 'custom', 'config.yaml');
+  const custom = exists(customFile) ? YAML.parse(readText(customFile))?.site?.theme : undefined;
+  if (written.length && custom && custom !== 'notes') {
+    console.log(`  note: .spec-gen/custom/config.yaml sets site.theme: ${custom}. The default look is now "notes"; remove that line (or set notes) to use it.`);
+  }
+}
+
+function update(p) {
+  const r = refreshSite(p);
+  if (!exists(path.join(p.site, 'astro.config.mjs'))) throw new SgError('site not initialized. Run `spec-gen site init` first.');
+  if (!r.written.length && !r.conflicts.length) console.log(`docs site files are up to date (${p.rel(p.site)}/)`);
+  reportSiteRefresh(p, r);
   return 0;
 }
 
@@ -134,14 +217,18 @@ function sync(p, flags) {
   }
 
   // theme
-  const theme = p.config.site.theme ?? 'modern';
-  const themeFile = path.join(p.site, 'themes', `${theme}.css`);
+  const theme = p.config.site.theme ?? 'notes';
   const themeOut = path.join(p.site, 'src', 'styles', 'theme.css');
   // base styles (diagram sizing etc.) always come from the installed package so existing sites get fixes on sync
   const base = readText(path.join(ASSETS, 'site', 'themes', '_base.css'));
-  if (exists(themeFile)) writeText(themeOut, `${base}\n${readText(themeFile)}`);
-  else if (theme === 'default') writeText(themeOut, `${base}\n/* theme: default — Starlight standard look. Selected by site.theme */\n`);
+  // the site's own copy wins; a built-in theme added after `site init` comes from the package
+  const themeFile = [path.join(p.site, 'themes', `${theme}.css`), path.join(ASSETS, 'site', 'themes', `${theme}.css`)].find(exists);
+  let themeCss = '';
+  if (themeFile) themeCss = readText(themeFile);
+  else if (theme === 'default') themeCss = '/* theme: default — Starlight standard look. Selected by site.theme */\n';
   else console.log(`warning: theme "${theme}" not found in ${p.rel(path.join(p.site, 'themes'))}/`);
+  if (themeFile || theme === 'default') writeText(themeOut, `${base}\n${themeCss}`);
+  const opts = themeOptions(themeCss);
 
   writeJson(path.join(p.site, 'sg-site.json'), {
     title: structure.title ?? tr(`${p.config.project.name} 仕様書`, `${p.config.project.name} Specification`),
@@ -149,11 +236,26 @@ function sync(p, flags) {
     base: p.config.site.base ?? '/',
     lang: langCode(p.config.document_language),
     localeLabel: p.config.document_language,
+    fonts: opts.fonts ?? '',
+    diagrams: opts.diagrams === 'drawio' ? 'drawio' : 'auto',
+    colorScheme: ['dark', 'light'].includes(opts['color-scheme']) ? opts['color-scheme'] : 'auto',
     sidebar,
   });
   writeJson(genList, { files: generated.sort() });
   console.log(`synced ${generated.length} page(s) (${featureCount} feature spec(s)${includeDrafts ? ', drafts included' : ''}) → ${p.rel(docsDir)}/`);
   return 0;
+}
+
+/**
+ * Settings a theme asks of astro.config.mjs, written as `@sg <key> <value>` lines in its CSS comments:
+ * `fonts` (a stylesheet URL loaded in <head>) and `diagrams` (`drawio` = neutral Mermaid theme with
+ * orthogonal ELK edges, coloured by the theme's CSS; otherwise Mermaid's own light/dark themes) and
+ * `color-scheme` (`dark` / `light` = the mode a first-time visitor sees; otherwise the device setting).
+ */
+export function themeOptions(css) {
+  const opts = {};
+  for (const m of String(css).matchAll(/^\s*(?:\/\*)?\s*@sg\s+(fonts|diagrams|color-scheme)\s+(\S+)/gm)) opts[m[1]] = m[2].replace(/\*\/$/, '');
+  return opts;
 }
 
 function featurePages(p, includeDrafts, groupBy, kind = 'feature', pageLinks = new Map(), siteBase = '/', outline = null) {

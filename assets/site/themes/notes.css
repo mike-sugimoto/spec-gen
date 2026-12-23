@@ -1,0 +1,509 @@
+/* theme: notes — clear-blue tech style (deep navy × bright blue in dark mode, white × deep blue in light mode),
+   Inter + Noto Sans JP web fonts, wide centred body, circuit-board title band and draw.io-style diagrams.
+   The lines below are read by `spec-gen site sync` and passed to astro.config.mjs through sg-site.json:
+   @sg fonts https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap
+   @sg diagrams drawio
+   @sg color-scheme dark
+*/
+
+:root {
+  /* fonts */
+  --sl-font: 'Inter', 'Noto Sans JP', system-ui, -apple-system, 'Segoe UI',
+    'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, sans-serif;
+  --sl-font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono',
+    'Cascadia Code', 'Menlo', 'Consolas', monospace;
+
+  /* ===== dark mode (default): deep navy × bright blue ===== */
+  --sl-color-accent-low: #16283f;
+  --sl-color-accent: #4dabf7;
+  --sl-color-accent-high: #cfe6ff;
+
+  --sl-color-white: #eef4fb; /* brightest text (headings) */
+  --sl-color-gray-1: #d7e2ef;
+  --sl-color-gray-2: #b0c1d6;
+  --sl-color-gray-3: #8199b8;
+  --sl-color-gray-4: #5a7096;
+  --sl-color-gray-5: #33455f;
+  --sl-color-gray-6: #1c2b42;
+  --sl-color-black: #0b1626; /* background base */
+
+  --sl-color-bg: #0b1626;
+  --sl-color-bg-nav: #0e1d33;
+  --sl-color-bg-sidebar: #0e1d33;
+  --sl-color-hairline-shade: #1e304a;
+}
+
+:root[data-theme='light'] {
+  /* ===== light mode: white × deep blue accent ===== */
+  --sl-color-accent-low: #d6e9ff;
+  --sl-color-accent: #0b6fda; /* deep blue with enough contrast for text and links */
+  --sl-color-accent-high: #063a73;
+
+  --sl-color-white: #0b1626; /* in light mode "white" is the darkest text colour */
+  --sl-color-gray-1: #1c2b42;
+  --sl-color-gray-2: #33455f;
+  --sl-color-gray-3: #5a7096;
+  --sl-color-gray-4: #8199b8;
+  --sl-color-gray-5: #c3d4e8;
+  --sl-color-gray-6: #e4eefb;
+  --sl-color-gray-7: #f2f7fd;
+  --sl-color-black: #ffffff; /* background (white) */
+
+  --sl-color-bg: #ffffff;
+  --sl-color-bg-nav: #f2f7fd;
+  --sl-color-bg-sidebar: #f2f7fd;
+  --sl-color-hairline-shade: #dbe8f7;
+}
+
+/* site title: clean sans-serif */
+.site-title {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* slightly tighter headings */
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3,
+.content-panel h1 {
+  letter-spacing: -0.015em;
+  font-weight: 600;
+}
+
+/* inline code: calm, framed */
+.sl-markdown-content code:not(:where(pre code)) {
+  font-family: var(--sl-font-mono);
+  background: var(--sl-color-gray-6);
+  border: 1px solid var(--sl-color-hairline-shade);
+  border-radius: 0.3rem;
+  padding: 0.1em 0.35em;
+  font-size: 0.875em;
+}
+
+/* links: a little more distinct */
+.sl-markdown-content a {
+  text-underline-offset: 0.2em;
+}
+
+/* ============================================================
+   Mermaid diagrams — systematic, draw.io-like
+   - no shadows, glow or dot patterns; square corners; thin solid lines
+   - draw.io standard palette (process = blue, decision = yellow, data = green, group = grey)
+   - light/dark colours switch through CSS variables (the diagram renders once; `@sg diagrams drawio`
+     makes astro.config.mjs render with the neutral 'base' theme and orthogonal ELK edges)
+   - higher specificity and !important are needed to win over astro-mermaid's injected styles
+     (pre.mermaid[data-processed] …) and the #id styles Mermaid embeds in the SVG
+   - size is left to spec-gen's base styles: natural size, wide diagrams scroll, click for full screen
+   ============================================================ */
+:root {
+  /* dark (default) */
+  --dg-canvas: #0f1722;
+  --dg-canvas-border: #2a3646;
+  --dg-node-bg: #1d3049;
+  --dg-node-border: #7ea6d8;
+  --dg-node-text: #e8eef5;
+  --dg-decision-bg: #3a3320;
+  --dg-decision-border: #d6b656;
+  --dg-store-bg: #1e3626;
+  --dg-store-border: #82b366;
+  --dg-cluster-bg: #151e2a;
+  --dg-cluster-border: #8a96a6;
+  --dg-cluster-text: #e8eef5;
+  --dg-edge: #b3bfcc;
+  --dg-edge-label-bg: #0f1722;
+  --dg-edge-label-text: #d0d8e2;
+}
+:root[data-theme='light'] {
+  --dg-canvas: #ffffff;
+  --dg-canvas-border: #d0d7de;
+  --dg-node-bg: #dae8fc;
+  --dg-node-border: #6c8ebf;
+  --dg-node-text: #1a1a1a;
+  --dg-decision-bg: #fff2cc;
+  --dg-decision-border: #d6b656;
+  --dg-store-bg: #d5e8d4;
+  --dg-store-border: #82b366;
+  --dg-cluster-bg: #f5f5f5;
+  --dg-cluster-border: #666666;
+  --dg-cluster-text: #333333;
+  --dg-edge: #333333;
+  --dg-edge-label-bg: #ffffff;
+  --dg-edge-label-text: #333333;
+}
+
+/* canvas: plain, thin frame */
+.sl-markdown-content pre.mermaid,
+.sl-markdown-content pre.mermaid[data-processed] {
+  display: flex;
+  justify-content: center;
+  margin-block: 1.75rem !important;
+  padding: 1.5rem 1.25rem !important;
+  background: var(--dg-canvas) !important;
+  border: 1px solid var(--dg-canvas-border) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+  overflow-x: auto;
+  line-height: 1.4;
+}
+.sl-markdown-content pre.mermaid.sg-zoom {
+  margin: 0 !important;
+  padding: 2rem !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+/* no shadows or filters anywhere in a diagram */
+.sl-markdown-content pre.mermaid svg * {
+  filter: none !important;
+}
+
+/* --- flowchart nodes (process = blue box) --- */
+.sl-markdown-content pre.mermaid .node rect,
+.sl-markdown-content pre.mermaid .node polygon,
+.sl-markdown-content pre.mermaid .node circle,
+.sl-markdown-content pre.mermaid .node ellipse,
+.sl-markdown-content pre.mermaid .node path {
+  fill: var(--dg-node-bg) !important;
+  stroke: var(--dg-node-border) !important;
+  stroke-width: 1px !important;
+}
+.sl-markdown-content pre.mermaid .node rect {
+  rx: 0;
+  ry: 0;
+}
+/* decision (diamond { }) = yellow */
+.sl-markdown-content pre.mermaid .node polygon {
+  fill: var(--dg-decision-bg) !important;
+  stroke: var(--dg-decision-border) !important;
+}
+/* data store (cylinder [( )]) = green */
+.sl-markdown-content pre.mermaid .node path.outer-path[d*=' a'] {
+  fill: var(--dg-store-bg) !important;
+  stroke: var(--dg-store-border) !important;
+}
+.sl-markdown-content pre.mermaid .node .label,
+.sl-markdown-content pre.mermaid .node .nodeLabel,
+.sl-markdown-content pre.mermaid .node text,
+.sl-markdown-content pre.mermaid .node span {
+  color: var(--dg-node-text) !important;
+  fill: var(--dg-node-text) !important;
+}
+
+/* --- subgraphs (group = grey solid frame) --- */
+.sl-markdown-content pre.mermaid .cluster rect {
+  fill: var(--dg-cluster-bg) !important;
+  stroke: var(--dg-cluster-border) !important;
+  stroke-width: 1px !important;
+  stroke-dasharray: none !important;
+  rx: 0;
+  ry: 0;
+}
+.sl-markdown-content pre.mermaid .cluster-label,
+.sl-markdown-content pre.mermaid .cluster-label span,
+.sl-markdown-content pre.mermaid .cluster-label .nodeLabel,
+.sl-markdown-content pre.mermaid .cluster text {
+  color: var(--dg-cluster-text) !important;
+  fill: var(--dg-cluster-text) !important;
+  font-weight: 600;
+}
+
+/* --- edges (orthogonal, thin solid lines) --- */
+.sl-markdown-content pre.mermaid .flowchart-link,
+.sl-markdown-content pre.mermaid .edgePath .path,
+.sl-markdown-content pre.mermaid .edge-thickness-normal {
+  stroke: var(--dg-edge) !important;
+  stroke-width: 1.25px !important;
+}
+.sl-markdown-content pre.mermaid .marker,
+.sl-markdown-content pre.mermaid marker path {
+  fill: var(--dg-edge) !important;
+  stroke: var(--dg-edge) !important;
+}
+/* edge labels: their background cuts the line (like draw.io labels on a line) */
+.sl-markdown-content pre.mermaid .edgeLabel,
+.sl-markdown-content pre.mermaid .edgeLabel p,
+.sl-markdown-content pre.mermaid .edgeLabel span,
+.sl-markdown-content pre.mermaid .labelBkg {
+  background-color: var(--dg-edge-label-bg) !important;
+  color: var(--dg-edge-label-text) !important;
+  fill: var(--dg-edge-label-text) !important;
+  border-radius: 0 !important;
+}
+.sl-markdown-content pre.mermaid .edgeLabel rect {
+  fill: var(--dg-edge-label-bg) !important;
+  opacity: 1 !important;
+}
+
+/* --- mind maps --- */
+.sl-markdown-content pre.mermaid .mindmap-node rect,
+.sl-markdown-content pre.mermaid .mindmap-node path,
+.sl-markdown-content pre.mermaid .mindmap-node circle,
+.sl-markdown-content pre.mermaid .mindmap-node polygon {
+  fill: var(--dg-node-bg) !important;
+  stroke: var(--dg-node-border) !important;
+  stroke-width: 1px !important;
+}
+.sl-markdown-content pre.mermaid .mindmap-node.section-root rect,
+.sl-markdown-content pre.mermaid .mindmap-node.section-root path,
+.sl-markdown-content pre.mermaid .mindmap-node.section-root circle,
+.sl-markdown-content pre.mermaid .mindmap-node.section--1 rect,
+.sl-markdown-content pre.mermaid .mindmap-node.section--1 path,
+.sl-markdown-content pre.mermaid .mindmap-node.section--1 circle {
+  fill: var(--dg-decision-bg) !important;
+  stroke: var(--dg-decision-border) !important;
+}
+.sl-markdown-content pre.mermaid .mindmap-node text,
+.sl-markdown-content pre.mermaid .mindmap-node span,
+.sl-markdown-content pre.mermaid .mindmap-node .nodeLabel {
+  color: var(--dg-node-text) !important;
+  fill: var(--dg-node-text) !important;
+}
+/* no decorative line under nodes (frame only) */
+.sl-markdown-content pre.mermaid .mindmap-node line {
+  display: none;
+}
+.sl-markdown-content pre.mermaid .mindmap-edges path,
+.sl-markdown-content pre.mermaid path.edge {
+  stroke: var(--dg-edge) !important;
+  stroke-width: 1.25px !important;
+}
+
+/* ============================================================
+   Asides (callouts) in blues
+   note/tip are blue; caution/danger keep amber/red so their meaning stays clear
+   ============================================================ */
+.starlight-aside {
+  border-radius: 0.5rem;
+  border: 1px solid var(--sl-color-asides-border);
+  border-inline-start-width: 0.25rem;
+}
+
+/* dark (default) */
+.starlight-aside--note {
+  --sl-color-asides-text-accent: #a9c8e8;
+  --sl-color-asides-border: #3a5a82;
+  background-color: #12213a;
+}
+.starlight-aside--tip {
+  --sl-color-asides-text-accent: #7cc4ff;
+  --sl-color-asides-border: #3e8ed0;
+  background-color: #0f2740;
+}
+.starlight-aside--caution {
+  --sl-color-asides-text-accent: #e7be77;
+  --sl-color-asides-border: #b07d2a;
+  background-color: #2c2416;
+}
+.starlight-aside--danger {
+  --sl-color-asides-text-accent: #f0a08c;
+  --sl-color-asides-border: #b0492f;
+  background-color: #301a16;
+}
+
+/* light */
+:root[data-theme='light'] .starlight-aside--note {
+  --sl-color-asides-text-accent: #33455f;
+  --sl-color-asides-border: #b0c1d6;
+  background-color: #eef4fb;
+}
+:root[data-theme='light'] .starlight-aside--tip {
+  --sl-color-asides-text-accent: #0b6fda;
+  --sl-color-asides-border: #7cb8f2;
+  background-color: #e6f2ff;
+}
+:root[data-theme='light'] .starlight-aside--caution {
+  --sl-color-asides-text-accent: #8a5a12;
+  --sl-color-asides-border: #dca94e;
+  background-color: #f8efda;
+}
+:root[data-theme='light'] .starlight-aside--danger {
+  --sl-color-asides-text-accent: #9a2e18;
+  --sl-color-asides-border: #cf6a50;
+  background-color: #f8e5df;
+}
+
+/* ============================================================
+   Layout: wider body, centred, with about 3 cm on each side
+   Starlight's default body is 45rem and sits towards the right, leaving a large gap next to the
+   left menu on wide screens. The body pane takes all the width between the left menu and the
+   right table of contents, and the body is centred in it.
+   ============================================================ */
+@media (min-width: 50rem) {
+  .main-frame .content-panel {
+    padding-inline: 1.5cm;
+  }
+}
+
+@media (min-width: 72rem) {
+  :root {
+    /* maximum body width (default 45rem → 64rem) */
+    --sl-content-width: 64rem;
+  }
+  .main-frame .content-panel {
+    padding-inline: 3cm;
+  }
+  /* centre the body in its pane (with or without the right table of contents) */
+  .main-pane {
+    --sl-content-margin-inline: auto;
+  }
+  /* fixed-width right table of contents; the rest goes to the body pane */
+  .right-sidebar-container {
+    width: var(--sl-sidebar-width);
+    flex-shrink: 0;
+  }
+  [data-has-sidebar][data-has-toc] .main-pane {
+    width: auto;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* ============================================================
+   Page title background — circuit board
+   - a fine grid (fading from right to left) and board traces running from the right edge
+   - the traces are an SVG mask; their colour comes from CSS variables (light/dark)
+   - applied to the first .content-panel of each page (the one with the h1), and to the hero on a splash page
+   ============================================================ */
+:root {
+  --tb-bg: linear-gradient(180deg, #0f2038 0%, #0b1626 100%);
+  --tb-glow: rgba(77, 171, 247, 0.16);
+  --tb-grid: rgba(125, 175, 230, 0.07);
+  --tb-trace: rgba(77, 171, 247, 0.32);
+}
+:root[data-theme='light'] {
+  --tb-bg: linear-gradient(180deg, #f2f7fd 0%, #ffffff 100%);
+  --tb-glow: rgba(11, 111, 218, 0.08);
+  --tb-grid: rgba(11, 111, 218, 0.06);
+  --tb-trace: rgba(11, 111, 218, 0.16);
+}
+
+main > .content-panel:first-child:not(:has(.hero)),
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 55% 140% at 100% 0%, var(--tb-glow), transparent 70%),
+    var(--tb-bg);
+  border-bottom: 1px solid var(--sl-color-hairline-shade);
+}
+main > .content-panel:first-child:not(:has(.hero))::before,
+main > .content-panel:first-child:not(:has(.hero))::after,
+.hero::before,
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* grid */
+main > .content-panel:first-child:not(:has(.hero))::before,
+.hero::before {
+  background:
+    linear-gradient(var(--tb-grid) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, var(--tb-grid) 1px, transparent 1px) 0 0 / 22px 22px;
+  -webkit-mask-image: linear-gradient(to left, #000 0%, transparent 75%);
+  mask-image: linear-gradient(to left, #000 0%, transparent 75%);
+}
+/* board traces (from the right edge, fading towards the left) */
+main > .content-panel:first-child:not(:has(.hero))::after,
+.hero::after {
+  left: auto;
+  width: min(420px, 60%);
+  background: var(--tb-trace);
+  --tb-circuit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 120' preserveAspectRatio='xMaxYMid slice'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath d='M320 18H252L238 32H168'/%3E%3Cpath d='M320 46H272L260 58H206'/%3E%3Cpath d='M320 74H238L220 92H146'/%3E%3Cpath d='M320 104H262'/%3E%3Cpath d='M300 0V10L290 20'/%3E%3Cpath d='M296 120V112L286 104'/%3E%3Ccircle cx='165' cy='32' r='3'/%3E%3Ccircle cx='203' cy='58' r='3'/%3E%3Ccircle cx='143' cy='92' r='3'/%3E%3Ccircle cx='259' cy='104' r='3'/%3E%3Crect x='226' y='66' width='12' height='16'/%3E%3C/g%3E%3Cg fill='%23000'%3E%3Crect x='250' y='42' width='4' height='4'/%3E%3Crect x='282' y='70' width='4' height='4'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask: var(--tb-circuit) right center / 320px 120px no-repeat,
+    linear-gradient(to left, #000 30%, transparent);
+  -webkit-mask-composite: source-in;
+  mask: var(--tb-circuit) right center / 320px 120px no-repeat intersect,
+    linear-gradient(to left, #000 30%, transparent);
+}
+/* On a splash page the hero and the body share one panel, so only the hero gets a frame:
+   instrument-panel style — a thin translucent frame, L-shaped corner brackets, a glowing line at the top centre */
+:root {
+  --hb-frame: rgba(77, 171, 247, 0.18);
+  --hb-corner: rgba(77, 171, 247, 0.75);
+  --hb-line: rgba(77, 171, 247, 0.6);
+}
+:root[data-theme='light'] {
+  --hb-frame: rgba(11, 111, 218, 0.16);
+  --hb-corner: rgba(11, 111, 218, 0.6);
+  --hb-line: rgba(11, 111, 218, 0.45);
+}
+/* L-shaped corner brackets (border-box, so they sit on top of the frame).
+   Defined on the elements that use them so --hb-corner resolves there, not on :root */
+.hero,
+.card {
+  /* corners are not emphasised (same quiet colour as the frame; only the shape shows faintly) */
+  --hb-corner: var(--hb-frame);
+  --hb-brackets:
+    linear-gradient(var(--hb-corner), var(--hb-corner)) left top / var(--hb-len) var(--hb-w) no-repeat border-box,
+    linear-gradient(var(--hb-corner), var(--hb-corner)) left top / var(--hb-w) var(--hb-len) no-repeat border-box,
+    linear-gradient(var(--hb-corner), var(--hb-corner)) right top / var(--hb-len) var(--hb-w) no-repeat border-box,
+    linear-gradient(var(--hb-corner), var(--hb-corner)) right top / var(--hb-w) var(--hb-len) no-repeat border-box,
+    linear-gradient(var(--hb-corner), var(--hb-corner)) left bottom / var(--hb-len) var(--hb-w) no-repeat border-box,
+    linear-gradient(var(--hb-corner), var(--hb-corner)) left bottom / var(--hb-w) var(--hb-len) no-repeat border-box,
+    linear-gradient(var(--hb-corner), var(--hb-corner)) right bottom / var(--hb-len) var(--hb-w) no-repeat border-box,
+    linear-gradient(var(--hb-corner), var(--hb-corner)) right bottom / var(--hb-w) var(--hb-len) no-repeat border-box;
+}
+.hero {
+  --hb-len: 22px; /* bracket arm length */
+  --hb-w: 2px; /* bracket thickness */
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+  border: 1px solid var(--hb-frame);
+  border-radius: 2px;
+  background:
+    var(--hb-brackets),
+    /* glowing line at the top centre (fading to both ends) */
+    linear-gradient(90deg, transparent, var(--hb-line), transparent) center top / 60% 1px no-repeat border-box,
+    radial-gradient(ellipse 55% 140% at 100% 0%, var(--tb-glow), transparent 70%),
+    var(--tb-bg);
+}
+
+/* ============================================================
+   Cards (Starlight's Card) — the same instrument-panel look as the hero
+   - one site blue instead of per-card orange/green/purple/red
+   - translucent frame + corner brackets + a top line; frame and brackets brighten on hover
+   - icons sit on a translucent blue tile
+   ============================================================ */
+.card {
+  --hb-len: 12px;
+  --hb-w: 1.5px;
+  --sl-card-border: var(--hb-frame);
+  --sl-card-bg: transparent;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--hb-frame) !important;
+  border-radius: 2px;
+  background:
+    var(--hb-brackets),
+    linear-gradient(90deg, var(--hb-line), transparent 55%) left top / 100% 1px no-repeat border-box,
+    radial-gradient(ellipse 80% 90% at 100% 0%, var(--tb-glow), transparent 70%),
+    var(--tb-bg) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.card:hover {
+  --hb-corner: var(--sl-color-accent);
+  border-color: var(--hb-corner) !important;
+  box-shadow: 0 0 0 1px var(--hb-frame), 0 8px 24px -12px var(--hb-line);
+}
+.card .icon {
+  color: var(--sl-color-accent);
+  background-color: color-mix(in srgb, var(--sl-color-accent) 12%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--sl-color-accent) 45%, transparent) !important;
+  border-radius: 4px;
+}
+/* the same faint grid on cards (fading from top right to bottom left) */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--tb-grid) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, var(--tb-grid) 1px, transparent 1px) 0 0 / 22px 22px;
+  -webkit-mask-image: linear-gradient(225deg, #000 0%, transparent 85%);
+  mask-image: linear-gradient(225deg, #000 0%, transparent 85%);
+}

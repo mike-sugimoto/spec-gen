@@ -66,7 +66,7 @@ npx spec-gen feature summary                  # summary for catalog approval (gr
 npx spec-gen defer add --type conflict --title "Cancellation window: docs 48h / code 24h" --feature F-012
 npx spec-gen decision add --title "..." --decision "..." --refs DW-004,F-012
 npx spec-gen template path feature-spec       # resolve a template (workspace > custom > default)
-npx spec-gen site init | sync                 # the Astro + Starlight site
+npx spec-gen site init | sync | update        # the Astro + Starlight site (update: this version's astro.config.mjs, package.json, themes)
 ```
 
 ## Commands by category

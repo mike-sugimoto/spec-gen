@@ -553,8 +553,9 @@ sections:
       - { slug: appendix/deferred, title: Open items, generate: deferred }
 ```
 
-`site sync` generates the Starlight pages and `docs-site/sg-site.json` (title, base, sidebar) from this file.
+`site sync` generates the Starlight pages and `docs-site/sg-site.json` (title, base, sidebar, and the theme's `fonts` / `diagrams`) from this file.
 Generated pages are recorded in `.sg-generated.json`, and the next sync replaces only those (pages you added by hand stay).
+`docs-site/.sg-files.json` records the hash of each spec-gen file of the site (`astro.config.mjs`, `package.json`, themes …) as spec-gen last wrote it; `site update` uses it to tell your edits from spec-gen's.
 
 ## sessions/loop.jsonl (record of unattended runs)
 

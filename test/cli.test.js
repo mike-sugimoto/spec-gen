@@ -27,6 +27,7 @@ import { followupOf } from '../src/commands/drift.js';
 import { DEFAULT_CONFIG } from '../src/lib/project.js';
 import { estimateTokens, fmtTokens } from '../src/lib/tokens.js';
 import { hamming, pairImages, similarity, verdict } from '../src/lib/pages.js';
+import { themeOptions } from '../src/commands/site.js';
 
 const MERMAID = '```mermaid\nflowchart TB\n    A --> B\n```\n\n';
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'spec-gen.js');
@@ -131,6 +132,81 @@ test('end-to-end: install → sources → catalog → spec check → reviews →
   assert.ok(fs.existsSync(page));
   const site = JSON.parse(fs.readFileSync(path.join(root, 'docs-site', 'sg-site.json'), 'utf8'));
   assert.ok(JSON.stringify(site.sidebar).includes('features/f-001-cancel'));
+});
+
+test('site themes: notes is the default, its @sg lines reach sg-site.json, built-in themes work without a local copy', () => {
+  const opts = themeOptions('/* x\n   @sg fonts https://f.example/css?a=1&b=2\n   @sg diagrams drawio\n   @sg color-scheme dark\n*/\n:root{}');
+  assert.deepEqual(opts, { fonts: 'https://f.example/css?a=1&b=2', diagrams: 'drawio', 'color-scheme': 'dark' });
+  assert.deepEqual(themeOptions(':root{}'), {});
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-theme-'));
+  sg(root, 'install', '--yes', '--name', 'T');
+  sg(root, 'site', 'init');
+  const siteDir = path.join(root, 'docs-site');
+  assert.match(fs.readFileSync(path.join(siteDir, 'astro.config.mjs'), 'utf8'), /pagination: false/);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(siteDir, 'package.json'), 'utf8')).dependencies['@mermaid-js/layout-elk']);
+  // a site scaffolded before the notes theme existed has no copy of it
+  fs.rmSync(path.join(siteDir, 'themes', 'notes.css'));
+  sg(root, 'site', 'sync');
+  const read = (...f) => fs.readFileSync(path.join(siteDir, ...f), 'utf8');
+  assert.match(read('src', 'styles', 'theme.css'), /theme: notes/);
+  let site = JSON.parse(read('sg-site.json'));
+  assert.equal(site.diagrams, 'drawio');
+  assert.equal(site.colorScheme, 'dark');
+  assert.match(site.fonts, /^https:\/\/fonts\.googleapis\.com\/css2\?family=Inter/);
+
+  // another theme: no fonts, Mermaid's own themes
+  const cfg = path.join(root, '.spec-gen', 'config.yaml');
+  fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('theme: notes', 'theme: corporate'));
+  sg(root, 'site', 'sync');
+  site = JSON.parse(read('sg-site.json'));
+  assert.equal(site.diagrams, 'auto');
+  assert.equal(site.colorScheme, 'auto');
+  assert.equal(site.fonts, '');
+  assert.match(read('src', 'styles', 'theme.css'), /theme: corporate/);
+});
+
+test('site update: unedited spec-gen files follow the package, edited ones get *.sg-new, the user\'s CSS is never touched', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-siteup-'));
+  sg(root, 'install', '--yes', '--name', 'T');
+  sg(root, 'site', 'init');
+  const siteDir = path.join(root, 'docs-site');
+  const file = (...f) => path.join(siteDir, ...f);
+  const hash = (t) => createHash('sha256').update(t).digest('hex');
+  const record = JSON.parse(fs.readFileSync(file('.sg-files.json'), 'utf8'));
+  assert.ok(record.files['astro.config.mjs'] && record.files['themes/notes.css'] && !record.files['src/styles/custom.css']);
+
+  // as an older version wrote it (recorded) → replaced
+  fs.writeFileSync(file('astro.config.mjs'), '// old\n');
+  record.files['astro.config.mjs'] = hash('// old\n');
+  // edited by the user, and spec-gen's version changed since → kept, new version beside it
+  fs.writeFileSync(file('package.json'), '{"mine":true}\n');
+  record.files['package.json'] = hash('{"older":true}\n');
+  // edited by the user, spec-gen's version unchanged → kept silently
+  fs.appendFileSync(file('themes', 'corporate.css'), '/* mine */\n');
+  // a built-in theme missing from the site → added
+  fs.rmSync(file('themes', 'notes.css'));
+  fs.writeFileSync(file('.sg-files.json'), JSON.stringify(record));
+  fs.writeFileSync(file('src', 'styles', 'custom.css'), '/* my css */\n');
+
+  const out = sg(root, 'site', 'update');
+  assert.match(fs.readFileSync(file('astro.config.mjs'), 'utf8'), /pagination: false/);
+  assert.ok(fs.existsSync(file('themes', 'notes.css')));
+  assert.equal(fs.readFileSync(file('package.json'), 'utf8'), '{"mine":true}\n');
+  assert.ok(fs.existsSync(file('package.json.sg-new')));
+  assert.match(fs.readFileSync(file('themes', 'corporate.css'), 'utf8'), /mine/);
+  assert.ok(!fs.existsSync(file('themes', 'corporate.css.sg-new')));
+  assert.equal(fs.readFileSync(file('src', 'styles', 'custom.css'), 'utf8'), '/* my css */\n');
+  assert.match(out, /docs site updated: .*astro\.config\.mjs/);
+  assert.match(out, /package\.json/);
+
+  // install (update) does the same
+  fs.writeFileSync(file('astro.config.mjs'), '// old\n');
+  const r = JSON.parse(fs.readFileSync(file('.sg-files.json'), 'utf8'));
+  r.files['astro.config.mjs'] = hash('// old\n');
+  fs.writeFileSync(file('.sg-files.json'), JSON.stringify(r));
+  sg(root, 'install', '--yes');
+  assert.match(fs.readFileSync(file('astro.config.mjs'), 'utf8'), /pagination: false/);
 });
 
 test('catalog basis is validated; inventory cannot be skipped while code is registered', () => {
@@ -1251,7 +1327,7 @@ console.log(JSON.stringify({ type: 'result', is_error: false, total_cost_usd: 0.
   assert.match(JSON.parse(first.stdout).stop, /human work comes first — next: \/sg-plan/);
 });
 
-test('token estimates, read-only shell permissions and the modern theme', () => {
+test('token estimates and read-only shell permissions', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-tok-'));
   sg(root, 'install', '--yes', '--dir', root);
   const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));

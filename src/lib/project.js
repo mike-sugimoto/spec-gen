@@ -22,7 +22,7 @@ export const DEFAULT_CONFIG = {
     base: '/',
     code_base_url: '',
     include_drafts: false,
-    theme: 'modern', // docs-site/themes/<name>.css (modern | corporate | print | your own); 'default' = Starlight standard look
+    theme: 'notes', // docs-site/themes/<name>.css (notes | modern | corporate | print | your own); 'default' = Starlight standard look
   },
   build: {
     parallel: 3,

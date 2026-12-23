@@ -78,7 +78,7 @@ site:
   base: /foo-spec
   code_base_url: https://github.com/acme/foo/blob/main
   include_drafts: false
-  theme: modern               # modern | default | corporate | print | docs-site/themes/<name>.css
+  theme: notes                # notes | modern | default | corporate | print | docs-site/themes/<name>.css
 ```
 
 `labels` は CLI が認識するラベルを足します（組み込みのラベルも引き続き使えます）。テンプレートとエージェント向けのルール（`.spec-gen/rules/evidence.md`）には組み込みのラベルが書かれているので、`labels` を変えるときはそちらも変えてください。
@@ -161,7 +161,27 @@ pipeline は `reviewers` の名前から `sg-reviewer-<name>` を起動し、`re
 
 `docs-site/themes/<name>.css` を追加し `site.theme: <name>` → `npx spec-gen site sync`。
 個別の調整は `docs-site/src/styles/custom.css`（spec-gen は触りません）。
-`modern`（既定）は技術系ドキュメントサイト風の配色・余白・サイドバー・表・コードブロックです。Mermaid 図の大きさ調整（自然な大きさで表示し、横長の図はスクロール、クリックで全画面）は全テーマ共通で `site sync` のたびに適用されます（`astro.config.mjs` の `useMaxWidth: false` は `site init --force` で取り込めます）。
+`notes`（既定）は清青テックスタイルのテーマです。ダークモードは深いネイビー × ブライトブルー、ライトモードは白 × 濃青。Web フォントの Inter + Noto Sans JP、広めで中央に置いた本文、ページタイトル背景の電子回路風の模様、青系の注記ボックス、draw.io 風の図（処理は青の四角、判断は黄、データストアは緑、線は直角に配線）を使います。
+`modern` は一般的な技術系ドキュメントサイト風の配色・余白・サイドバー・表・コードブロックです。
+新しい spec-gen で追加された組み込みテーマは、`docs-site/themes/` にコピーがなくても使えます。コピーがある場合はそちらが優先されます。
+Mermaid 図の大きさ調整（自然な大きさで表示し、横長の図はスクロール、クリックで全画面）は全テーマ共通で、`site sync` のたびに適用されます。ページ下部の「前へ / 次へ」リンクは出しません（読者はサイドバーと目次で移動します）。
+
+テーマは、CSS では書けない設定を 2 つ、コメント内の `@sg` 行で指定できます。`site sync` がそれを `docs-site/sg-site.json` に写し、`astro.config.mjs` が使います。
+
+| 行 | 効果 |
+|---|---|
+| `@sg fonts <スタイルシートの URL>` | `<head>` で Web フォントを読み込む |
+| `@sg color-scheme dark`（または `light`） | 初めて訪れた人に見せるモード（`notes` はダーク）。訪問者がテーマのメニューで選んだもの（「自動」を含む）が優先される。指定しなければ端末の設定に従う |
+| `@sg diagrams drawio` | Mermaid を中立の `base` テーマと直角配線の ELK（`@mermaid-js/layout-elk`）で一度だけ描画し、ライト／ダークの配色はテーマの CSS で付ける。指定しなければ Mermaid 自身のライト／ダークテーマを使う |
+
+### 古いバージョンで作ったサイトの更新
+
+`npx spec-gen install`（更新）と `npx spec-gen site update` は、サイト内の spec-gen のファイル（`astro.config.mjs`・`package.json`・`README.md`・`src/content.config.ts`・組み込みの `themes/*.css`）をインストールしたバージョンのものに更新します。そのあと、サイトのフォルダで `npm install`（`package.json` が変わったとき）と `npx spec-gen site sync` を実行します。
+
+- 置き換えるのは、spec-gen が書いたままのファイルだけです。spec-gen は書いた内容を `docs-site/.sg-files.json` に記録します（コミットしてください）。記録のない v0.8.1 以前のサイトは、spec-gen がこれまでに配布したすべての版と比べて判定します。
+- 自分で変更したファイルは残します。spec-gen 側の版も変わっていれば、新しい版を `*.sg-new` として横に置くので、マージしてください。
+- `src/styles/custom.css` は利用者のファイルで、触りません。`sg-site.json`・`src/styles/theme.css`・各ページは `site sync` が作り直します。
+- `.spec-gen/custom/config.yaml` も利用者のファイルです。`site.theme` を指定している場合（以前の `/sg-init` が書いた `modern` など）はそのテーマのままで、更新時にその旨を表示します。新しい見た目にするには、その行を消すか `notes` にしてください。
 
 ## 権限（承認の確認を減らす）
 

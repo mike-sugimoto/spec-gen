@@ -552,8 +552,9 @@ sections:
       - { slug: appendix/deferred, title: 未解決事項, generate: deferred }
 ```
 
-`site sync` はこのファイルから Starlight のページと `docs-site/sg-site.json`（タイトル・base・サイドバー）を生成します。
+`site sync` はこのファイルから Starlight のページと `docs-site/sg-site.json`（タイトル・base・サイドバー、テーマの `fonts` / `diagrams`）を生成します。
 生成したページは `.sg-generated.json` に記録し、次回の sync ではそれだけを置き換えます（手で追加したページは残ります）。
+`docs-site/.sg-files.json` は、サイト内の spec-gen のファイル（`astro.config.mjs`・`package.json`・テーマなど）を spec-gen が最後に書いたときのハッシュの記録です。`site update` はこれで利用者の変更と spec-gen の変更を見分けます。
 
 ## sessions/loop.jsonl（無人実行の記録）
 

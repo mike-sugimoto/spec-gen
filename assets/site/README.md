@@ -9,5 +9,6 @@ npm run dev          # local preview
 npm run build        # static build into dist/
 ```
 
-- Theme: set `site.theme` in `.spec-gen/custom/config.yaml` (`modern` (default) | `default` (Starlight standard) | `corporate` | `print`, or add `themes/<name>.css`), then `spec-gen site sync`.
+- Theme: set `site.theme` in `.spec-gen/custom/config.yaml` (`notes` (default) | `modern` | `default` (Starlight standard) | `corporate` | `print`, or add `themes/<name>.css`), then `spec-gen site sync`.
 - Your own CSS: `src/styles/custom.css` (never overwritten).
+- spec-gen's files here (`astro.config.mjs`, `package.json`, `themes/`) are updated by `npx spec-gen site update` (and `npx spec-gen install`); files you changed are kept, with the new version as `*.sg-new`. Commit `.sg-files.json`.

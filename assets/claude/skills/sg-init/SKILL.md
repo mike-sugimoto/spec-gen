@@ -107,7 +107,7 @@ Then point to `/clear` → `/sg-plan` (site / templates are done; init ends here
      base: /foo-spec
      code_base_url: ""
      include_drafts: false
-     theme: modern        # modern | default | corporate | print
+     theme: notes         # notes | modern | default | corporate | print
    ```
 4. `npx spec-gen site init`, then ask the user to run `cd {{SITE}} && npm install` (package-lock.json is needed by the
    GitHub Pages action). If `site init` warns about the Node version, the user upgrades Node first (Astro needs a newer

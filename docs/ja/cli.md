@@ -66,7 +66,7 @@ npx spec-gen feature summary                  # 機能一覧の承認用の集�
 npx spec-gen defer add --type conflict --title "取消可能時間: 資料48h/コード24h" --feature F-012
 npx spec-gen decision add --title "..." --decision "..." --refs DW-004,F-012
 npx spec-gen template path feature-spec       # テンプレートの解決（workspace > custom > 既定）
-npx spec-gen site init | sync                 # Astro + Starlight のサイト
+npx spec-gen site init | sync | update        # Astro + Starlight のサイト（update: このバージョンの astro.config.mjs・package.json・テーマに更新）
 ```
 
 ## コマンドの分類
